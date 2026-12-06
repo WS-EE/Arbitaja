@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { apiClient, SignupRequest } from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
 
 const router = useRouter();
 
@@ -14,18 +15,6 @@ const form = ref<SignupRequest>({
     school_id: undefined,
 });
 
-const alertTimeout = ref(3000);
-const alertMessage = ref('');
-const alertType = ref('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout = 3000) {
-    alertMessage.value = message;
-    alertType.value = type;
-    alertTimeout.value = timeout;
-    alertTrigger.value++;
-}
-
 const submit = async () => {
     try {
         const response = await apiClient.users.adminCreate(form.value);
@@ -33,13 +22,12 @@ const submit = async () => {
         showAlert('User "' + form.value.username + '" created successfully.', 'success');
         setTimeout(() => router.push('/admin/users/user'), 1000);
     } catch (e) {
-        showAlert('Could not create user. Error: ' + e, 'danger', 9000);
+        showAlert('Could not create user.\n' + errorMessage(e), 'danger', 9000);
     }
 };
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <div class="container mt-3">
         <h3>Create User</h3>
         <form @submit.prevent="submit" class="mt-3">

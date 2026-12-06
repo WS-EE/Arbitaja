@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 
 // import ref and onmount
-import { onMounted, ref, computed } from 'vue';
+import { onMounted, ref, computed, watch } from 'vue';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useUserStore } from "@/stores/userStore";
 import {apiClient, UserProfileResponse, SchoolResponse, UpdateUserRequest, RoleResponse} from '@/services/api'
@@ -20,8 +22,11 @@ const props = defineProps({
 
 const emit = defineEmits(['userUpdate'])
 
-const user = ref<UserProfileResponse>(props.user)
-
+// Edit a copy: props.user can be the shared user store's data (own profile), which must
+// only change after a successful save.
+const cloneUser = (source: UserProfileResponse): UserProfileResponse => JSON.parse(JSON.stringify(source))
+const user = ref<UserProfileResponse>(cloneUser(props.user))
+watch(() => props.user, (value) => { user.value = cloneUser(value) })
 
 // Get school list
 const allSchools = ref<SchoolResponse[]>([]);
@@ -40,10 +45,9 @@ const getSchools = async() => {
         }
         allSchools.value = response.data.content;
     } catch(error) {
-        showAlert('Couldn\'t get data for all the schools. Error:' + error, 'danger', 9000)
+        showAlert('Couldn\'t get data for all the schools.\n' + errorMessage(error), 'danger', 9000)
     }
 }
-
 
 const getRoles = async () => {
     try {
@@ -52,7 +56,7 @@ const getRoles = async () => {
         allRoles.value = response.data.content;
         selectedRoleIds.value = (props.user.roles ?? []).map(r => r.id).filter((id): id is number => id !== undefined);
     } catch (error) {
-        showAlert('Couldn\'t load roles. Error: ' + error, 'danger', 9000);
+        showAlert('Couldn\'t load roles.\n' + errorMessage(error), 'danger', 9000);
     }
 };
 
@@ -62,7 +66,7 @@ const saveRoles = async () => {
         if (!response.success) throw new Error(response.error.message || 'Unknown error');
         showAlert('Roles updated successfully.', 'success');
     } catch (error) {
-        showAlert('Couldn\'t update roles. Error: ' + error, 'danger', 9000);
+        showAlert('Couldn\'t update roles.\n' + errorMessage(error), 'danger', 9000);
     }
 };
 
@@ -93,23 +97,24 @@ const saveProfile = (async () =>{
         throw new Error(response.error.message || 'Unknown error')
       }
 
-      user.value = response.data
+      user.value = cloneUser(response.data)
+      emit('userUpdate', response.data)
 
       // Display a success message to user
-      showAlert('<h4 class=alert-heading>Success!</h4><hr><p class=mb-0>Changes have been saved.</p>', 'success')
+      showAlert('Success!\nChanges have been saved.', 'success')
 
     } catch (error) {
-        showAlert('<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i><strong>Failed to save changes!</strong></h4><hr><p class=mb-0>Error: ' + error + '</p><p class=mb-0>For more information check console log.</p>', 'danger', 6000)
+        showAlert('Failed to save changes!.\n' + errorMessage(error) + '\nFor more information check console log.', 'danger', 6000)
     }
 });
 function discardChanges(){
     try {
-
+        user.value = cloneUser(props.user)
 
         // Tell user that changes were discarded
-        showAlert('<i class="me-2 bi bi-trash"></i><strong>Changes were discarded</strong>', 'warning', 3000)
+        showAlert('Changes were discarded', 'warning', 3000)
     } catch (error) {
-        showAlert('<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i>Error!</h4><hr><p class=mb-0>Error: ' + error + '</p>', 'danger')
+        showAlert('Error!.\n' + errorMessage(error) + '', 'danger')
     }
 }
 
@@ -121,21 +126,8 @@ function changeSchool(id: number, name?: string){
     user.value.personal_data.school = { id: id, name: name }
 }
 
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-import router from '@/router';
-
-function showAlert(message: string, type: string, timeout: number = 3000){
-  alertMessage.value = message
-  alertType.value = type
-  alertTimeout.value = timeout
-  alertTrigger.value++
-}
+import { useRouter } from 'vue-router';
+const router = useRouter();
 
 function getEditRequestFromProfile() {
   userEditRequest.value = {
@@ -157,8 +149,6 @@ import changePassword from './changePassword.vue';
         <PulseLoader />
     </div>
     <div v-else>
-        <!-- Alert when needed -->
-        <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
         <div class="container p-3 container-bottom">
             <h1 class="">User Profile</h1>
             <hr>
@@ -215,7 +205,7 @@ import changePassword from './changePassword.vue';
                             </li>
                             <!-- Dropdown menu links -->
                             <li 
-                                v-for="school in filteredSchools" 
+                                v-for="school in filteredSchools" :key="school.id"
                                 @click="changeSchool(school.id, school.name)" 
                                 class="dropdown-item"
                             >
@@ -277,7 +267,7 @@ import changePassword from './changePassword.vue';
                         <button @click.prevent="saveRoles" class="btn btn-sm btn-outline-primary">Save Roles</button>
                     </div>
                     <ul v-else class="list-group list-group-horizontal">
-                        <li v-for="role in user.roles" class="list-group-item disabled">{{ role.name }}</li>
+                        <li v-for="role in user.roles" :key="role.id" class="list-group-item disabled">{{ role.name }}</li>
                     </ul>
                 </div>
             </div>
