@@ -7,9 +7,11 @@ import com.arbitaja.backend.pam.core.domain.model.Role;
 import com.arbitaja.backend.pam.core.domain.model.School;
 import com.arbitaja.backend.pam.core.domain.model.SignupUser;
 import com.arbitaja.backend.pam.core.domain.model.User;
+import com.arbitaja.backend.pam.core.domain.model.UserRole;
 import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
 import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.RoleRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.school.SchoolRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.security.PasswordEncoderPort;
 import com.arbitaja.backend.pam.core.port.out.user.SignupUserRepositoryPort;
@@ -45,6 +47,9 @@ class CreateUserServiceTest {
 
     @Mock
     private PersonalDataRepositoryPort personalDataRepository;
+
+    @Mock
+    private UserRoleRepositoryPort userRoleRepository;
 
     @Mock
     private PasswordEncoderPort passwordEncoder;
@@ -115,12 +120,14 @@ class CreateUserServiceTest {
         when(personalDataRepository.save(any(PersonalData.class))).thenReturn(savedPersonal);
         when(userRepository.save(any(User.class))).thenReturn(firstSave, secondSave);
         when(roleRepository.findByName("user")).thenReturn(Optional.of(userRole));
+        when(userRoleRepository.saveUserRole(any(UserRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         User result = createUserService.approveSignupUser(command);
 
         assertEquals(20, result.getId());
         assertEquals("approved", result.getUsername());
         verify(userRepository, times(2)).save(any(User.class));
+        verify(userRoleRepository).saveUserRole(any(UserRole.class));
         verify(signupUserRepository).delete(signupUser);
     }
 

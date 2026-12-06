@@ -102,7 +102,8 @@ class RoleControllerV2IT {
         mockMvc.perform(get("/v2/roles/name/admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(4))
-            .andExpect(jsonPath("$.permissions[1]").value("EDIT_USERS"));
+            // permissions come from a Set, so their order is not fixed
+            .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder("VIEW_USERS", "EDIT_USERS")));
     }
 
     @Test
