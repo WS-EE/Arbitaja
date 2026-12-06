@@ -6,11 +6,13 @@ import { DateTime } from 'luxon';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { apiClient, CompetitionResponse, CompetitorDashboardResponse } from '@/services/api'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { useUserStore } from '@/stores/userStore'
 
 import competitionChartResults from './competitionChartResults.vue';
 import competitionResultTabel from './competitionResultTabel.vue';
 
 const route = useRoute();
+const userStore = useUserStore();
 const competitionId = computed(() => Number(route.params.id))
 
 // Auto refresh settings
@@ -32,6 +34,15 @@ const autoRefreshName = computed(() =>
 const competition = ref<CompetitionResponse>({} as CompetitionResponse);
 const results = ref<CompetitorDashboardResponse[]>([]);
 const isLoading = ref<boolean>(true)
+// Goes up after every successful results load, so open per-criterion rows reload with the chart.
+const resultsVersion = ref(0)
+
+// The per-criterion endpoints need VIEW_SCORING_DASHBOARD, and refuse non-admins until scores are
+// published (docs/admin/running-a-competition.md), so only offer the details when they will load.
+const showCriteriaDetails = computed(() =>
+    userStore.hasPrivilege('VIEW_SCORING_DASHBOARD') &&
+    (competition.value.publish_scores === true || userStore.hasPrivilege('ADMIN'))
+)
 
 // Competition times come from the API in UTC; show them in the viewer's time zone.
 const formatTime = (iso?: string) =>
@@ -65,6 +76,7 @@ const getResults = async () => {
     }
     lastResultsFailed = false
     results.value = response.data.competitors ?? []
+    resultsVersion.value++
 }
 
 const load = async () => {
@@ -149,7 +161,12 @@ useAutoRefresh(getResults, autoRefreshInterval, autoRefreshEnabled)
             </div>
         </div>
         <div class="row">
-            <competitionResultTabel :results="results" />
+            <competitionResultTabel
+                :results="results"
+                :competition-id="competitionId"
+                :show-details="showCriteriaDetails"
+                :refresh-key="resultsVersion"
+            />
         </div>
     </div>
 </template>
