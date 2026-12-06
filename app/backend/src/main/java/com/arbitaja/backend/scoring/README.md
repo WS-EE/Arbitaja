@@ -3,6 +3,8 @@
 Scoring criteria, score recording (scoring history) and the results dashboard, built in the
 same hexagonal style as PAM and Competition.
 
+`POST /v2/scoring/history` is a public contract for external scripts, documented in `docs/app/add_history.md`. Who sees which results and when is in `docs/admin/running-a-competition.md`.
+
 ## Structure
 
 - `adapter/in/web` - REST controllers, request/response DTOs, AOP guard, exception handler,

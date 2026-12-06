@@ -5,6 +5,8 @@ paths:
   - "app/backend/src/main/java/com/arbitaja/backend/pam/adapter/in/security/**"
   - "app/backend/src/main/java/com/arbitaja/backend/scoring/adapter/in/web/security/**"
   - "app/backend/src/main/resources/application.yaml"
+  - "docs/security.md"
+  - "docs/operations/configuration.md"
 ---
 
 # Backend: shared infrastructure, security and configuration
@@ -19,9 +21,9 @@ The `common` package must not import from `pam`, `competition` or `scoring`. Mod
 
 - `common/PagedResponse<T>`: the paged list response (`content`, `page`, `size`, `totalElements`, `totalPages`), built with `PagedResponse.from(page)`.
 - `common/security/SecurityConfig`:
-  - The list of public paths comes from `app.public-apis` in `application.yaml` (a comma-separated string). Add new public endpoints there, not in Java. Everything else needs an authenticated session.
+  - The list of public paths comes from `app.public-apis` in `application.yaml` (a comma-separated string). Add new public endpoints there, not in Java, and add a row with the reason to `docs/security.md`. Everything else needs an authenticated session.
   - Form login at `POST /login-user` (`username`, `password`, `rememberMe`, sent form-urlencoded). Success returns 200 `{"success":true}`, failure returns 401 `{"error":"Invalid username or password","message":"Invalid username or password"}`. `POST /logout` returns 200.
-  - An unauthenticated request to a protected path gets **401** `{"error":"Unauthorized","message":"Authentication required"}` from a custom entry point. Don't remove it: Spring's default redirects to an HTML login page, the browser follows the redirect, and the frontend then receives a 200 HTML page as if the call had succeeded (a logged-out user would look logged in).
+  - An unauthenticated request to a protected path gets **401** `{"error":"Unauthorized","message":"Authentication required"}` from a custom entry point. Don't remove it: Spring's default redirects to an HTML login page, the browser follows the redirect, and the frontend then receives a 200 HTML page as if the call had succeeded (a logged-out user would look logged in). See `decisions/0005.*`.
   - Session `IF_REQUIRED`, CSRF disabled, anonymous auth disabled.
   - Remember-me: cookie `remember-me`, parameter `rememberMe`, a short validity (150 s), and a key from `app.REMEMBER_ME_KEY` (default `somesecret`).
   - CORS allows `app.VITE_APP_BASE_URL` (reduced to its origin, so a trailing slash is fine) and `http://localhost:3000`, with credentials.
@@ -38,10 +40,9 @@ The `common` package must not import from `pam`, `competition` or `scoring`. Mod
 
 ## Configuration (`src/main/resources/application.yaml`)
 
-Every value comes from an env var with a default:
-- `server.port` ← `SERVER_PORT` (8080), `server.servlet.context-path` ← `SERVER_BASE_PATH` (`/`)
-- datasource URL `jdbc:postgresql://${POSTGRES_URL}/${POSTGRES_DB}`, so **`POSTGRES_URL` is `host:port`**, not a JDBC URL
+Every value comes from an env var with a default. The settings, their defaults and what they do are listed in `docs/operations/configuration.md`; update it when you add or change one. Agent-relevant points:
+
+- datasource URL is `jdbc:postgresql://${POSTGRES_URL}/${POSTGRES_DB}`, so **`POSTGRES_URL` is `host:port`**, not a JDBC URL
 - `spring.jpa.hibernate.ddl-auto: none`, `open-in-view: true`, SQL logging on
-- Liquibase master changelog `classpath:/db.changelog/db.changelog-master.xml`, with parameters `adminUsername`/`adminPasswordPlain` (← `ADMIN_USERNAME`/`ADMIN_PASSWORD`) and `competitorUsername`/`competitorPasswordPlain` (← `COMPETITOR_USERNAME`/`COMPETITOR_PASSWORD`, defaults `competitor`/`123`)
+- Liquibase master changelog `classpath:/db.changelog/db.changelog-master.xml`; its parameters (`adminUsername`, `adminPasswordPlain`, `competitorUsername`, `competitorPasswordPlain`) come from the env
 - springdoc: JSON at `/api-docs` (← `API_DOCS_ENDPOINT`), UI at `/swagger`
-- `app.API_KEY`, `app.VITE_APP_BASE_URL`, `app.BASE_URL`, `app.BASE_PATH`, `app.public-apis`, and optionally `app.REMEMBER_ME_KEY`

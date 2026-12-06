@@ -1,6 +1,8 @@
 ---
 paths:
   - "app/frontend/**"
+  - "docs/admin/**"
+  - "docs/judge/**"
 ---
 
 # Frontend (Vue 3 + TypeScript + Vite)
@@ -15,6 +17,7 @@ npm run build          # vue-tsc --noEmit && vite build: type errors fail the bu
 npm run type-check     # vue-tsc --noEmit only (currently 0 errors; keep it that way)
 npm run generate:api   # openapi-typescript <VITE_APP_BASE_URL or http://localhost:8080>/<API_DOCS_ENDPOINT or api-docs> -> src/services/api-types.d.ts
 ```
+
 `generate:api` needs a running backend. Against a local `spring-boot:run` the defaults work. Against the dev Docker stack, use `VITE_APP_BASE_URL=http://localhost npm run generate:api` (nginx proxies `/api-docs`).
 
 Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `app/.env` there. For a standalone `npm run dev`, create `app/frontend/.env` with `VITE_APP_BASE_URL` / `VITE_APP_API_ENDPOINT` pointing at your backend. The backend's CORS already allows `http://localhost:3000`.
@@ -30,11 +33,13 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
   - every method returns `Promise<ApiResponse<T>>`, a discriminated union `{ success: true, data } | { success: false, error: ApiError }`. Methods **never throw** on HTTP errors, and `unwrap` always fills `error.error` and `error.message` (also for network errors and non-JSON bodies such as nginx's 502 page).
   - **Always check `response.success`** before showing success; ignoring the result shows "success" on a 403/409.
 - Calling pattern in components:
+
   ```ts
   const res = await apiClient.competitions.details(id)
   if (!res.success) { showAlert('...' + (res.error?.message ?? ''), 'danger', 9000); return }
   competition.value = res.data
   ```
+
 - All calls target the **`/v2/...` hex endpoints** (plus `/login-user`, `/logout` and `/health`). To add an endpoint: change the backend, regenerate the types, add a type alias and a method to `apiClient`, then use it.
 
 ## Auth and permissions
@@ -52,7 +57,7 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 - Only the login and home pages are imported eagerly; every other route uses `component: () => import(...)` so ECharts and admin pages are separate chunks. Add new routes the same way.
 - Login returns to `?redirect=` only when it is an internal path (starts with `/`, not `//`).
 - The global `beforeEach` guard re-hydrates auth if needed. Unauthenticated users go to `/login?redirect=<path>`; users missing `requiresPrivilege` go to `/?forbidden=1`.
-- The `/admin/` tree has `meta: { requiresPrivilege: 'ADMIN' }`, and its children inherit it. To gate a page or button on a finer permission, use `requiresPrivilege: 'VIEW_USERS'` on the route or `userStore.hasPrivilege('...')` in the template. The backend enforces the same keys anyway.
+- The `/admin/` tree has `meta: { requiresPrivilege: 'ADMIN' }`, and its children inherit it. To gate a page or button on a finer permission, use `requiresPrivilege: 'VIEW_USERS'` on the route or `userStore.hasPrivilege('...')` in the template. The backend enforces the same keys anyway. What each key allows is in `docs/admin/users-roles-permissions.md`. Screen names and flows that admins follow are described in `docs/admin/running-a-competition.md`; update it when you rename or move admin screens or fields.
 - Layout trees:
   - `/login` → `/login/1` login, `/login/2` signup
   - `/` (user layout, `navBar`) → `/home` (competition dashboard), `/userProfile`, `/competition/:id`
@@ -68,7 +73,7 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 - `views/` holds route shells and whole pages (newer admin pages like `adminCriteriasView`, `editRolesView` and `adminCompetitionsView` contain their logic directly). `components/admin/…` and `components/generic/…` hold reusable pieces. `components/generic/competitions/competitionShow.vue` is shared by the user and admin competition routes.
 - **Paged tables** use `src/composables/usePagedList.ts`: pass it an `apiClient.<x>.list` function and it gives you `items`, `search` + `onSearchInput` (300 ms debounce), `page` / `goToPage`, `pageSize`, `sortField` / `sortDir` / `setSort`, `isLoading`, `error`, `load`. Render the pager with `components/generic/PaginationControls.vue`. Call `load()` in `onMounted`.
 - **Live refresh** (dashboard and chart) uses `useAutoRefresh(callback, intervalRef, enabledRef)`.
-- **Alerts:** there is one app-wide alert, `components/generic/globalAlert.vue`, rendered in `App.vue`. Components call it with `import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'` and `showAlert(message, type, timeout = 3000)`. Because the alert doesn't live inside the calling component, it stays visible when that component is unmounted right after (a list reloading behind `v-if="isLoading"`, a route change). A per-component alert lost those messages. The alert renders **plain text** (`white-space: pre-line`): use `\n` for line breaks, never HTML. Messages often contain user data (usernames, names, server errors), so rendering them as HTML was a stored-XSS hole. Errors usually use `'danger', 9000`. Timeout `0` keeps the alert on screen.
+- **Alerts:** there is one app-wide alert, `components/generic/globalAlert.vue`, rendered in `App.vue`. Components call it with `import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'` and `showAlert(message, type, timeout = 3000)`. Because the alert doesn't live inside the calling component, it stays visible when that component is unmounted right after (a list reloading behind `v-if="isLoading"`, a route change). A per-component alert lost those messages. The alert renders **plain text** (`white-space: pre-line`): use `\n` for line breaks, never HTML. Messages often contain user data (usernames, names, server errors), so rendering them as HTML was a stored-XSS hole (see `decisions/0006.*`). Errors usually use `'danger', 9000`. Timeout `0` keeps the alert on screen.
 - In `catch` blocks show `errorMessage(e)` from `src/utils/errors.ts`, not `'Error: ' + e` (that prints "Error: Error: …").
 - **Never put API data into HTML strings.** Vue templates escape `{{ }}`, but `v-html` and library HTML hooks (ECharts tooltip `formatter`) do not; escape with `escapeHtml` from `src/utils/html.ts`.
 - **Bootstrap modals inside `v-for` need unique ids** (e.g. `'deleteCompetitor' + id`): `data-bs-target="#id"` opens the first element with that id, so a shared id makes every row act on the first row.

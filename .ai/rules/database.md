@@ -13,7 +13,7 @@ paths:
 
 The schema and seed data are managed by **Liquibase**, which runs automatically when the backend starts. Hibernate `ddl-auto` is `none`, so **entities never change the schema**. Every schema change needs a changeset.
 
-```
+```text
 app/backend/src/main/resources/db.changelog/
   db.changelog-master.xml        includes the two files below, in order
   create/changelog.xml           schema: generated changesets (ids like 1773649464411-N, author "heinrich.vannas (generated)")
@@ -22,24 +22,25 @@ app/backend/src/main/resources/db.changelog/
 ```
 
 Rules:
+
 - **Never edit a changeset that has already been applied.** Liquibase checksums them, and startup fails on databases that already ran it. Add a new changeset instead: append it to `create/changelog.xml` for schema changes, or to `data/seed-basic-data.xml` for seed data, using the next `seed-basic-NNN` number.
 - No `spring.liquibase.contexts` is configured, so the `dev,test` context on the seed changesets does **not** restrict them. Seed data is applied in every environment, including prod.
 - Seed passwords are hashed in SQL with `crypt('...', gen_salt('bf'))`, which needs the `pgcrypto` extension (`seed-basic-000`). Liquibase parameters `${adminUsername}`, `${adminPasswordPlain}`, `${competitorUsername}`, `${competitorPasswordPlain}` come from `application.yaml` and the env.
 - After changing the schema, update the JPA entities in **every** module that maps the table (`*/adapter/out/persistence/entity/*JpaEntity`). Several tables, such as `school`, `personal_data`, `competition` and `competitor`, are mapped separately by more than one module.
-- `docs/database/database-erd.dbml` is the ERD. Update it too when tables change.
+- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-06.
 - `app/docker-build/arbitaja.sql` is the **old** init script. The postgres image (`docker-build/postgres.dockerfile`) no longer copies it, so it is not applied. Don't treat it as current; Liquibase is.
 - To reset a dev DB: stop the stack and delete `app/database_data/`. Liquibase rebuilds and reseeds it on the next backend start.
 
 ## Seeded data (`seed-basic-data.xml`)
 
 - Permissions (`key` uppercase, `name` lowercase for the old ones): `BASIC`, `ADMIN`, `VIEW_DASHBOARD`, `VIEW_USERS`, `EDIT_USERS`, `VIEW_SIGNUPS`, `ACCEPT_SIGNUPS`, `VIEW_ROLES`, `CREATE_UPDATE_ROLES`, `VIEW_PERMISSIONS`, `CREATE_UPDATE_PERMISSIONS`, `VIEW_COMPETITIONS`, `CREATE_UPDATE_COMPETITIONS`, `VIEW_COMPETITORS`, `CREATE_UPDATE_COMPETITORS`, `VIEW_SCHOOLS`, `CREATE_UPDATE_SCHOOLS`, `VIEW_SCORING_DASHBOARD`, `MANAGE_SCORING_CRITERIA`, `RECORD_SCORING_RESULTS`. These must match `PermissionCode`.
-- Roles `user` and `admin`, with `role_relation` making admin the parent of user. The permission checks don't follow this inheritance. The `admin` role is granted the admin-level permissions explicitly. `user` gets `BASIC` and `VIEW_SCORING_DASHBOARD`, among others.
+- Roles `user` and `admin`, with `role_relation` making admin the parent of user. The permission checks don't follow this inheritance. The `admin` role is granted the admin-level permissions explicitly. `user` gets `BASIC`, `VIEW_DASHBOARD`, `VIEW_COMPETITIONS` and `VIEW_SCORING_DASHBOARD`. The full key → role table is in `docs/admin/users-roles-permissions.md`; update it when a seed changeset changes grants.
 - Users: the admin (`ADMIN_USERNAME`/`ADMIN_PASSWORD`), a competitor user (`COMPETITOR_USERNAME`/`COMPETITOR_PASSWORD`, default `competitor`/`123`), and `noRolesTestUser`/`123` for permission tests. There is also sample school `RandomSchool`, personal data, a competitor, and scoring group structures.
 
 ## Data model
 
 - **Identity / PAM:**
-  - `user` (username, bcrypt `salted_password`, `personal_data_id`, `default_token_id` → `api_token`)
+  - `user` (username, bcrypt `salted_password`, `personal_data_id`, `default_token_id` → `api_token`; `api_token` is mapped by `ApiTokenJpaEntity` but not used by any endpoint)
   - `signup_user` (pending registrations that an admin approves into users)
   - `personal_data` (full_name, email, school_id; shared by users and competitors), `school`
   - `role`, `permission` (`key`, `name`, `key_object`), `role_permissions`, `user_role`, `role_relation` (parent_role_id → child_role_id)
