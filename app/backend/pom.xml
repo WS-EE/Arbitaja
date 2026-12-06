@@ -121,7 +121,7 @@
 
     <profiles>
         <profile>
-            <id>thesis-metrics</id>
+            <id>mutation-testing</id>
             <build>
                 <plugins>
                     <plugin>
@@ -130,14 +130,16 @@
                         <version>${pitest.version}</version>
                         <configuration>
                             <targetClasses>
-                                <param>com.arbitaja.backend.users.*</param>
-                                <param>com.arbitaja.refactored.backend.pam.*</param>
+                                <param>com.arbitaja.backend.*</param>
                             </targetClasses>
                             <targetTests>
                                 <param>com.arbitaja.backend.*</param>
-                                <param>com.arbitaja.refactored.backend.pam.*</param>
-                                <param>com.arbitaja.thesis.contract.*</param>
                             </targetTests>
+                            <!-- E2E tests need a live PostgreSQL; mutate against unit/architecture tests only -->
+                            <excludedTestClasses>
+                                <param>*E2ETests</param>
+                                <param>*E2EIT</param>
+                            </excludedTestClasses>
                             <threads>4</threads>
                             <outputFormats>
                                 <param>XML</param>
@@ -196,32 +198,6 @@
                         </goals>
                         <configuration>
                             <outputDirectory>${project.reporting.outputDirectory}/jacoco-global</outputDirectory>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>report-hex</id>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>report</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.reporting.outputDirectory}/jacoco-hex</outputDirectory>
-                            <includes>
-                                <include>com/arbitaja/refactored/backend/**</include>
-                            </includes>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>report-legacy</id>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>report</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.reporting.outputDirectory}/jacoco-legacy</outputDirectory>
-                            <includes>
-                                <include>com/arbitaja/backend/**</include>
-                            </includes>
                         </configuration>
                     </execution>
                 </executions>

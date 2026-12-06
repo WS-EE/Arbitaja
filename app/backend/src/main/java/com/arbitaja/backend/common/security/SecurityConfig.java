@@ -1,0 +1,147 @@
+package com.arbitaja.backend.common.security;
+
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/**
+ * Application-wide HTTP security: session-based form login, remember-me, CORS and the
+ * list of public paths.
+ *
+ * <p>Users are loaded through whatever {@link UserDetailsService} bean is present; PAM
+ * provides it ({@code pam.adapter.in.security.PamUserDetailsService}). Authorization of
+ * individual endpoints is done by each module's permission annotations and aspects, not
+ * by Spring authorities.</p>
+ */
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    private static final String DEV_FRONTEND_ORIGIN = "http://localhost:3000";
+
+    @Value("${app.VITE_APP_BASE_URL}")
+    private String frontendBaseUrl;
+
+    @Value("${app.public-apis}")
+    private String[] publicApis;
+
+    @Value("${app.REMEMBER_ME_KEY:somesecret}")
+    private String rememberMeKey;
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(10);
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration corsConfig = new CorsConfiguration();
+        corsConfig.setAllowedOrigins(List.of(toOrigin(frontendBaseUrl), DEV_FRONTEND_ORIGIN));
+        corsConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        corsConfig.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        corsConfig.setAllowCredentials(true);
+        return request -> corsConfig;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(
+        HttpSecurity http,
+        UserDetailsService userDetailsService,
+        PasswordEncoder passwordEncoder
+    ) throws Exception {
+        AuthenticationManagerBuilder builder = http.getSharedObject(AuthenticationManagerBuilder.class);
+        builder.userDetailsService(userDetailsService).passwordEncoder(passwordEncoder);
+        builder.parentAuthenticationManager(null);
+        return builder.build();
+    }
+
+    @Bean
+    public SecurityFilterChain filterChain(
+        HttpSecurity http,
+        AuthenticationManager authenticationManager,
+        UserDetailsService userDetailsService
+    ) throws Exception {
+        return http
+            .authenticationManager(authenticationManager)
+            .addFilterBefore(new LoginLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers(publicApis).permitAll()
+                .anyRequest().authenticated()
+            )
+            .anonymous(AbstractHttpConfigurer::disable)
+            .formLogin(form -> form
+                .loginProcessingUrl("/login-user")
+                .usernameParameter("username")
+                .passwordParameter("password")
+                .successHandler((request, response, authentication) -> {
+                    response.setStatus(HttpStatus.OK.value());
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"success\":true}");
+                })
+                .failureHandler((request, response, exception) -> writeError(response,
+                    HttpStatus.UNAUTHORIZED, "Invalid username or password", "Invalid username or password"))
+            )
+            // A JSON API: answer unauthenticated requests with 401 instead of redirecting to an
+            // HTML login page (the browser would follow the redirect and the frontend would
+            // receive a 200 HTML page in place of the expected JSON).
+            .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint((request, response, exception) -> writeError(response,
+                    HttpStatus.UNAUTHORIZED, "Unauthorized", "Authentication required"))
+            )
+            .logout(logout -> logout
+                .logoutUrl("/logout")
+                .logoutSuccessHandler((request, response, authentication) ->
+                    response.setStatus(HttpStatus.OK.value()))
+            )
+            .rememberMe(rememberMe -> rememberMe
+                .userDetailsService(userDetailsService)
+                .tokenValiditySeconds(30 * 5)
+                .rememberMeCookieName("remember-me")
+                .rememberMeParameter("rememberMe")
+                .key(rememberMeKey)
+            )
+            .csrf(AbstractHttpConfigurer::disable)
+            .build();
+    }
+
+    private static void writeError(HttpServletResponse response, HttpStatus status, String error, String message)
+        throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"error\":\"" + error + "\",\"message\":\"" + message + "\"}");
+    }
+
+    /**
+     * Browsers send the Origin header without a trailing slash, while
+     * {@code VITE_APP_BASE_URL} is usually configured with one (e.g. {@code http://localhost/}).
+     */
+    static String toOrigin(String baseUrl) {
+        if (baseUrl == null) {
+            return null;
+        }
+        return baseUrl.replaceAll("/+$", "");
+    }
+}
