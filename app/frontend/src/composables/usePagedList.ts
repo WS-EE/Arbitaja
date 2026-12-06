@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue';
+import { onScopeDispose, ref, watch } from 'vue';
 import type { PagedResponse, PageParams, ApiResponse } from '@/services/api';
 
 export function usePagedList<T>(
@@ -16,11 +16,14 @@ export function usePagedList<T>(
 
   const parts = defaultSort.split(',');
   const sortField = ref(parts[0] || '');
-  const sortDir = ref<'asc' | 'desc'>((parts[0] as 'asc' | 'desc') || 'asc');
+  const sortDir = ref<'asc' | 'desc'>(parts[1] === 'desc' ? 'desc' : 'asc');
 
   let searchTimeout: ReturnType<typeof setTimeout> | null = null;
+  // Responses can arrive out of order (typing, quick page clicks); only the latest one counts.
+  let latestRequest = 0;
 
   const load = async () => {
+    const request = ++latestRequest;
     isLoading.value = true;
     error.value = '';
     try {
@@ -32,6 +35,7 @@ export function usePagedList<T>(
         sort,
       };
       const response = await fetchFn(params);
+      if (request !== latestRequest) return;
       if (!response.success) {
         error.value = response.error?.message ?? 'Failed to load data';
         return;
@@ -42,7 +46,7 @@ export function usePagedList<T>(
     } catch (e) {
       error.value = String(e);
     } finally {
-      isLoading.value = false;
+      if (request === latestRequest) isLoading.value = false;
     }
   };
 
@@ -69,6 +73,10 @@ export function usePagedList<T>(
     page.value = 0;
     load();
   };
+
+  onScopeDispose(() => {
+    if (searchTimeout) clearTimeout(searchTimeout);
+  });
 
   watch(pageSize, () => {
     page.value = 0;
