@@ -7,6 +7,8 @@ import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import com.arbitaja.backend.common.web.DataIntegrityMessages;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -81,6 +83,14 @@ public class PamExceptionHandler {
                 "error", "Required field is null",
                 "message", ex.getMessage() != null ? ex.getMessage() : "A required field was null"
             ));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        String message = DataIntegrityMessages.describe(ex);
+        log.error("Data conflict: {}", message, ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(Map.of("error", "Data conflict", "message", message));
     }
 
     @ExceptionHandler(Exception.class)

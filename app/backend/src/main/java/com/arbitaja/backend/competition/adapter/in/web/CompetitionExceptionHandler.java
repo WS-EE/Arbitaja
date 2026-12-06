@@ -6,6 +6,8 @@ import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundExce
 import lombok.extern.log4j.Log4j2;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import com.arbitaja.backend.common.web.DataIntegrityMessages;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -47,6 +49,14 @@ public class CompetitionExceptionHandler {
         log.error("Invalid input: ", ex);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(Map.of("error", "Invalid input", "message", ex.getMessage()));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        String message = DataIntegrityMessages.describe(ex);
+        log.error("Data conflict: {}", message, ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(Map.of("error", "Data conflict", "message", message));
     }
 
     @ExceptionHandler(Exception.class)
