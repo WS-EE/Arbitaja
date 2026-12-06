@@ -177,4 +177,17 @@ class ManageScoringCriterionServiceTest {
 
         assertThrows(EntityNotFoundException.class, () -> service.addScoringCriterionToCompetition(1, 2));
     }
+
+    @Test
+    void deleteScoringCriterionRefusesWhenScoresRecorded() {
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(ScoringCriterion.builder().id(7).name("Routing").build()));
+        when(scoringCriterionRepository.hasScoringHistory(7)).thenReturn(true);
+
+        var ex = assertThrows(com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException.class,
+            () -> service.deleteScoringCriterion(7));
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals(true, ex.getMessage().contains("Routing"));
+        verify(scoringCriterionRepository, never()).deleteById(any());
+    }
 }

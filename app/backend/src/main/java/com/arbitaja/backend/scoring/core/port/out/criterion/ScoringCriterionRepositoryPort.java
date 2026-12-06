@@ -19,6 +19,14 @@ public interface ScoringCriterionRepositoryPort {
 
     ScoringCriterion save(@NonNull ScoringCriterion criterion);
 
+    /**
+     * @return true if any scoring history entry references the criterion
+     */
+    boolean hasScoringHistory(@NonNull Integer id);
+
+    /**
+     * Deletes the criterion and its links to competitions.
+     */
     void deleteById(@NonNull Integer id);
 
     Page<ScoringCriterion> findPaged(String search, Pageable pageable);

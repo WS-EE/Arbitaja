@@ -1,5 +1,6 @@
 package com.arbitaja.backend.scoring.core.application.criterion;
 
+import com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.port.in.criterion.ManageScoringCriterionUseCase;
@@ -68,8 +69,10 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void deleteScoringCriterion(@NonNull Integer id) {
-        if (scoringCriterionRepository.findById(id).isEmpty()) {
-            throw EntityNotFoundException.scoringCriterion(id);
+        ScoringCriterion criterion = scoringCriterionRepository.findById(id)
+            .orElseThrow(() -> EntityNotFoundException.scoringCriterion(id));
+        if (scoringCriterionRepository.hasScoringHistory(id)) {
+            throw EntityInUseException.criterionHasScores(criterion.getName());
         }
         scoringCriterionRepository.deleteById(id);
     }

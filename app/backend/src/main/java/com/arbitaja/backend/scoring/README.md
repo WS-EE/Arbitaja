@@ -24,7 +24,7 @@ same hexagonal style as PAM and Competition.
 - `GET /v2/scoring/criteria/by-competition/{competitionId}`
 - `POST /v2/scoring/criteria`
 - `PUT /v2/scoring/criteria/{id}`
-- `DELETE /v2/scoring/criteria/{id}`
+- `DELETE /v2/scoring/criteria/{id}`: also removes its competition links. Returns **409** if any scores have been recorded for the criterion.
 - `POST /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
 - `DELETE /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
 

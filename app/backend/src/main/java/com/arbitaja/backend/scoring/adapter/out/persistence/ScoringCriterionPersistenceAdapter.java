@@ -42,7 +42,13 @@ public class ScoringCriterionPersistenceAdapter implements ScoringCriterionRepos
     }
 
     @Override
+    public boolean hasScoringHistory(@NonNull Integer id) {
+        return scoringCriterionRepository.existsScoringHistoryForCriterion(id);
+    }
+
+    @Override
     public void deleteById(@NonNull Integer id) {
+        scoringCriterionRepository.deleteCompetitionLinks(id);
         scoringCriterionRepository.deleteById(id);
     }
 
