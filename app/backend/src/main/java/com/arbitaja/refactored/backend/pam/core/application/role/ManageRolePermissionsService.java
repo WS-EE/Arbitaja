@@ -14,10 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Application service implementing role permission management use cases.
@@ -40,36 +37,34 @@ public class ManageRolePermissionsService implements ManageRolePermissionsUseCas
         Role role = roleRepository.findById(roleId)
             .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + roleId));
 
-        Set<Integer> requestedPermissionIds = permissionIds == null
-            ? Set.of()
-            : new LinkedHashSet<>(permissionIds);
+        // Use only direct permissions (not inherited from child roles) as the baseline
+        List<RolePermission> directPermissions = rolePermissionRepository.findByRoleId(roleId);
+        List<Integer> uniquePermissionIds = permissionIds.stream().distinct().toList();
 
-        Set<Integer> existingPermissionIds = role.getRolePermissions().stream()
-            .map(rp -> rp.getPermission().getId())
-            .collect(Collectors.toSet());
-
-        List<RolePermission> rolePermissionsToRemove = role.getRolePermissions().stream()
-            .filter(rp -> !requestedPermissionIds.contains(rp.getPermission().getId()))
+        List<RolePermission> rolePermissionsToRemove = directPermissions.stream()
+            .filter(rp -> !uniquePermissionIds.contains(rp.getPermission().getId()))
             .toList();
 
-        rolePermissionsToRemove.forEach(rolePermission -> {
-            role.getRolePermissions().remove(rolePermission);
-            rolePermissionRepository.delete(rolePermission);
-        });
+        List<Integer> rolesToAdd = uniquePermissionIds.stream()
+            .filter(pid -> directPermissions.stream().noneMatch(rp -> rp.getPermission().getId().equals(pid)))
+            .toList();
 
-        for (Integer permissionId : requestedPermissionIds) {
-            if (existingPermissionIds.contains(permissionId)) {
-                continue;
-            }
+        log.info("Permissions to remove: {}", rolePermissionsToRemove);
 
+        List<Integer> idsToRemove = rolePermissionsToRemove.stream()
+            .map(RolePermission::getId)
+            .toList();
+        rolePermissionRepository.deleteByIds(idsToRemove);
+
+        for (Integer permissionId : rolesToAdd) {
             Permission permission = permissionRepository.findById(permissionId)
                 .orElseThrow(() -> new EntityNotFoundException("Permission not found with id: " + permissionId));
 
             RolePermission rolePermission = RolePermission.createNew(permission, role);
             rolePermissionRepository.save(rolePermission);
-            role.getRolePermissions().add(rolePermission);
         }
 
-        return roleRepository.save(role);
+        return roleRepository.findById(roleId)
+            .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + roleId));
     }
 }

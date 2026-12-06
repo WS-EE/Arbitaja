@@ -6,6 +6,7 @@ import com.arbitaja.refactored.backend.pam.core.domain.model.*;
 import com.arbitaja.refactored.backend.pam.core.port.in.user.CreateUserUseCase;
 import com.arbitaja.refactored.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
 import com.arbitaja.refactored.backend.pam.core.port.out.role.RoleRepositoryPort;
+import com.arbitaja.refactored.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.refactored.backend.pam.core.port.out.school.SchoolRepositoryPort;
 import com.arbitaja.refactored.backend.pam.core.port.out.security.PasswordEncoderPort;
 import com.arbitaja.refactored.backend.pam.core.port.out.user.SignupUserRepositoryPort;
@@ -16,6 +17,9 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.annotation.Transactional;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -36,6 +40,7 @@ public class CreateUserService implements CreateUserUseCase {
     private final RoleRepositoryPort roleRepository;
     private final SchoolRepositoryPort schoolRepository;
     private final PersonalDataRepositoryPort personalDataRepository;
+    private final UserRoleRepositoryPort userRoleRepository;
     private final PasswordEncoderPort passwordEncoder;
 
     @Override
@@ -119,6 +124,7 @@ public class CreateUserService implements CreateUserUseCase {
             .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
 
         UserRole userRoleAssignment = UserRole.createNew(savedUser, userRole);
+        userRoleAssignment = userRoleRepository.saveUserRole(userRoleAssignment);
         savedUser.addRole(userRoleAssignment);
 
         // Update user with role
@@ -152,7 +158,7 @@ public class CreateUserService implements CreateUserUseCase {
         if(userRepository.existsByUsername(command.getUsername())) {
             throw DuplicateEntityException.userWithUsername(command.getUsername());
         }
-        School school = schoolRepository.findById(command.getSchoolId()).orElse(null);
+        School school = command.getSchoolId() == null ? null : schoolRepository.findById(command.getSchoolId()).orElse(null);
         PersonalData personalData = personalDataRepository.save(PersonalData.builder()
             .fullName(command.getFullName())
             .email(command.getEmail())
@@ -172,6 +178,7 @@ public class CreateUserService implements CreateUserUseCase {
             .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
 
         UserRole userRoleAssignment = UserRole.createNew(savedUser, userRole);
+        userRoleAssignment = userRoleRepository.saveUserRole(userRoleAssignment);
         savedUser.addRole(userRoleAssignment);
 
         savedUser = userRepository.save(savedUser);
@@ -183,6 +190,11 @@ public class CreateUserService implements CreateUserUseCase {
     @Override
     public List<SignupUser> getAllSignupUsers() {
         return signupUserRepository.findAll();
+    }
+
+    @Override
+    public Page<SignupUser> getAllSignupUsersPaged(String search, Pageable pageable) {
+        return signupUserRepository.findPaged(search, pageable);
     }
 
 

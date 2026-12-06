@@ -3,6 +3,7 @@ package com.arbitaja.refactored.backend.pam.adapter.in.web.signup.dto.request;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 
@@ -18,13 +19,15 @@ import lombok.*;
 public class SignupRequest {
 
     @NotBlank
+    @NotNull
     private String username;
 
     @NotBlank
+    @NotNull
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
 
-    @NonNull
+    @NotNull
     @JsonProperty("full_name")
     @Size(min = 1, max = 100)
     private String fullName;

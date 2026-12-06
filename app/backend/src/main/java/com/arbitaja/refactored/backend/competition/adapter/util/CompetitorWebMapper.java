@@ -20,6 +20,7 @@ public class CompetitorWebMapper {
             .fullName(request.fullName())
             .email(request.email())
             .schoolId(request.schoolId())
+            .competitionId(request.competitionId())
             .build();
     }
 
@@ -31,7 +32,9 @@ public class CompetitorWebMapper {
                 p.getId(),
                 p.getFullName(),
                 p.getEmail(),
-                p.getSchoolId()
+                p.getSchool() != null ?
+                    new CompetitorResponse.PersonalDataResponse.School(p.getSchool().getId(), p.getSchool().getName())
+                    : null
             );
         }
 

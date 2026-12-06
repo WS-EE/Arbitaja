@@ -13,8 +13,8 @@ import java.sql.Timestamp;
 @AllArgsConstructor
 @RequiredArgsConstructor
 @Builder
-@EqualsAndHashCode(of = "id")
-@ToString(exclude = {"user"})
+@EqualsAndHashCode(of = {"user", "role"})
+@ToString
 public class UserRole {
 
     private Integer id;

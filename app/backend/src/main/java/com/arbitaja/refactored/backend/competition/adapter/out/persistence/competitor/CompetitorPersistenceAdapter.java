@@ -10,14 +10,16 @@ import com.arbitaja.refactored.backend.competition.adapter.out.persistence.repos
 import com.arbitaja.refactored.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.refactored.backend.competition.core.domain.model.Competitor;
 import com.arbitaja.refactored.backend.competition.core.port.out.competitor.CompetitorRepositoryPort;
-import java.util.Set;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Persistence adapter for competitor management.
@@ -63,6 +65,13 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
         return mapper.toDomain(competitorRepository.save(entity));
     }
 
+    @Override
+    public Page<Competitor> findPaged(String search, Pageable pageable) {
+        String s = search == null ? "" : search;
+        return competitorRepository.findBySearchTerm(s, pageable)
+            .map(mapper::toDomain);
+    }
+
     private CompetitorPersonalDataJpaEntity resolvePersonalData(com.arbitaja.refactored.backend.competition.core.domain.model.CompetitorPersonalData personalData) {
         if (personalData == null) {
             throw new IllegalArgumentException("Personal data is required");
@@ -79,9 +88,18 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
         }
 
         CompetitorSchoolJpaEntity school = null;
-        if (personalData.getSchoolId() != null) {
-            school = schoolRepository.findById(personalData.getSchoolId())
-                .orElseThrow(() -> EntityNotFoundException.school(personalData.getSchoolId()));
+        if(personalData.getSchool() != null) {
+            if (personalData.getSchool().getId() != null) {
+                school = schoolRepository.findById(personalData.getSchool().getId())
+                    .orElseThrow(() -> EntityNotFoundException.school(personalData.getSchool().getId()));
+            } else if (personalData.getSchool().getName() != null && !personalData.getSchool().getName().isBlank()) {
+                school = schoolRepository.findByName(personalData.getSchool().getName())
+                    .orElseGet(() -> schoolRepository.save(CompetitorSchoolJpaEntity.builder()
+                        .name(personalData.getSchool().getName())
+                        .build()));
+            } else {
+                throw new IllegalArgumentException("schoolId or schoolName is required when personalDataId is not provided");
+            }
         }
 
         return personalDataRepository.save(mapper.toNewPersonalDataEntity(personalData, school));
