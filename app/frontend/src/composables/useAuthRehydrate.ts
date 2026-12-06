@@ -45,13 +45,7 @@ async function loadAuth(options: LoadAuthOptions = {}) {
       userStore.setUserAuthorization(result.data)
       error.value = null
     } catch (e) {
-      userStore.setUserAuthorization({
-        id: 0,
-        username: undefined,
-        roles: [],
-        permissions: [],
-        personal_data: undefined,
-      })
+      userStore.clearUserAuthorization()
 
       error.value =
           e instanceof Error ? e.message : 'Unknown error'
