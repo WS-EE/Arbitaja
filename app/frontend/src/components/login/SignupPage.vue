@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { ref } from 'vue'
 import logo from '@/assets/media/logo.svg'
 import { RouterLink } from 'vue-router'
 import { apiClient } from '@/services/api'
-import displayAlert from '@/components/generic/displayAlert.vue'
 
 const username = ref('')
 const password = ref('')
@@ -11,22 +11,10 @@ const fullName = ref('')
 const email = ref('')
 const rePassword = ref('')
 
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-function showAlert(message: string, type: string, timeout = 3000) {
-  alertMessage.value = message
-  alertType.value = type
-  alertTimeout.value = timeout
-  alertTrigger.value++
-}
-
 const userSignup = async () => {
   if (password.value !== rePassword.value) {
     showAlert(
-      '<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i><strong>Failed to signup!</strong></h4><hr><p class=mb-0>Passwords don\'t match.</p>',
+      'Failed to signup!\nPasswords don\'t match.',
       'danger',
       6000
     )
@@ -41,7 +29,7 @@ const userSignup = async () => {
   })
 
   if (response.success) {
-    showAlert('<strong>Signup request submitted.</strong>', 'success')
+    showAlert('Signup request submitted.', 'success')
     username.value = ''
     password.value = ''
     fullName.value = ''
@@ -49,7 +37,7 @@ const userSignup = async () => {
     rePassword.value = ''
   } else {
     showAlert(
-      `<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i><strong>Failed to signup!</strong></h4><hr><p class=mb-0>${response.error.message ?? 'Unknown error'}</p>`,
+      `Failed to signup!\n${response.error.message ?? 'Unknown error'}`,
       'danger',
       6000
     )
@@ -58,7 +46,6 @@ const userSignup = async () => {
 </script>
 
 <template>
-  <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
   <div class="container text-center pt-5">
     <div class="row justify-content-center align-items-center align-self-center">
       <div class="col-lg-4 col-sm-7 col-11">

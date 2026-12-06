@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import logo from '@/assets/media/logo.svg'
-import router from '@/router'
 import { useUserStore } from '@/stores/userStore'
 import { apiClient } from '@/services/api'
 import { COPYRIGHT_HEADER } from '@/config'
 
 const userStore = useUserStore()
 const route = useRoute()
+const router = useRouter()
 
 const isLinkActive = (routePath: string) => route.path === routePath
 
-const isLoggedIn = computed(() => !!userStore.username && userStore.username !== 'anonymousUser')
+const isLoggedIn = computed(() => userStore.isAuthenticated)
 const isUserAdmin = computed(() => userStore.hasPrivilege('ADMIN'))
 
 const userLogout = async () => {
@@ -135,7 +135,7 @@ const userLogout = async () => {
                                 (isLoggedIn) ? 'col-4 col-sm-4' : 'col-6 col-sm-6'
                             ]"
                         >
-                            <a v-if="isLoggedIn" class="btn btn-outline-dark" @click.prevent="userLogout">Logout</a>
+                            <button v-if="isLoggedIn" type="button" class="btn btn-outline-dark" @click="userLogout">Logout</button>
                             <RouterLink  v-if="!isLoggedIn" class="btn btn-outline-dark align-content-center" to="/login">Login</RouterLink>
                         </div>
                         <div class="col-2 col-sm-2 d-flex justify-content-center nav-item rounded align-items-center m-1">
