@@ -8,7 +8,7 @@ Arbitaja **refuses** a delete that would remove recorded scores or leave other r
 {"error": "Domain error", "message": "School 'Tallinn Polytechnic' is used by 3 people (competitors, users or signups) and cannot be deleted. Move them to another school first."}
 ```
 
-The reason for refusing: scores are the record of a competition and can't be recreated, so a mistaken click must not destroy them. See `.ai/decisions/0003.*` and `.ai/decisions/0004.*`.
+The reason for refusing: scores are the record of a competition and can't be recreated, so a mistaken click must not destroy them. See `.ai/decisions/0003.*` and `.ai/decisions/0010.*`.
 
 ## What is refused, and what to do
 

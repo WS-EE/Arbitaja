@@ -98,4 +98,4 @@ Any role that should open the admin panel needs `ADMIN`.
 - The `user` role cannot be deleted, because every new user is given it.
 - A role that is still assigned to users cannot be deleted.
 
-See [deleting-things.md](deleting-things.md) and `.ai/decisions/0004.*`.
+See [deleting-things.md](deleting-things.md) and `.ai/decisions/0010.*`.

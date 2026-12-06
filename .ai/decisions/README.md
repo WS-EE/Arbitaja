@@ -34,9 +34,10 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0001 | Docs live in `.claude/`, split into path-scoped rules | superseded by 0009 |
 | 0002 | The hexagonal modules are the only backend | accepted |
 | 0003 | Deletes refuse with 409 instead of cascading | accepted |
-| 0004 | The `user` role and roles in use can't be deleted | accepted |
+| 0004 | The `user` role and roles in use can't be deleted | superseded by 0010 |
 | 0005 | Unauthenticated API calls get a JSON 401, not a redirect | accepted |
 | 0006 | Alerts are plain text and shown by one app-wide component | accepted |
 | 0007 | Dashboard entries carry `competitor_id` | accepted |
 | 0008 | `docs/` holds the reference facts, and agent rules link to it | accepted |
 | 0009 | Agent docs live in `.ai/`, and `.claude/` only links to them | accepted |
+| 0010 | System roles are marked with `is_system`, and roles in use can't be deleted | accepted |

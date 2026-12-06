@@ -67,7 +67,7 @@ Preserve behavior exactly while improving the implementation:
   - the dependant checks before deletes (`decisions/0003.*`)
   - the JSON 401 entry point (`decisions/0005.*`)
   - plain-text alerts (`decisions/0006.*`)
-  - the bulk role delete instead of entity cascades (`decisions/0004.*`)
+  - the bulk role delete instead of entity cascades (`decisions/0010.*`)
 - **Keep project idioms:**
   - backend: Lombok `@RequiredArgsConstructor` with `private final` fields, `@Log4j2`, an injected `Clock`
   - frontend: `apiClient`, `showAlert`, `errorMessage(e)`
