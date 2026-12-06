@@ -1,9 +1,9 @@
-<script setup>
+<script setup lang="ts">
 // active link handler
 import { RouterLink, useRoute } from 'vue-router';
 
 // check the active link
-const isLinkActive = (routePath) => {
+const isLinkActive = (routePath: string) => {
     const route = useRoute();
     return route.path === routePath;
 }
@@ -37,6 +37,16 @@ import logo from '@/assets/media/logo.svg'
                             ]" 
                             >Competitions</RouterLink>
                         </li>
+                        <li class="nav-item rounded m-1">
+                            <RouterLink
+                            to="/admin/criteria"
+                            :class="[
+                                isLinkActive('/admin/criteria')
+                                    ? 'active-item' : '',
+                                'nav-link rounded text-center',
+                            ]"
+                            >Criteria</RouterLink>
+                        </li>
                         <li class="nav-item rounded m-1 dropdown text-center">
                             <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 Users
@@ -46,7 +56,7 @@ import logo from '@/assets/media/logo.svg'
                                 <li><RouterLink class="dropdown-item" to="/admin/users/role">Roles</RouterLink></li>
                                 <li><RouterLink class="dropdown-item" to="/admin/schools">Schools</RouterLink></li>
                                 <li><hr class="dropdown-divider"></li>
-                                <li><RouterLink class="dropdown-item" to="/admin/users/singup">Signup Approve</RouterLink></li>
+                                <li><RouterLink class="dropdown-item" to="/admin/users/signup">Signup Approve</RouterLink></li>
                             </ul>
                         </li>
                     </ul>

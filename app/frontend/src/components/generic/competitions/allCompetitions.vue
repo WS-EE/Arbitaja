@@ -1,39 +1,52 @@
-<script setup>
+<script setup lang="ts">
 
 import { onMounted, ref, computed } from 'vue';
-import axios from 'axios';
 import { RouterLink, useRoute } from 'vue-router';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { now } from '@vueuse/core';
 import { DateTime } from 'luxon';
+import { apiClient, CompetitionResponse } from '@/services/api'
 
 // check the active link
-const isAdmin = () => {
+const isAdmin = (): boolean => {
     const route = useRoute();
     return route.path === '/admin/competitions';
 }
 
-const competitions = ref([]);
+const competitions = ref<CompetitionResponse[]>([]);
 const isLoading = ref(true)
 const setCompetitionName = ref();
 const setCompetitionId = ref();
+const searchQuery = ref('');
 
 // Competition types
-const finishedCompetitions = ref([]);
-const ongoingCompetitions = ref([]);
-const upcomingCompetitions = ref([]);
+const finishedCompetitions = ref<CompetitionResponse[]>([]);
+const ongoingCompetitions = ref<CompetitionResponse[]>([]);
+const upcomingCompetitions = ref<CompetitionResponse[]>([]);
+
+const matchesSearch = (competition: CompetitionResponse): boolean => {
+    if (!searchQuery.value.trim()) return true;
+    const q = searchQuery.value.toLowerCase();
+    return competition.name?.toLowerCase().includes(q) ?? false;
+};
 
 // Sort competitions
 const sortedFinishedCompetitions = computed(() => {
-    return [...finishedCompetitions.value].sort((a, b) => a.name.localeCompare(b.name));
+    return [...finishedCompetitions.value]
+        .filter(matchesSearch)
+        .sort((a, b) => a.name.localeCompare(b.name));
 });
 
 const sortedOngoingCompetitions = computed(() => {
-    return [...ongoingCompetitions.value].sort((a, b) => a.name.localeCompare(b.name));
+    return [...ongoingCompetitions.value]
+        .filter(matchesSearch)
+        .sort((a, b) => a.name.localeCompare(b.name));
 });
 
 const sortedUpcomingCompetitions = computed(() => {
-    return [...upcomingCompetitions.value].sort((a, b) => a.name.localeCompare(b.name));
+    return [...upcomingCompetitions.value]
+        .filter(matchesSearch)
+        .sort((a, b) => a.name.localeCompare(b.name));
 });
 
 // Get all competitions
@@ -42,11 +55,14 @@ const getAllCompetition = async() => {
     // Try getting all competitions
     try{
         // Try getting all competitions
-        const response = await axios.get('competition/all/get')
-        competitions.value = response.data
-        
+        const response = await apiClient.competitions.list({ size: 500 })
+        if (!response.success) {
+            throw new Error(response.error.message || 'Unknown error');
+        }
+        competitions.value = response.data.content
+
         // sort competitions based on type
-        sortCompetitionsByTime(competitions.value)
+        await sortCompetitionsByTime(competitions.value)
     } catch(error) {
         // Throw console log error if fail
         showAlert('Couldn\'t get data for competitions. <br> Error: ' + error, 'danger', 9000)
@@ -54,7 +70,7 @@ const getAllCompetition = async() => {
 }
 
 // Competition delete functions
-const setCompetitionToDelete = (id, name) => {
+const setCompetitionToDelete = (id: number, name: string) => {
     setCompetitionName.value = name
     setCompetitionId.value = id
 }
@@ -67,13 +83,8 @@ const unsetCompetitionToDelete = () => {
 const deleteCompetition = async() => {
     // Delete the comp based on the variables we set earlier
     try{
-        // Delete competition based on ID
-        await axios.delete("/competition/delete", {
-        params: { id: setCompetitionId.value }, // Send `id` as a query parameter
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-      });
+         // Delete competition based on ID
+        await apiClient.competitions.remove(setCompetitionId.value);
         showAlert('competition ' + setCompetitionName.value + ' has been deleted', 'warning')
         
         // Unset to delete after deleting the competition
@@ -89,11 +100,14 @@ const deleteCompetition = async() => {
     }
 }
 
-const sortCompetitionsByTime = async(competitions) => {
+const sortCompetitionsByTime = async(competitions: CompetitionResponse[]) => {
     for (let i = 0; i < competitions.length; i++){
         // convert time to unix timestamp
-        let endTime = DateTime.fromISO(competitions[i].end_time).ts
-        let startTime = DateTime.fromISO(competitions[i].start_time).ts
+        if (!competitions[i].end_time || !competitions[i].start_time) {
+            continue
+        }
+        let endTime = DateTime.fromISO(competitions[i].end_time).toMillis()
+        let startTime = DateTime.fromISO(competitions[i].start_time).toMillis()
 
         // if start time is larger then now it is upcoming
         if (startTime >= now()) {
@@ -101,7 +115,7 @@ const sortCompetitionsByTime = async(competitions) => {
         }
 
         // if end time is larger then now and smaller then start it is ongoing
-        if (endTime >= now() & startTime <= now()) {
+        if (endTime >= now() && startTime <= now()) {
             ongoingCompetitions.value.push(competitions[i])
         }
         
@@ -112,11 +126,11 @@ const sortCompetitionsByTime = async(competitions) => {
     }
 }
 
-const isArrayEmpty = (array) => {
+const isArrayEmpty = (array: unknown[]): boolean => {
     return array.length === 0
 }
 
-const convertISOtoHuman = (date) => {
+const convertISOtoHuman = (date: string) => {
     return DateTime.fromISO(date).toFormat("dd MMM yyyy - HH:mm")
 }
 
@@ -137,20 +151,22 @@ onMounted(async () => {
 const alertTimeout = ref(3000)
 const alertMessage = ref('')
 const alertType = ref('')
+const alertTrigger = ref(0)
 
 import displayAlert from '@/components/generic/displayAlert.vue';
 
-function showAlert(message, type, timeout){
+function showAlert(message: string, type: string, timeout: number = 3000) {
     alertMessage.value = message
     alertType.value = type
     alertTimeout.value = timeout
+    alertTrigger.value++
 }
 
 </script>
 
 <template>
     <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
+    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
 
     <div v-if="isLoading" class="position-absolute top-50 start-50">
         <PulseLoader />
@@ -158,16 +174,24 @@ function showAlert(message, type, timeout){
 
     <!-- Main content-->
     <div class="container" v-else>
+        <div class="mb-3 mt-2">
+            <input
+                v-model="searchQuery"
+                type="text"
+                class="form-control"
+                placeholder="Search competitions..."
+            />
+        </div>
         <div class="row pt-3" v-if="!isArrayEmpty(sortedOngoingCompetitions)">
             <h3>Ongoing Competitions</h3>
             <div class="col-sm-12 col-md-6 col-lg-4 col-xl-3 mb-3 mb-sm-0" v-for="competition in sortedOngoingCompetitions">
                 <div class="card mt-2 mb-2">
                     <div class="card-body">
                         <h3 class="card-title">{{ competition.name }}</h3>
-                        <p class="card-text">
+                        <div class="card-text">
                             <div class="row">
                                 <div class="col-4">Organizer:</div>
-                                <div class="col">{{ competition.organizer_id.full_name }}</div>
+                                <div class="col">{{ competition.organizer.full_name }}</div>
                             </div>
                             <div class="row">
                                 <div class="col-4">Start time:</div>
@@ -177,7 +201,7 @@ function showAlert(message, type, timeout){
                                 <div class="col-4">End time:</div>
                                 <div class="col">{{ (convertISOtoHuman(competition.end_time)) }}</div>
                             </div>
-                        </p>
+                        </div>
                         <RouterLink v-if="isAdmin()" class="btn btn-success" :to="'/admin/competition/get/' + competition.id">View</RouterLink>
                         <RouterLink v-else class="btn btn-dark" :to="'/competition/' + competition.id">View</RouterLink>
                         <RouterLink class="btn btn-outline-dark ms-2" :to="'/admin/competition/edit/' + competition.id" v-if="isAdmin()">Edit</RouterLink>
@@ -192,10 +216,10 @@ function showAlert(message, type, timeout){
                 <div class="card mt-2 mb-2">
                     <div class="card-body">
                         <h3 class="card-title">{{ competition.name }}</h3>
-                        <p class="card-text">
+                        <div class="card-text">
                             <div class="row">
                                 <div class="col-4">Organizer:</div>
-                                <div class="col">{{ competition.organizer_id.full_name }}</div>
+                                <div class="col">{{ competition.organizer.full_name }}</div>
                             </div>
                             <div class="row">
                                 <div class="col-4">Start time:</div>
@@ -205,7 +229,7 @@ function showAlert(message, type, timeout){
                                 <div class="col-4">End time:</div>
                                 <div class="col">{{ (convertISOtoHuman(competition.end_time)) }}</div>
                             </div>
-                        </p>
+                        </div>
                         <RouterLink v-if="isAdmin()" class="btn btn-success" :to="'/admin/competition/get/' + competition.id">View</RouterLink>
                         <RouterLink v-else class="btn btn-dark" :to="'/competition/' + competition.id">View</RouterLink>
                         <RouterLink class="btn btn-outline-dark ms-2" :to="'/admin/competition/edit/' + competition.id" v-if="isAdmin()">Edit</RouterLink>
@@ -220,10 +244,10 @@ function showAlert(message, type, timeout){
                 <div class="card mt-2 mb-2">
                     <div class="card-body">
                         <h3 class="card-title">{{ competition.name }}</h3>
-                        <p class="card-text">
+                        <div class="card-text">
                             <div class="row">
                                 <div class="col-4">Organizer:</div>
-                                <div class="col">{{ competition.organizer_id.full_name }}</div>
+                                <div class="col">{{ competition.organizer.full_name }}</div>
                             </div>
                             <div class="row">
                                 <div class="col-4">Start time:</div>
@@ -233,7 +257,7 @@ function showAlert(message, type, timeout){
                                 <div class="col-4">End time:</div>
                                 <div class="col">{{ (convertISOtoHuman(competition.end_time)) }}</div>
                             </div>
-                        </p>
+                        </div>
                         <RouterLink v-if="isAdmin()" class="btn btn-success" :to="'/admin/competition/get/' + competition.id">View</RouterLink>
                         <RouterLink v-else class="btn btn-dark" :to="'/competition/' + competition.id">View</RouterLink>
                         <RouterLink class="btn btn-outline-dark ms-2" :to="'/admin/competition/edit/' + competition.id" v-if="isAdmin()">Edit</RouterLink>

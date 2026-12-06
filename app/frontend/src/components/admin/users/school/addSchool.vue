@@ -1,6 +1,6 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue';
-import axios from 'axios';
+import { apiClient } from '@/services/api'
 const props = defineProps({
     modalId: {
         type: String,
@@ -16,11 +16,11 @@ const schoolName = ref("")
 
 const emit = defineEmits(['addSchool'])
 
-const createSchool = async(school) => {
+const createSchool = async(school: string) => {
     try {
         // Register the school
-        await axios.post('/school/register', { "name": school })
-        
+        await apiClient.schools.create({ name: school })
+
         // show alert of success
         await showAlert('School <strong>' + school + '</strong> has been created.', 'success')
         
@@ -38,19 +38,21 @@ const createSchool = async(school) => {
 const alertTimeout = ref(3000)
 const alertMessage = ref('')
 const alertType = ref('')
+const alertTrigger = ref(0)
 
 import displayAlert from '@/components/generic/displayAlert.vue';
 
-function showAlert(message, type, timeout){
+function showAlert(message: string, type: string, timeout: number = 3000) {
     alertMessage.value = message
     alertType.value = type
     alertTimeout.value = timeout
+    alertTrigger.value++
 }
 </script>
 
 <template>
     <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
+    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <!-- Button trigger modal -->
     <div :class="addButtonDivClass">
         <button

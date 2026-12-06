@@ -1,158 +1,108 @@
-<script setup>
-// define props
+<script setup lang="ts">
+import { computed, onMounted, ref, toRef } from 'vue'
+import PulseLoader from 'vue-spinner/src/PulseLoader.vue'
+import displayAlert from '@/components/generic/displayAlert.vue'
+import { apiClient, CompetitorDashboardResponse } from '@/services/api'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
+
+// --- Props ---
 const props = defineProps({
-    competitionId: {
-        default: ''
+    competition_id: {
+        type: Number,
+        required: true,
+        default: 0,
     },
     insertedResults: {
-        type: Object
+        type: Array as () => CompetitorDashboardResponse[] | undefined,
+        default: undefined,
     },
     refreshInterval: {
         type: Number,
-        default: 30000
+        default: 30000,
     },
     autoRefresh: {
         type: Boolean,
-        default: false
-    }
-})
-// Import vue modules
-import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
-
-// Import axios
-import axios from 'axios';
-
-// Import pulseloader
-import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-
-// Set result ref variable
-const results = ref([]);
-const isLoadingResults = ref(true)
-
-// Get results
-const getCompetitionResults = async(competitionId) => {
-    try {
-        // Set Loading value to true
-        isLoadingResults.value = true
-
-        // Get the results
-        const response = await axios.get(
-            'dashboard/competition/history', 
-            { 
-                params: {
-                    competition_id: ''+competitionId 
-                }
-            }
-        )
-
-        // Set results
-        results.value = response.data.competitors
-
-    } catch (error) {
-        showAlert('Couldn\'t get competitors for the user tabel. Error:' + error, 'warning')
-    } finally {
-        isLoadingResults.value = false
-    }
-};
-
-// onMount get results
-onMounted(async() => {
-    try {
-        // If results are not set by props, get them ourselves
-        if (props.insertedResults === undefined) {
-            // Get results via API
-            await getCompetitionResults(props.competitionId)
-        } else {
-            // Set inserted results for the tabel
-            results.value = props.insertedResults
-        }
-
-        // Start autoupdate
-        if (props.autoRefresh) {
-            startAutoRefresh()
-        }
-    } catch (error) {
-        showAlert("Could't get results for the tabel", 'warning')
-    } finally {
-        isLoadingResults.value = false
-    }
-});
-
-// Auto-refresh handling
-let intervalHandle = null
-
-watch(() => props.autoRefresh, (newVal) => {
-    if (newVal) {
-        startAutoRefresh()
-    } else {
-        stopAutoRefresh()
-    }
+        default: false,
+    },
 })
 
-watch(() => props.refreshInterval, () => {
-    startAutoRefresh();
-})
-
-function startAutoRefresh() {
-    stopAutoRefresh() // Clear any existing one
-
-    intervalHandle = setInterval(() => {
-        getCompetitionResults(props.competitionId)
-    }, props.refreshInterval)
-}
-
-function stopAutoRefresh() {
-    if (intervalHandle !== null) {
-        clearInterval(intervalHandle)
-        intervalHandle = null
-    }
-}
-
-onUnmounted(() => {
-    stopAutoRefresh() // Clean up interval on component destroy
-})
-
-// Sort competitors
-const sortedComptitors = computed(() => {
-    return [...results.value].sort((a, b) =>  b.total_score - a.total_score);
-});
-
-// Alert function
+// --- Alert ---
 const alertTimeout = ref(3000)
 const alertMessage = ref('')
 const alertType = ref('')
+const alertTrigger = ref(0)
 
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message, type, timeout){
+function showAlert(message: string, type: string, timeout: number = 3000) {
     alertMessage.value = message
     alertType.value = type
     alertTimeout.value = timeout
+    alertTrigger.value++
 }
 
+// --- Data ---
+const results = ref<CompetitorDashboardResponse[]>([])
+const isLoadingResults = ref(true)
+
+const sortedCompetitors = computed(() =>
+    [...(results.value ?? [])].sort((a, b) => (b.total_score ?? 0) - (a.total_score ?? 0))
+)
+
+// --- Fetch ---
+async function fetchResults() {
+    try {
+        isLoadingResults.value = true
+        const response = await apiClient.scoring.dashboard.history(props.competition_id)
+        if (!response.success) {
+            throw new Error(response.error.message || 'Unknown error')
+        }
+        results.value = response.data.competitors ?? []
+    } catch (error) {
+        showAlert(`Couldn't get competitors for the table. Error: ${error}`, 'warning')
+    } finally {
+        isLoadingResults.value = false
+    }
+}
+
+// --- Auto-refresh ---
+useAutoRefresh(fetchResults, toRef(props, 'refreshInterval'), toRef(props, 'autoRefresh'))
+
+// --- Lifecycle ---
+onMounted(async () => {
+    try {
+        if (props.insertedResults && props.insertedResults.length > 0) {
+            results.value = props.insertedResults
+        } else {
+            await fetchResults()
+        }
+    } catch (error) {
+        showAlert("Couldn't get results for the table", 'warning')
+    } finally {
+        isLoadingResults.value = false
+    }
+})
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
-    <!-- show Loading when tabel not ready -->
+    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
+
     <div v-if="isLoadingResults" class="position-absolute top-50 start-50">
         <PulseLoader />
     </div>
-    <!-- Table -->
+
     <table v-else class="table table-striped mt-3">
         <thead>
-            <th scope="col">#</th>
-            <th scope="col">Name</th>
-            <th scope="col">Total Points</th>
+            <tr>
+                <th scope="col">#</th>
+                <th scope="col">Name</th>
+                <th scope="col">Total Points</th>
+            </tr>
         </thead>
         <tbody>
-            <tr v-for="(competitor, index) in sortedComptitors">
+            <tr v-for="(competitor, index) in sortedCompetitors" :key="competitor.name">
                 <th scope="row">{{ index + 1 }}</th>
                 <td>{{ competitor.name }}</td>
                 <td>{{ competitor.total_score }}</td>
             </tr>
         </tbody>
     </table>
-    
 </template>
