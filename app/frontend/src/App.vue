@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
 import customFooter from '@/components/generic/customFooter.vue'
+import globalAlert from '@/components/generic/globalAlert.vue'
 import { onMounted, ref } from 'vue'
 import { apiClient } from '@/services/api'
 import PulseSpinner from 'vue-spinner/src/PulseLoader.vue'
@@ -30,4 +31,5 @@ onMounted(async () => {
     </div>
     <customFooter />
   </div>
+  <globalAlert />
 </template>

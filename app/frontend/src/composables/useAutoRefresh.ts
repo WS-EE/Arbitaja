@@ -1,7 +1,13 @@
 import { watch, onUnmounted, Ref } from 'vue'
 
+/**
+ * Calls `callback` every `interval` ms while `enabled` is true.
+ *
+ * Starts immediately when `enabled` is already true, restarts when the interval changes,
+ * and stops when the component unmounts.
+ */
 export function useAutoRefresh(callback: () => void, interval: Ref<number>, enabled: Ref<boolean>) {
-    let handle: number | null = null
+    let handle: ReturnType<typeof setInterval> | null = null
 
     function start() {
         stop()
@@ -16,8 +22,9 @@ export function useAutoRefresh(callback: () => void, interval: Ref<number>, enab
     }
 
     watch(enabled, (active) => {
-        active ? start() : stop()
-    })
+        if (active) start()
+        else stop()
+    }, { immediate: true })
 
     watch(interval, () => {
         if (enabled.value) start()

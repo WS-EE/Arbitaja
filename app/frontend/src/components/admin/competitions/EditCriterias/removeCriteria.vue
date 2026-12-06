@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { apiClient } from '@/services/api';
 
 const props = defineProps({
@@ -24,20 +25,6 @@ const props = defineProps({
     },
 })
 
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
-
 const emit = defineEmits(['removeCriteria'])
 
 const removeCriteria = async(criteriaId: number, criteriaName?: string) => {
@@ -49,14 +36,13 @@ const removeCriteria = async(criteriaId: number, criteriaName?: string) => {
         emit('removeCriteria')
         showAlert('Criteria named ' + criteriaName + ' has been removed from competition.', 'success')
     } catch (error) {
-        showAlert('Criteria ' + criteriaName + ' couldn\'t be removed. Error: ' + error, 'danger', 9000)
+        showAlert('Criteria ' + criteriaName + ' couldn\'t be removed.\n' + errorMessage(error), 'danger', 9000)
     }
 }
 
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <button
         type="button"
         :class="props.addButtonDivClass"

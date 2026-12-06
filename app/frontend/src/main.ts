@@ -8,7 +8,6 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
-import VueCookies from 'vue-cookies'
 import PrimeVue from 'primevue/config'
 import Aura from '@primevue/themes/aura'
 import { ensureAuthRehydrated } from '@/composables/useAuthRehydrate'
@@ -24,7 +23,6 @@ app.use(PrimeVue, {
     },
   },
 })
-app.use(VueCookies, { expires: '7d' })
 app.use(router)
 
 ensureAuthRehydrated().finally(() => {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { ref, onMounted } from 'vue';
 import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
 
@@ -63,7 +65,7 @@ const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, co
             }
 
             // show alert of success
-            await showAlert(props.buttonName + ' <strong>' + addEditCriteria.name + '</strong> was a success.', 'success')
+            await showAlert(props.buttonName + ' ' + addEditCriteria.name + ' was a success.', 'success')
 
             // Add empty value to fields
             modalCriteria.value.id = ''
@@ -82,14 +84,14 @@ const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, co
             }
 
             // Edit alert success
-            await showAlert('Editing criteria <strong>' + addEditCriteria.name + '</strong> was a success.', 'success')
+            await showAlert('Editing criteria ' + addEditCriteria.name + ' was a success.', 'success')
         }
 
         // Notify table changed
         emit('addEditCriteria');
         
     } catch(e) {
-        showAlert('Couldn\'t ' + props.buttonName + '. <br> Error: ' + e + '<br>' + e, 'danger', 9000)
+        showAlert('Couldn\'t ' + props.buttonName + '.\n' + errorMessage(e), 'danger', 9000)
     }
 }
 
@@ -103,26 +105,9 @@ onMounted(() => {
     }
 })
 
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
-
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <!-- Button trigger modal -->
     <button
         v-if="!isLoading"
@@ -216,5 +201,4 @@ function showAlert(message: string, type: string, timeout: number = 3000){
         </div>
     </div>
 </template>
-
 

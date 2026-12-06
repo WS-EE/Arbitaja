@@ -1,22 +1,11 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { apiClient } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { SchoolResponse } from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
-
-const alertTimeout = ref(3000);
-const alertMessage = ref('');
-const alertType = ref('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout = 3000) {
-    alertMessage.value = message;
-    alertType.value = type;
-    alertTimeout.value = timeout;
-    alertTrigger.value++;
-}
 
 const { items: schools, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
@@ -34,7 +23,7 @@ const createSchool = async () => {
         newSchoolName.value = '';
         await load();
     } catch (e) {
-        showAlert('Could not create school. Error: ' + e, 'danger', 9000);
+        showAlert('Could not create school.\n' + errorMessage(e), 'danger', 9000);
     }
 };
 
@@ -58,7 +47,7 @@ const saveSchoolEdit = async () => {
         editSchoolName.value = '';
         await load();
     } catch (e) {
-        showAlert('Could not update school. Error: ' + e, 'danger', 9000);
+        showAlert('Could not update school.\n' + errorMessage(e), 'danger', 9000);
     }
 };
 
@@ -79,7 +68,7 @@ const deleteSchool = async () => {
         showAlert('School "' + deleteSchoolName.value + '" deleted.', 'success');
         await load();
     } catch (e) {
-        showAlert('Could not delete school. Error: ' + e, 'danger', 9000);
+        showAlert('Could not delete school.\n' + errorMessage(e), 'danger', 9000);
     } finally {
         deleteSchoolId.value = undefined;
         deleteSchoolName.value = undefined;
@@ -90,7 +79,6 @@ onMounted(() => load());
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <div class="container">
         <div class="row mb-3 mt-2">
             <div class="col">

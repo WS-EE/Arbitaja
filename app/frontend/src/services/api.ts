@@ -1,10 +1,13 @@
 import { api } from '@/services/http';
 import type { components } from './api-types';
-import type { AxiosResponse } from 'axios';
+import axios, { type AxiosResponse } from 'axios';
+
+/** Error side of `ApiResponse`; `unwrap` always fills in both fields. */
+export type ApiError = Required<components['schemas']['ErrorResponse']>;
 
 export type ApiResponse<T> =
   | { success: true; data: T }
-  | { success: false; error: components['schemas']['ErrorResponse'] };
+  | { success: false; error: ApiError };
 
 export type PagedResponse<T> = {
   content: T[];
@@ -22,9 +25,28 @@ export type PageParams = {
   status?: string;
 };
 
+/**
+ * Turns any failure into an `ErrorResponse`, so callers can always read `error.message`:
+ * the backend's JSON error body when there is one, otherwise a generic message (network
+ * errors, timeouts, or a non-JSON body such as nginx's 502 page while the backend restarts).
+ */
+const toErrorResponse = (error: unknown): ApiError => {
+  if (axios.isAxiosError(error)) {
+    const body = error.response?.data as Partial<ErrorResponse> | undefined
+    if (body && typeof body === 'object' && (body.message || body.error)) {
+      return { error: body.error ?? 'Error', message: body.message ?? body.error ?? 'Unknown error' }
+    }
+    if (error.response) {
+      return { error: 'HTTP ' + error.response.status, message: `Request failed with status ${error.response.status}` }
+    }
+    return { error: 'Network error', message: 'Could not reach the server' }
+  }
+  return { error: 'Error', message: error instanceof Error ? error.message : String(error) }
+};
+
 const unwrap = <T>(promise: Promise<AxiosResponse<T>>): Promise<ApiResponse<T>> =>
   promise.then(response => ({ success: true, data: response.data } as const))
-         .catch(error => ({ success: false, error: error.response?.data } as const));
+         .catch(error => ({ success: false, error: toErrorResponse(error) } as const));
 
 export type UserProfileResponse = components['schemas']['UserProfileResponse'];
 export type UpdateUserRequest = components['schemas']['UpdateUserRequest'];
@@ -51,7 +73,7 @@ export type CompetitorDashboardResponse = components['schemas']['CompetitorDashb
 export type ScoringCriterionResponse = components['schemas']['ScoringCriterionResponse'];
 export type ScoringCriterionUpsertRequest = components['schemas']['ScoringCriterionUpsertRequest'];
 
-export type RoleRequest = components['schemas']['Role'];
+export type RoleRequest = components['schemas']['CreateRoleRequest'];
 export type CreateRoleRequest = components['schemas']['CreateRoleRequest'];
 export type RoleResponse = components['schemas']['RoleResponse'];
 export type OverWriteRolePermissionsRequest = components["schemas"]["AddPermissionToRoleRequest"]

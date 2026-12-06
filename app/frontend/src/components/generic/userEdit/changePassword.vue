@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 // Import required vue modules
 import { ref } from 'vue';
 
@@ -17,22 +19,6 @@ const props = defineProps({
         default: true
     }
 })
-
-// Import Alert
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-// Alert function
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
 
 // Set empty variable for password reset
 const curPassword = ref<string>('')
@@ -73,15 +59,13 @@ const resetPassword = async(userId: number, oldPassword: string, setPassword: st
             showAlert('Passwords don\'t match!', 'danger', 2000)
         }
     } catch(error) {
-        showAlert('Setting new password failed. Error: ' + error, 'danger', 9000)
+        showAlert('Setting new password failed.\n' + errorMessage(error), 'danger', 9000)
     }
 }
 
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
 
     <!-- Start main body -->
     <!-- Modal trigger button -->

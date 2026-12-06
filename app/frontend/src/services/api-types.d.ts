@@ -172,7 +172,11 @@ export interface paths {
         get: operations["getCompetitor"];
         put: operations["editCompetitor"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete competitor
+         * @description Deletes a competitor and its competition memberships. Returns 409 if scores have been recorded for the competitor.
+         */
+        delete: operations["deleteCompetitor"];
         options?: never;
         head?: never;
         patch?: never;
@@ -700,14 +704,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/competition/by-name": {
+    "/v2/competition/competitor/{competitorId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["getCompetitionByName"];
+        /**
+         * Get competitions of a competitor
+         * @description Returns every competition the competitor takes part in, newest first.
+         */
+        get: operations["getCompetitionsByCompetitorId"];
         put?: never;
         post?: never;
         delete?: never;
@@ -716,18 +724,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/login": {
+    "/v2/competition/by-name": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * login/logout api
-         * @description On successful login returns a structured JSON object containing user profile, roles, permissions, and associated school data. On successful logout returns the user logged out
-         */
-        get: operations["loginPage"];
+        get: operations["getCompetitionByName"];
         put?: never;
         post?: never;
         delete?: never;
@@ -814,15 +818,47 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Redirected after login */
-                302: {
+                /** @description Invalid credentials */
+                401: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
                 };
-                /** @description Invalid credentials */
-                401: {
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log out
+         * @description Invalidates the current session.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Logout successful */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -954,7 +990,7 @@ export interface components {
              * @description Personal data id
              * @example 1
              */
-            id?: number;
+            id: number;
             /**
              * @description Full name of the user
              * @example John Doe
@@ -968,16 +1004,13 @@ export interface components {
             permissions: ("ADMIN" | "BASIC" | "VIEW_DASHBOARD" | "VIEW_USERS" | "EDIT_USERS" | "VIEW_SIGNUPS" | "ACCEPT_SIGNUPS" | "VIEW_ROLES" | "CREATE_UPDATE_ROLES" | "VIEW_PERMISSIONS" | "CREATE_UPDATE_PERMISSIONS" | "VIEW_COMPETITIONS" | "CREATE_UPDATE_COMPETITIONS" | "VIEW_COMPETITORS" | "CREATE_UPDATE_COMPETITORS" | "VIEW_SCHOOLS" | "CREATE_UPDATE_SCHOOLS" | "VIEW_SCORING_DASHBOARD" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
         };
         SchoolResponse: {
-            /**
-             * @description School ID
-             * @example 101
-             */
+            /** Format: int32 */
             id: number;
             /**
              * @description School name
              * @example Springfield High School
              */
-            name: string;
+            name?: string;
         };
         /** @description Response for user profile data */
         UserProfileResponse: {
@@ -986,18 +1019,18 @@ export interface components {
              * @description User ID
              * @example 12345
              */
-            id?: number;
+            id: number;
             /**
              * @description Username of the user
              * @example john_doe
              */
-            username?: string;
+            username: string;
             /** @description List of user roles */
-            roles?: components["schemas"]["Role"][];
+            roles: components["schemas"]["RoleResponse"][];
             /** @description Set of user permissions */
-            permissions?: components["schemas"]["SimpleGrantedAuthority"][];
+            permissions: ("ADMIN" | "BASIC" | "VIEW_DASHBOARD" | "VIEW_USERS" | "EDIT_USERS" | "VIEW_SIGNUPS" | "ACCEPT_SIGNUPS" | "VIEW_ROLES" | "CREATE_UPDATE_ROLES" | "VIEW_PERMISSIONS" | "CREATE_UPDATE_PERMISSIONS" | "VIEW_COMPETITIONS" | "CREATE_UPDATE_COMPETITIONS" | "VIEW_COMPETITORS" | "CREATE_UPDATE_COMPETITORS" | "VIEW_SCHOOLS" | "CREATE_UPDATE_SCHOOLS" | "VIEW_SCORING_DASHBOARD" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
             /** @description Personal data of the user */
-            personal_data?: components["schemas"]["PersonalDataResponse"];
+            personal_data: components["schemas"]["PersonalDataResponse"];
         };
         OverwriteUserRolesRequest: {
             roleIds: number[];
@@ -1046,7 +1079,7 @@ export interface components {
             criteria_template_id?: number;
         };
         SchoolUpsertRequest: {
-            name: string;
+            name?: string;
         };
         AddPermissionToRoleRequest: {
             permissionIds: number[];
@@ -1249,6 +1282,8 @@ export interface components {
             totalPages?: number;
         };
         CompetitorDashboardResponse: {
+            /** Format: int32 */
+            competitor_id: number;
             name: string;
             /** Format: double */
             total_score: number;
@@ -1337,16 +1372,17 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
-        Role: {
-            /** Format: int32 */
-            id?: number;
-            name?: string;
-        };
-        SimpleGrantedAuthority: {
-            authority?: string;
-        };
+        /** @description Error returned by the API */
         ErrorResponse: {
+            /**
+             * @description Short error category
+             * @example Object not found
+             */
             error?: string;
+            /**
+             * @description Human-readable error message
+             * @example Competition not found with id: 1
+             */
             message?: string;
         };
     };
@@ -1885,6 +1921,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CompetitorResponse"];
+                };
+            };
+        };
+    };
+    deleteCompetitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
                 };
             };
         };
@@ -2855,6 +2913,28 @@ export interface operations {
             };
         };
     };
+    getCompetitionsByCompetitorId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitorId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitionResponse"][];
+                };
+            };
+        };
+    };
     getCompetitionByName: {
         parameters: {
             query: {
@@ -2877,47 +2957,6 @@ export interface operations {
             };
         };
     };
-    loginPage: {
-        parameters: {
-            query?: {
-                error?: boolean;
-                logout?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful user login */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["UserProfileResponse"];
-                };
-            };
-            /** @description Successfully user logout */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string;
-                };
-            };
-            /** @description Invalid username or password */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     health: {
         parameters: {
             query?: never;
@@ -2932,9 +2971,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "*/*": Record<string, never>;
-                };
+                content?: never;
             };
         };
     };

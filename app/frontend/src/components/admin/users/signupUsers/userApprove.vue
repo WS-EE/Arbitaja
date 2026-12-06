@@ -1,25 +1,14 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue'
 import { apiClient, SchoolResponse } from '@/services/api'
 import type { SignupResponse } from '@/services/api'
 import { usePagedList } from '@/composables/usePagedList'
-import displayAlert from '@/components/generic/displayAlert.vue'
 import PaginationControls from '@/components/generic/PaginationControls.vue'
 import approveModal from './userApproveModal.vue'
 
 const schools = ref<SchoolResponse[]>([])
-
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-function showAlert(message: string, type: string, timeout = 3000) {
-  alertMessage.value = message
-  alertType.value = type
-  alertTimeout.value = timeout
-  alertTrigger.value++
-}
 
 const { items: signupUsers, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
@@ -31,7 +20,7 @@ const getSchools = async () => {
     if (!response.success) throw new Error(response.error.message || 'Unknown error')
     schools.value = response.data.content
   } catch (error) {
-    showAlert('Couldn\'t get schools. Error: ' + error, 'danger', 9000)
+    showAlert('Couldn\'t get schools.\n' + errorMessage(error), 'danger', 9000)
   }
 }
 
@@ -44,13 +33,12 @@ onMounted(async () => {
     await load()
     await getSchools()
   } catch (err) {
-    showAlert('Something went wrong. Error: ' + err, 'danger', 9000)
+    showAlert('Something went wrong.\n' + errorMessage(err), 'danger', 9000)
   }
 })
 </script>
 
 <template>
-  <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
   <div class="container">
     <div class="row mb-3 mt-2">
       <div class="col">

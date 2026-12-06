@@ -1,55 +1,61 @@
 <script setup lang="ts">
-import { ref, onBeforeMount } from 'vue';
+import { ref, onBeforeMount, onBeforeUnmount } from 'vue';
 
 import logo from '@/assets/media/logo.svg';
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { apiClient } from '@/services/api';
 
 import { useAuthRehydrate } from '@/composables/useAuthRehydrate'
 import { useUserStore } from '@/stores/userStore';
 
 const router = useRouter();
+const route = useRoute();
 const username = ref("");
 const password = ref("");
-const getLogonError = ref<boolean>(false);
+const loginError = ref<string>('');
 const rememberMe = ref(false);
+let errorTimer: ReturnType<typeof setTimeout> | null = null
 
 const { loadAuth } = useAuthRehydrate()
 
-const userLogin = async () => {
-  try {
-    const response = await apiClient.auth.login({
-      username: username.value,
-      password: password.value,
-      rememberMe: rememberMe.value,
-    })
-
-    if (!response.success) {
-      throw new Error(response.error.message || 'Unknown error');
-    }
-    await loadAuth({force: true})
-    router.back();
+// Where to go after login: the page the route guard sent us from (?redirect=...), if it
+// is a path inside this app. Anything else (missing, absolute URL, "//host") goes home,
+// so the parameter can't be used to send users to another site.
+const redirectTarget = (): string => {
+  const redirect = route.query.redirect
+  if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')) {
+    return redirect
   }
-    catch (error) {
-      // Log error to console
-      console.log(error);
-
-      // Show logon error
-      getLogonError.value = true
-
-      // Fade out logon error
-      setTimeout(() => {
-        getLogonError.value = false
-      }, 3000);
-    }
+  return '/home'
 }
 
-// Redirect back to previos page when user is logged in.
+const userLogin = async () => {
+  const response = await apiClient.auth.login({
+    username: username.value,
+    password: password.value,
+    rememberMe: rememberMe.value,
+  })
+
+  if (!response.success) {
+    loginError.value = response.error.message || 'Login failed'
+    if (errorTimer) clearTimeout(errorTimer)
+    errorTimer = setTimeout(() => { loginError.value = '' }, 3000)
+    return
+  }
+  await loadAuth({force: true})
+  await router.replace(redirectTarget());
+}
+
+// Already logged in: skip the login page.
 onBeforeMount(async () => {
     await loadAuth({ force: true })
-    if (useUserStore().id) {
-      router.back();
+    if (useUserStore().isAuthenticated) {
+      await router.replace(redirectTarget());
     }
+})
+
+onBeforeUnmount(() => {
+  if (errorTimer) clearTimeout(errorTimer)
 })
 </script>
 
@@ -72,11 +78,11 @@ onBeforeMount(async () => {
             <RouterLink to="/login/2" class="btn btn-outline-dark m-1">Sign up</RouterLink>
             <Transition>
               <div
-                v-if="getLogonError"
+                v-if="loginError"
                 class="alert alert-danger"
                 role="alert"
               >
-                <strong>Logon failure</strong>
+                <strong>Login failed:</strong> {{ loginError }}
               </div>
             </Transition>
           </form>

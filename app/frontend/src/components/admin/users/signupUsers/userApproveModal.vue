@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { ref, computed } from 'vue'
 import { DateTime } from 'luxon'
 import { apiClient, SignupResponse, ApproveSignupRequest, SchoolResponse } from '@/services/api'
-import displayAlert from '@/components/generic/displayAlert.vue'
 
 const props = defineProps<{
   users: SignupResponse[]
@@ -16,18 +17,6 @@ const allSchools = computed(() => props.schools)
 
 const commitedUserData = ref<SignupResponse>({} as SignupResponse)
 const commitSet = ref(false)
-
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-function showAlert(message: string, type: string, timeout = 3000) {
-  alertMessage.value = message
-  alertType.value = type
-  alertTimeout.value = timeout
-  alertTrigger.value++
-}
 
 const selectedSchoolName = computed(() => {
   const match = allSchools.value.find(s => s.id === commitedUserData.value.schoolId)
@@ -72,11 +61,12 @@ const approveUser = async () => {
     if (commitedUserData.value.userId === undefined) {
       throw new Error('User ID is undefined')
     }
-    await apiClient.users.approveSignup(commitedUserData.value.userId, buildSignupPayload())
+    const response = await apiClient.users.approveSignup(commitedUserData.value.userId, buildSignupPayload())
+    if (!response.success) throw new Error(response.error.message)
     showAlert('User ' + commitedUserData.value.username + ' has been approved.', 'success')
     emit('approveSignupUser')
   } catch (error) {
-    showAlert('Couldn\'t approve user. <br> Error: ' + error, 'danger')
+    showAlert('Couldn\'t approve user.\n' + errorMessage(error), 'danger')
   }
 }
 
@@ -85,23 +75,26 @@ const deleteUser = async () => {
     if (commitedUserData.value.userId === undefined) {
       throw new Error('User ID is undefined')
     }
-    await apiClient.users.declineSignup(commitedUserData.value.userId)
+    const response = await apiClient.users.declineSignup(commitedUserData.value.userId)
+    if (!response.success) throw new Error(response.error.message)
     showAlert('User ' + commitedUserData.value.username + ' has been deleted.', 'success')
     emit('approveSignupUser')
   } catch (error) {
-    showAlert('Couldn\'t delete user. <br> Error: ' + error, 'danger')
+    showAlert('Couldn\'t delete user.\n' + errorMessage(error), 'danger')
   }
 }
 </script>
 
 <template>
-  <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
   <div v-for="user in signupUsers" :key="user.userId" class="row border rounded m-2 p-1 p-md-2 text-center justify-content-center align-items-center">
     <div class="col-lg-3 col-sm-4">
       <strong>{{ user.username }}</strong>
     </div>
     <div class="col-lg-3 col-sm-3">
       {{ user.fullName }}
+    </div>
+    <div class="col-lg-2 d-none d-lg-block">
+      {{ formatDate(user.createdAt) }}
     </div>
     <div class="col-lg-4 col-sm-5 text-end">
       <button @click.prevent="setCommitedUserData(user)" type="button" class="me-2 btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#ApproveModal">Accept</button>

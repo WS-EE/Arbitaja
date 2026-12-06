@@ -1,0 +1,45 @@
+# Competition Management (Hexagonal)
+
+Competitions, competitors, competition membership and schools, built in the same hexagonal style as PAM and Scoring.
+
+## Structure
+
+- `adapter/in/web`: REST controllers, request/response DTOs, the `@RequiresCompetitionPermission` AOP guard, and the exception handler
+- `core/port/in`: use-case interfaces for reads and writes
+- `core/application`: use-case implementations
+- `core/domain`: domain models and domain exceptions (`EntityNotFoundException`, `DuplicateEntityException`, `EntityInUseException`, …)
+- `core/port/out`: output ports
+- `adapter/out/persistence`: JPA entities, repositories and persistence adapters
+- `adapter/out/security`: delegates permission checks to PAM
+
+## Endpoints
+
+Competitions live under `/v2/competition`:
+
+- `GET /v2/competition` (paged; `search`, `status`, `page`, `size`, `sort`)
+- `GET /v2/competition/{id}`
+- `GET /v2/competition/by-name?name=...`
+- `GET /v2/competition/competitor/{competitorId}`: every competition the competitor is in, newest first
+- `POST /v2/competition`
+- `PUT /v2/competition/{id}`
+- `DELETE /v2/competition/{id}`: also removes its competitor memberships and criterion links. Returns **409** if any scores have been recorded in the competition.
+- `POST /v2/competition/{competitionId}/competitors/{competitorId}`
+- `PUT /v2/competition/{competitionId}/competitors`
+- `DELETE /v2/competition/{competitionId}/competitors/{competitorId}`
+
+Competitors live under `/v2/competitor`:
+
+- `GET /v2/competitor` (paged)
+- `GET /v2/competitor/{id}`
+- `GET /v2/competitor/competition/{competitionId}`
+- `POST /v2/competitor`
+- `PUT /v2/competitor/{id}`
+- `DELETE /v2/competitor/{id}`: also removes the competitor's competition memberships and scoring groups. Returns **409** if any scores have been recorded for the competitor.
+
+Schools live under `/v2/schools`:
+
+- `GET /v2/schools`
+- `GET /v2/schools/{id}`
+- `POST /v2/schools`
+- `PUT /v2/schools/{id}`
+- `DELETE /v2/schools/{id}`: returns **409** while any competitor, user or signup belongs to the school

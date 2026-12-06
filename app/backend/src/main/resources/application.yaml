@@ -54,9 +54,7 @@ app:
   BASE_URL: ${VITE_APP_BASE_URL:http://localhost:8080}
   BASE_PATH: ${VITE_APP_API_ENDPOINT:/}
   public-apis:
-    "/login,
-    /login-user,
-    /v1/user/signup/create,
+    "/login-user,
     /v2/signup,
     /v2/scoring/history,
     /v2/scoring/dashboard/**,
@@ -64,12 +62,4 @@ app:
     /swagger-ui/**,
     /swagger/**,
     /api-docs/**,
-    /v1/competition/criteria/**,
-    /v1/competition/get,
-    /v1/competition/all/get,
-    /v1/dashboard/**,
     /health"
-
-arbitaja:
-  mode: ${MODE:hex}
-

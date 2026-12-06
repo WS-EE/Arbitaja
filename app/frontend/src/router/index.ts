@@ -2,41 +2,43 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useUserStore } from '@/stores/userStore';
 import { ensureAuthRehydrated } from '@/composables/useAuthRehydrate';
 
+// The login and home pages load with the app; every other page is loaded on first visit
+// (keeps ECharts and the admin pages out of the initial download).
 import loginView from '@/views/loginView.vue';
 import notFoundView from '@/views/notFoundView.vue';
 
 import homeView from '@/views/userViews/homeView.vue';
 import userView from '@/views/userView.vue';
-import userProfileView from '@/views/userViews/userProfileView.vue';
+const userProfileView = () => import('@/views/userViews/userProfileView.vue');
 
-import adminView from '@/views/adminView.vue';
+const adminView = () => import('@/views/adminView.vue');
 
 import LoginPage from '@/components/login/LoginPage.vue';
-import SignupPage from '@/components/login/SignupPage.vue';
+const SignupPage = () => import('@/components/login/SignupPage.vue');
 
-import singupApproveView from '@/views/adminViews/Users/singupApproveView.vue'
+const singupApproveView = () => import('@/views/adminViews/Users/singupApproveView.vue');
 
-import schoolView from '@/views/adminViews/Users/schoolView.vue';
-import AdminUsersView from '@/views/adminViews/Users/adminUsersView.vue';
-import editUserProfile from '@/views/adminViews/Users/editUserProfile.vue';
+const schoolView = () => import('@/views/adminViews/Users/schoolView.vue');
+const AdminUsersView = () => import('@/views/adminViews/Users/adminUsersView.vue');
+const editUserProfile = () => import('@/views/adminViews/Users/editUserProfile.vue');
 
-import adminCompetitionsView from '@/views/adminViews/competitions/adminCompetitionsView.vue';
-import competitionShow from '@/views/competitionViews/competitionShow.vue';
+const adminCompetitionsView = () => import('@/views/adminViews/competitions/adminCompetitionsView.vue');
+const competitionShow = () => import('@/views/competitionViews/competitionShow.vue');
 
-import addCompetitionView from '@/views/adminViews/competitions/addCompetitionView.vue';
-import editCompetitionView from '@/views/adminViews/competitions/editCompetitionView.vue';
-import editCompetitionCompetitorView from '@/views/adminViews/competitions/editCompetitionCompetitorView.vue';
-import editCompetitionCriteriasView from '@/views/adminViews/competitions/editCompetitionCriteriasView.vue';
+const addCompetitionView = () => import('@/views/adminViews/competitions/addCompetitionView.vue');
+const editCompetitionView = () => import('@/views/adminViews/competitions/editCompetitionView.vue');
+const editCompetitionCompetitorView = () => import('@/views/adminViews/competitions/editCompetitionCompetitorView.vue');
+const editCompetitionCriteriasView = () => import('@/views/adminViews/competitions/editCompetitionCriteriasView.vue');
 
-import adminRolesView from '@/views/adminViews/roles/adminRolesView.vue';
-import editRolesView from '@/views/adminViews/roles/editRolesView.vue';
-import addRoleView from '@/views/adminViews/roles/addRoleView.vue';
+const adminRolesView = () => import('@/views/adminViews/roles/adminRolesView.vue');
+const editRolesView = () => import('@/views/adminViews/roles/editRolesView.vue');
+const addRoleView = () => import('@/views/adminViews/roles/addRoleView.vue');
 
-import adminCriteriasView from '@/views/adminViews/criterias/adminCriteriasView.vue';
-import addCriteriaView from '@/views/adminViews/criterias/addCriteriaView.vue';
-import editCriteriaView from '@/views/adminViews/criterias/editCriteriaView.vue';
+const adminCriteriasView = () => import('@/views/adminViews/criterias/adminCriteriasView.vue');
+const addCriteriaView = () => import('@/views/adminViews/criterias/addCriteriaView.vue');
+const editCriteriaView = () => import('@/views/adminViews/criterias/editCriteriaView.vue');
 
-import addUserView from '@/views/adminViews/Users/addUserView.vue';
+const addUserView = () => import('@/views/adminViews/Users/addUserView.vue');
 
 declare module 'vue-router' {
     interface RouteMeta {
@@ -70,7 +72,7 @@ const router = createRouter({
             path: '/',
             name: 'user',
             component: userView,
-            redirect: 'home',
+            redirect: '/home',
             children:[
                 {
                     path: '/home',
@@ -80,7 +82,8 @@ const router = createRouter({
                 {
                     path: '/userProfile',
                     name: 'userProfile',
-                    component: userProfileView
+                    component: userProfileView,
+                    meta: { requiresAuth: true }
                 },
                 {
                     path: '/competition/:id',
@@ -161,7 +164,7 @@ const router = createRouter({
                 {
                     path: 'users/',
                     name: 'adminUsers',
-                    redirect: 'signup',
+                    redirect: '/admin/users/signup',
                     children: [
                         {
                             path: 'user',

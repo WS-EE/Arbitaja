@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { onMounted, ref } from "vue";
 import { apiClient } from "@/services/api";
 import type { PermissionResponse } from "@/services/api";
 import { useRoute, useRouter } from "vue-router";
-import displayAlert from '@/components/generic/displayAlert.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -12,18 +12,6 @@ const roleId = Number(route.params.id);
 const roleName = ref('');
 const allPermissions = ref<PermissionResponse[]>([]);
 const selectedPermissionIds = ref<number[]>([]);
-
-const alertTimeout = ref<number>(3000);
-const alertMessage = ref<string>('');
-const alertType = ref<string>('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-  alertMessage.value = message;
-  alertType.value = type;
-  alertTimeout.value = timeout;
-  alertTrigger.value++;
-}
 
 const isSelected = (id?: number) => id !== undefined && selectedPermissionIds.value.includes(id);
 
@@ -57,7 +45,7 @@ onMounted(async () => {
 
 const saveRoleName = async () => {
   try {
-    const response = await apiClient.roles.update(roleId, { name: roleName.value, id: roleId });
+    const response = await apiClient.roles.update(roleId, { name: roleName.value });
     if (!response.success) throw new Error(response.error.message || 'Unknown error');
     showAlert('Role name updated.', 'success', 3000);
   } catch (error) {
@@ -77,7 +65,6 @@ const savePermissions = async () => {
 </script>
 
 <template>
-  <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
   <div class="container mt-3">
     <h3>Edit Role</h3>
 

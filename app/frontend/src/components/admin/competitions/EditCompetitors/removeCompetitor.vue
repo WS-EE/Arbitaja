@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { apiClient } from '@/services/api'
 const props = defineProps({
     modalId: {
@@ -23,22 +24,6 @@ const props = defineProps({
     },
 })
 
-// Import displayalert
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
-
 // Set modalID
 const myModalId = props.modalId
 
@@ -61,15 +46,13 @@ const removeCompetitor = async(competitorId: number, competitorName?: string) =>
         showAlert('Competitor named ' + competitorName + ' has been removed. ID: ' + competitorId, 'success')
     } catch (error) {
         // On error show error
-        showAlert('Competitor name ' + competitorName + ' couldn\'t be removed. Error: ' + error + '<br>' + error, 'danger', 9000)
+        showAlert('Competitor name ' + competitorName + ' couldn\'t be removed.\n' + errorMessage(error), 'danger', 9000)
     }
 }
 
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <!-- Button trigger modal -->
     <button
         type="button"

@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -15,17 +16,6 @@ const form = ref<ScoringCriterionUpsertRequest>({
 });
 
 const isLoading = ref(true);
-const alertTimeout = ref(3000);
-const alertMessage = ref('');
-const alertType = ref('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout = 3000) {
-    alertMessage.value = message;
-    alertType.value = type;
-    alertTimeout.value = timeout;
-    alertTrigger.value++;
-}
 
 onMounted(async () => {
     try {
@@ -38,7 +28,7 @@ onMounted(async () => {
             total_points: found.total_points ?? 0,
         };
     } catch (e) {
-        showAlert('Could not load criteria. Error: ' + e, 'danger', 9000);
+        showAlert('Could not load criteria.\n' + errorMessage(e), 'danger', 9000);
     } finally {
         isLoading.value = false;
     }
@@ -51,13 +41,12 @@ const submit = async () => {
         showAlert('Criteria updated successfully.', 'success');
         setTimeout(() => router.push('/admin/criteria'), 1000);
     } catch (e) {
-        showAlert('Could not update criteria. Error: ' + e, 'danger', 9000);
+        showAlert('Could not update criteria.\n' + errorMessage(e), 'danger', 9000);
     }
 };
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <div class="container mt-3">
         <h3>Edit Scoring Criteria</h3>
         <div v-if="isLoading" class="text-center p-4">Loading...</div>

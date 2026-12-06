@@ -1,26 +1,15 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { apiClient } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { RoleResponse } from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
 
 const deleteRoleId = ref<number | undefined>();
 const deleteRoleName = ref<string | undefined>();
-
-const alertTimeout = ref(3000);
-const alertMessage = ref('');
-const alertType = ref('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout = 3000) {
-    alertMessage.value = message;
-    alertType.value = type;
-    alertTimeout.value = timeout;
-    alertTrigger.value++;
-}
 
 const { items: roles, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
@@ -34,11 +23,12 @@ const setRoleToDelete = (id?: number, name?: string) => {
 const deleteRole = async () => {
     try {
         if (deleteRoleId.value === undefined) throw new Error('Role ID is undefined');
-        await apiClient.roles.delete(deleteRoleId.value);
+        const response = await apiClient.roles.delete(deleteRoleId.value)
+        if (!response.success) throw new Error(response.error.message)
         showAlert(`Role "${deleteRoleName.value}" deleted successfully.`, 'success');
         await load();
     } catch (err) {
-        showAlert('Couldn\'t delete role. Error: ' + err, 'danger', 9000);
+        showAlert('Couldn\'t delete role.\n' + errorMessage(err), 'danger', 9000);
     } finally {
         deleteRoleId.value = undefined;
         deleteRoleName.value = undefined;
@@ -49,13 +39,12 @@ onMounted(async () => {
     try {
         await load();
     } catch (err) {
-        showAlert('Something went wrong. Error: ' + err, 'danger', 9000);
+        showAlert('Something went wrong.\n' + errorMessage(err), 'danger', 9000);
     }
 });
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
 
     <div class="container">
         <div class="row mb-2 mt-2">

@@ -1,35 +1,23 @@
 <script setup lang="ts">
-
-import { onMounted, ref} from 'vue';
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { DateTime } from 'luxon';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { apiClient, CompetitionResponse, CompetitorDashboardResponse } from '@/services/api'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 import competitionChartResults from './competitionChartResults.vue';
 import competitionResultTabel from './competitionResultTabel.vue';
 
 const route = useRoute();
+const competitionId = computed(() => Number(route.params.id))
 
-// Set default interval for auto update
-const autoUpdateInterval = ref({
-    interval: 30000,
-    enabled: true
-})
+// Auto refresh settings
+const autoRefreshEnabled = ref(true)
+const autoRefreshInterval = ref(30000)
 
-// Get current auto update interval
-const getAutoIntervalNameByTimeout = (timeout: number) => {
-  const displayInterval = setTimeIntervalForAutoUpdate.find(p => p.timeout === timeout)
-  return displayInterval ? displayInterval.name : 'Not Set'
-}
-
-// Set new auto update interval
-const changeAutoUpdateInterval = (timeout: number) => {
-    autoUpdateInterval.value.interval = timeout
-}
-
-// Set Interval array
-const setTimeIntervalForAutoUpdate = [
+const autoRefreshOptions = [
     { timeout: 5000, name: "5sec" },
     { timeout: 10000, name: "10sec" },
     { timeout: 15000, name: "15sec" },
@@ -37,91 +25,65 @@ const setTimeIntervalForAutoUpdate = [
     { timeout: 60000, name: "60sec" }
 ]
 
+const autoRefreshName = computed(() =>
+    autoRefreshOptions.find(p => p.timeout === autoRefreshInterval.value)?.name ?? 'Not Set'
+)
+
 const competition = ref<CompetitionResponse>({} as CompetitionResponse);
 const results = ref<CompetitorDashboardResponse[]>([]);
-const isCompetition = ref<boolean>(true)
-const start_time = ref<string>('');
-const end_time = ref<string>();
+const isLoading = ref<boolean>(true)
 
-// Get competition data
-const getCompetition = async() => { 
-    // Try getting user data
-    try{
-        // set competition id based on link id
-        const competition_id = Number(route.params.id)
-        
-        // Try competition data
-        const response = await apiClient.competitions.details(competition_id)
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
+// Competition times come from the API in UTC; show them in the viewer's time zone.
+const formatTime = (iso?: string) =>
+    iso ? DateTime.fromISO(iso, { zone: "utc" }).toLocal().toFormat("dd/MM/yyyy HH:mm") : '—'
+const startTime = computed(() => formatTime(competition.value.start_time))
+const endTime = computed(() => formatTime(competition.value.end_time))
+
+const getCompetition = async () => {
+    const response = await apiClient.competitions.details(competitionId.value)
+    if (!response.success) {
+        showAlert('Couldn\'t load the competition.\nError: ' + response.error.message, 'danger', 9000)
+        return
+    }
+    competition.value = response.data
+}
+
+// The chart and the results table share these results, so they are fetched once here.
+let lastResultsFailed = false
+let resultsRequest = 0
+const getResults = async () => {
+    const request = ++resultsRequest
+    const response = await apiClient.scoring.dashboard.history(competitionId.value)
+    if (request !== resultsRequest) return // a newer request has been sent meanwhile
+    if (!response.success) {
+        // Auto refresh keeps retrying; only alert on the first failure in a row.
+        if (!lastResultsFailed) {
+            showAlert('Couldn\'t load the results.\nError: ' + response.error.message, 'warning', 9000)
         }
-        competition.value = response.data
-
-        // Format dates
-        start_time.value = DateTime.fromISO(!competition.value.start_time ? new Date().toISOString() : competition.value.start_time, { zone: "utc" })
-            .setZone(DateTime.local().zoneName)
-            .toFormat("dd/MM/yyyy HH:mm");
-        end_time.value = DateTime.fromISO(!competition.value.end_time ? new Date().toISOString() : competition.value.end_time, { zone: "utc" })
-            .setZone(DateTime.local().zoneName)
-            .toFormat("dd/MM/yyyy HH:mm");
-
-    } catch(error) {
-        // Throw console log error if fail
-        showAlert('Couldn\'t get data for Users. <br> Error: ' + error, 'danger', 9000)
+        lastResultsFailed = true
+        return
     }
+    lastResultsFailed = false
+    results.value = response.data.competitors ?? []
 }
 
-const getResults = async() => {
-    try {
-        const competition_id = Number(route.params.id)
-         // Try competition data
-         const response = await apiClient.scoring.dashboard.history(competition_id)
-         if (!response.success) {
-             throw new Error(response.error.message || 'Unknown error');
-         }
-         results.value = response.data.competitors ?? [];
-    } catch(error) {
-        // Throw console log error if fail
-        showAlert('Couldn\'t get data for Users. <br> Error: ' + error, 'danger', 9000)
-    }
+const load = async () => {
+    isLoading.value = true
+    await Promise.all([getCompetition(), getResults()])
+    isLoading.value = false
 }
 
-onMounted(async () => {
-    try {
-        // Get competitions
-        await getCompetition();
-        await getResults()
+// Reload when navigating to another competition (the component is reused for the same route).
+watch(competitionId, load, { immediate: true })
 
-    } catch(error) {
-        showAlert('Something went wrong. <br> Error:' + error, 'danger', 9000)
-    } finally {
-        isCompetition.value = false
-    }
-})
-
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
+useAutoRefresh(getResults, autoRefreshInterval, autoRefreshEnabled)
 
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
 
     <!-- Show loader when data not ready -->
-    <div v-if="isCompetition" class="position-absolute top-50 start-50">
+    <div v-if="isLoading" class="position-absolute top-50 start-50">
         <PulseLoader />
     </div>
     <!-- Main content-->
@@ -131,11 +93,6 @@ function showAlert(message: string, type: string, timeout: number = 3000){
             <h1 class="text-center border border-2 rounded mt-2">{{ competition.name }}</h1>
             
         </div> 
-        <!-- Auto refresh -->
-        <div class="row">
-            
-            
-        </div>
         <!-- Show basic data about competitions -->
         <div class="row">
             <div class="col-md-2 col-sm-12">
@@ -143,8 +100,8 @@ function showAlert(message: string, type: string, timeout: number = 3000){
                     <div class="p-2">
                         <p class="pt-2">ID: {{ competition.id }}</p>
                         <p>Organizer: {{ competition.organizer?.full_name }}</p>
-                        <p>Start Time: {{ start_time }}</p>
-                        <p>End Time: {{ end_time }}</p>
+                        <p>Start Time: {{ startTime }}</p>
+                        <p>End Time: {{ endTime }}</p>
                     </div>
                 </div>
                 <div class="pt-2">
@@ -154,7 +111,7 @@ function showAlert(message: string, type: string, timeout: number = 3000){
                             type="checkbox" 
                             role="switch" 
                             id="flexSwitchCheckDefault" 
-                            v-model="autoUpdateInterval.enabled"
+                            v-model="autoRefreshEnabled"
                         >
                         <label class="form-check-label" for="flexSwitchCheckDefault">Auto Refresh</label>
                     </div>
@@ -167,17 +124,20 @@ function showAlert(message: string, type: string, timeout: number = 3000){
                             aria-haspopup="true"
                             aria-expanded="false"
                         >
-                            {{ getAutoIntervalNameByTimeout(autoUpdateInterval.interval) }}
+                            {{ autoRefreshName }}
                         </button>
-                        <div class="dropdown-menu" aria-labelledby="triggerId">
-                            <li
-                                class="dropdown-item"
-                                v-for="interval in setTimeIntervalForAutoUpdate"
-                                @click="changeAutoUpdateInterval(interval.timeout)"
-                            >
-                                {{ interval.name }}
+                        <ul class="dropdown-menu" aria-labelledby="triggerId">
+                            <li v-for="option in autoRefreshOptions" :key="option.timeout">
+                                <button
+                                    type="button"
+                                    class="dropdown-item"
+                                    :class="{ active: option.timeout === autoRefreshInterval }"
+                                    @click="autoRefreshInterval = option.timeout"
+                                >
+                                    {{ option.name }}
+                                </button>
                             </li>
-                        </div>
+                        </ul>
                     </div>
                     
                 </div>
@@ -185,19 +145,11 @@ function showAlert(message: string, type: string, timeout: number = 3000){
             <!-- Show data about competitions -->
             <div class="col-sm-12 col-md-10">
                 <h3 class="col pt-2 rounded">Results:</h3>
-                <competitionChartResults 
-                    :competition_id="competition.id"
-                    :refreshInterval="autoUpdateInterval.interval"
-                    :autoRefresh="autoUpdateInterval.enabled"
-                />
+                <competitionChartResults :results="results" :start-time="competition.start_time" :end-time="competition.end_time" />
             </div>
         </div>
         <div class="row">
-            <competitionResultTabel 
-                :competition_id="competition.id"
-                :refreshInterval="autoUpdateInterval.interval"
-                :autoRefresh="autoUpdateInterval.enabled"
-            />
+            <competitionResultTabel :results="results" />
         </div>
     </div>
 </template>

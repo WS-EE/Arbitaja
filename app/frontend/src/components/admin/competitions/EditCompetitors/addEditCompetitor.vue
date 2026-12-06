@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue';
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
+import {computed, onMounted, ref, watch} from 'vue';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-import {apiClient, CompetitorResponse, SchoolResponse, CompetitorUpsertRequest} from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
+import {apiClient, CompetitorResponse, SchoolResponse, CompetitorUpsertRequest, UserProfileResponse} from '@/services/api';
 
 const props = defineProps({
     competition_id: {
@@ -65,7 +66,7 @@ const avaliableDisplayTypes = [
     { id: 3, name: "Alias" }
 ]
 const allSchools = ref<SchoolResponse[]>([])
-const allUsers = ref<CompetitorResponse[]>([])
+const allUsers = ref<UserProfileResponse[]>([])
 
 // Track selected school/user names for display in dropdowns
 const selectedSchoolName = ref<string>('')
@@ -86,10 +87,10 @@ const editCompetitor = async(id: number, editedCompetitor: CompetitorUpsertReque
             throw new Error(response.error.message || 'Unknown error');
         }
 
-        showAlert('Edit competitor <strong>' + competitorData.value.alias + '</strong> was a success.', 'success')
+        showAlert('Edit competitor ' + competitorData.value.alias + ' was a success.', 'success')
         emit('editCompetitor')
     } catch (error) {
-        showAlert("An error. Couldn't update competitor. Error" + error, 'danger')
+        showAlert("An error. Couldn't update competitor.\n" + errorMessage(error), 'danger')
     }
 }
 
@@ -102,10 +103,10 @@ const createAndAddCompetitor = async(competitor: CompetitorUpsertRequest) => {
             throw new Error(response.error.message || 'Unknown error');
         }
 
-        showAlert(props.buttonName + ' <strong>' + competitorData.value.alias + '</strong> was a success.', 'success')
+        showAlert(props.buttonName + ' ' + competitorData.value.alias + ' was a success.', 'success')
         emit('addItem')
     } catch(e) {
-        showAlert('Couldn\'t ' + props.buttonName + '. <br> Error: ' + e + '<br>' + e, 'danger', 9000)
+        showAlert('Couldn\'t ' + props.buttonName + '.\n' + errorMessage(e), 'danger', 9000)
     }
 }
 
@@ -113,19 +114,6 @@ const createAndAddCompetitor = async(competitor: CompetitorUpsertRequest) => {
 const getDisplayTypeNameById = (id: number) => {
   const displayType = avaliableDisplayTypes.find(p => p.id == id)
   return displayType ? displayType.name : 'Not Set'
-}
-
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
 }
 
 // Get schools for competition add
@@ -138,7 +126,7 @@ const getSchools = async() => {
         }
         allSchools.value = response.data.content
     } catch(error) {
-        showAlert('Couldn\'t get data for all the schools. Error:' + error, 'danger', 9000)
+        showAlert('Couldn\'t get data for all the schools.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         isLoadingSchool.value = false
     }
@@ -154,7 +142,7 @@ const getAllUsers = async() => {
         }
         allUsers.value = response.data.content
     } catch(error) {
-        showAlert('Couldn\'t get data for all the users. Error:' + error, 'danger', 9000)
+        showAlert('Couldn\'t get data for all the users.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         isLoadingUsers.value = false
     }
@@ -175,25 +163,31 @@ const changeSchool = (id: number, name?: string) => {
     selectedSchoolName.value = name ?? ''
 }
 
-// On mount get certain things
+// Edit mode only changes alias and display type. Sending the existing personal_data_id
+// keeps the competitor's personal data as it is (without it the backend expects a new
+// name, email and school and rejects the update).
+const syncFromCompetitor = () => {
+    if (!props.isEdit) return
+    competitorData.value.public_display_name_type = props.competitor.public_display_name_type ?? 1
+    competitorData.value.alias = props.competitor.alias
+    competitorData.value.personal_data_id = props.competitor.personal_data?.id
+}
+watch(() => props.competitor, syncFromCompetitor, { immediate: true })
+
+// On mount load only the lists this modal shows: schools for a new unlinked competitor,
+// users for a new linked one. Edit rows need neither (the table has one modal per row).
 onMounted(async() => {
     try {
-        await getSchools();
-        await getAllUsers();
-
-        // Get competitor data for competitor edit
-        if(props.isEdit) {
-            competitorData.value.public_display_name_type = props.competitor.public_display_name_type ?? 1
-            competitorData.value.alias = props.competitor.alias
-        }
-
+        if (!props.isEdit && !props.isLinked) await getSchools();
+        if (!props.isEdit && props.isLinked) await getAllUsers();
     } catch (error) {
-        showAlert("Couldn't get competitor data. Error:" + error, "danger")
+        showAlert("Couldn't get competitor data.\n" + errorMessage(error), "danger")
     } finally {
+        isLoadingSchool.value = false
+        isLoadingUsers.value = false
         isLoadingMain.value = false
     }
 })
-
 
 // Search bar function
 // filter schools based on name
@@ -227,12 +221,9 @@ const filteredUsers = computed(() => {
   )
 })
 
-
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <!-- Button trigger modal -->
     <button
         type="button"
@@ -254,7 +245,7 @@ const filteredUsers = computed(() => {
         aria-hidden="true"
     >
         <div class="modal-dialog" role="document">
-            <div v-if="isLoadingSchool && isLoadingUsers && isLoadingMain" class="position-absolute top-50 start-50">
+            <div v-if="isLoadingMain" class="position-absolute top-50 start-50">
                 <PulseLoader />
             </div>
             <div v-else class="modal-content">
@@ -291,7 +282,7 @@ const filteredUsers = computed(() => {
                                 </li>
                                 <!-- Dropdown menu links -->
                                 <li 
-                                    v-for="type in avaliableDisplayTypes" 
+                                    v-for="type in avaliableDisplayTypes" :key="type.id"
                                     @click="changeType(type.id)"
                                     class="dropdown-item"
                                 >
@@ -333,7 +324,7 @@ const filteredUsers = computed(() => {
                                         </li>
                                         <!-- Dropdown menu links -->
                                         <li 
-                                            v-for="user in filteredUsers" 
+                                            v-for="user in filteredUsers" :key="user.id"
                                             @click="changeLinkedUser(user?.personal_data?.id!, user?.personal_data?.full_name)"
                                             class="dropdown-item"
                                         >
@@ -384,7 +375,7 @@ const filteredUsers = computed(() => {
                                         </li>
                                         <!-- Dropdown menu links -->
                                         <li 
-                                            v-for="school in filteredSchools" 
+                                            v-for="school in filteredSchools" :key="school.id"
                                             @click="changeSchool(school.id, school.name)" 
                                             class="dropdown-item"
                                         >

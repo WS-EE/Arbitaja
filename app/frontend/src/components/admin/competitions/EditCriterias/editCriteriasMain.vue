@@ -1,31 +1,18 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 // Import modules
 import { ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-import router from '@/router';
+import { useRouter } from 'vue-router';
+const router = useRouter();
 import { apiClient, CompetitionResponse, ScoringCriterionResponse } from '@/services/api'
 
 // Import components
 import addEditCriteria from '@/components/admin/competitions/EditCriterias/addEditCriteria.vue'
 import addExistingCriteria from './addExistingCriteria.vue';
 import CriteriaTabel from './CriteriaTabel.vue';
-
-// Import displayalert
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
 
 // Main Content
 const isLoading = ref(true)
@@ -55,13 +42,12 @@ const getCompetitionById = async(id?: number) => {
 
     } catch(error) {
         // Throw console log error if fail
-        showAlert('Something went wrong while loading. Error:' + error, 'danger')
+        showAlert('Something went wrong while loading.\n' + errorMessage(error), 'danger')
     } finally {
         // Show content when done loading
         isLoading.value = false
     }
 }
-
 
 // function for getting criterias based on competition
 const getCriteriasByCompetition = async(competitionId?: number) => {
@@ -103,8 +89,6 @@ const onTableChanged = () => {
 
 <template>
     <div class="containter">
-        <!-- Alert when needed -->
-        <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger"/>
         <div v-if="isLoading" class="position-absolute top-50 start-50">
             <PulseLoader />
         </div>

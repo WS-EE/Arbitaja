@@ -1,18 +1,6 @@
 <script setup lang="ts">
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 
 // Import pulseloader
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
@@ -61,7 +49,6 @@ function setCompetitorToAddEmpty() {
     }
 }
 
-
 // Function to get all the competitors
 const getAllCompetitors = async () => {
     try {
@@ -76,7 +63,7 @@ const getAllCompetitors = async () => {
         allCompetitors.value = response.data.content
 
     } catch (error) {
-        showAlert('Couldn\'t get all the competitors for adding existing competitors. Error: ' + error, 'danger')
+        showAlert('Couldn\'t get all the competitors for adding existing competitors.\n' + errorMessage(error), 'danger')
     } finally {
         // Set loading false when competitors loaded
         isLoadingCompetirors.value = false
@@ -91,8 +78,8 @@ const addCompetitorToCompetition = async (competitionId: number, competitorId: n
     try {
 
          // Add exstiting competitor to competition
-        await apiClient.competitions.addCompetitor(competitionId, competitorId)
-
+        const response = await apiClient.competitions.addCompetitor(competitionId, competitorId)
+        if (!response.success) throw new Error(response.error.message)
         // alert success
         showAlert('Success on adding competitor to competition.', 'success')
 
@@ -101,7 +88,7 @@ const addCompetitorToCompetition = async (competitionId: number, competitorId: n
 
     } catch (error) {
         // Show error alert on fail
-        showAlert('Error adding competitor to competiton. Error' + error, 'danger')
+        showAlert('Error adding competitor to competition.\n' + errorMessage(error), 'danger')
     } finally {
         setCompetitorToAddEmpty()
     }
@@ -142,8 +129,6 @@ onMounted(async() => {
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
 
     <!-- Button trigger modal -->
     <button 

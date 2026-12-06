@@ -1,31 +1,18 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 // Import modules
 import { ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-import router from '@/router';
+import { useRouter } from 'vue-router';
+const router = useRouter();
 import { apiClient, CompetitionResponse, CompetitorResponse } from '@/services/api'
 
 // Import components
 import addCompetitor from '@/components/admin/competitions/EditCompetitors/addEditCompetitor.vue';
 import competitorTable from './competitorTable.vue';
 import addExistingCompetitor from './addExistingCompetitor.vue';
-
-// Import displayalert
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
 
 // Main Content
 const isLoading = ref(true)
@@ -52,7 +39,7 @@ const getCompetition = async() => {
 
     } catch(error) {
         // Throw console log error if fail
-        showAlert('Something went wrong while loading. Error:' + error, 'danger')
+        showAlert('Something went wrong while loading.\n' + errorMessage(error), 'danger')
     } finally {
         // Show content when done loading
         isLoading.value = false
@@ -99,8 +86,6 @@ const onTableChanged = () => {
 
 <template>
     <div class="containter">
-        <!-- Alert when needed -->
-        <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger"/>
         <div v-if="isLoading" class="position-absolute top-50 start-50">
             <PulseLoader />
         </div>

@@ -1,8 +1,18 @@
 import { defineStore } from 'pinia'
 import { UserProfileResponse } from '@/services/api'
 
+/**
+ * The logged-in user's profile; `id === 0` with no username/personal data means
+ * "not logged in", which is why those fields are optional here but required in
+ * the API's UserProfileResponse.
+ */
+export type UserState = Omit<UserProfileResponse, 'username' | 'personal_data'> & {
+  username?: UserProfileResponse['username']
+  personal_data?: UserProfileResponse['personal_data']
+}
+
 export const useUserStore = defineStore('user', {
-  state: (): UserProfileResponse => ({
+  state: (): UserState => ({
     id: 0,
     username: undefined,
     roles: [],
@@ -28,10 +38,10 @@ export const useUserStore = defineStore('user', {
   },
 
   getters: {
-    hasPrivilege: (state: UserProfileResponse) => (privilege: string): boolean => {
+    hasPrivilege: (state: UserState) => (privilege: string): boolean => {
       if (!state.permissions) return false
       return state.permissions.some(auth => auth === privilege)
     },
-    isAuthenticated: (state: UserProfileResponse): boolean => state.id !== 0,
+    isAuthenticated: (state: UserState): boolean => state.id !== 0,
   },
 })

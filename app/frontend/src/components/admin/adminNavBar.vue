@@ -3,10 +3,8 @@
 import { RouterLink, useRoute } from 'vue-router';
 
 // check the active link
-const isLinkActive = (routePath: string) => {
-    const route = useRoute();
-    return route.path === routePath;
-}
+const route = useRoute();
+const isLinkActive = (routePath: string) => route.path === routePath
 
 // import logo
 import logo from '@/assets/media/logo.svg'
