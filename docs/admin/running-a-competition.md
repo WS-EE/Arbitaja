@@ -53,7 +53,7 @@ There is no screen for entering points yet. They are sent to `POST /api/v2/scori
 
 ## 6. What people see, and when
 
-The competition page (`/competition/<id>`) shows a score-over-time chart and, for those allowed, a per-criterion table.
+The competition page (`/competition/<id>`) shows a score-over-time chart and a results table ranked by total. For those allowed, each row of the table has a **Criteria** button that opens the competitor's current points per criterion.
 
 ```mermaid
 ---

@@ -70,6 +70,9 @@ export type PersonalDataResponse = components['schemas']['PersonalDataResponse']
 
 export type ScoringDashboardResponse = components['schemas']['ScoringDashboardResponse'];
 export type CompetitorDashboardResponse = components['schemas']['CompetitorDashboardResponse'];
+export type CompetitionScoringCriteriaResultsResponse = components['schemas']['CompetitionScoringCriteriaResultsResponse'];
+export type CompetitorCriteriaResultsResponse = components['schemas']['CompetitorCriteriaResultsResponse'];
+export type CriterionResultResponse = components['schemas']['CriterionResultResponse'];
 export type ScoringCriterionResponse = components['schemas']['ScoringCriterionResponse'];
 export type ScoringCriterionUpsertRequest = components['schemas']['ScoringCriterionUpsertRequest'];
 
@@ -152,8 +155,8 @@ export const apiClient = {
   scoring: {
     dashboard: {
       history: (competitionId: number): Promise<ApiResponse<ScoringDashboardResponse>> => unwrap(api.get(`/v2/scoring/dashboard/competition/${competitionId}/history`)),
-      criteria: (competitionId: number): Promise<ApiResponse<ScoringCriterionResponse[]>> => unwrap(api.get(`/v2/scoring/dashboard/competition/${competitionId}/criteria`)),
-      criteriaForCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<ScoringCriterionResponse[]>> =>
+      criteria: (competitionId: number): Promise<ApiResponse<CompetitionScoringCriteriaResultsResponse>> => unwrap(api.get(`/v2/scoring/dashboard/competition/${competitionId}/criteria`)),
+      criteriaForCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<CompetitorCriteriaResultsResponse>> =>
         unwrap(api.get(`/v2/scoring/dashboard/competition/${competitionId}/criteria/competitor/${competitorId}`)),
     },
     criteria: {

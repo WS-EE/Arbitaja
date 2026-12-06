@@ -8,6 +8,8 @@ public record CriterionResultResponse(
     @NotNull Integer criterionId,
     @JsonProperty("criterion_name")
     @NotNull String criterionName,
-    @NotNull Double points
+    @NotNull Double points,
+    @JsonProperty("total_points")
+    Double totalPoints
 ) {
 }

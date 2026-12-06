@@ -1,6 +1,6 @@
 # Recording and checking points
 
-Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringDashboardControllerV2`, `app/frontend/src/views/competitionViews/competitionShow.vue` · Checked against code: 2026-12-06
+Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringDashboardControllerV2`, `app/frontend/src/views/competitionViews/competitionShow.vue`, `components/generic/competitions/competitionResultTabel.vue` · Checked against code: 2026-12-06
 
 ## Recording points
 
@@ -23,6 +23,6 @@ Things to know:
 Open the competition from the home page (`/competition/<id>`).
 
 - **The chart** shows each competitor's total over time.
-- **The per-criterion table** shows the current points for each criterion. It needs a login, and it appears for non-admins only once the organiser publishes scores.
+- **The results table** ranks competitors by total. Click **Criteria** on a row to see that competitor's current points for each criterion, out of the criterion's maximum (for example `7 / 10`). The button needs a login, and it appears for non-admins only once the organiser publishes scores. Open rows refresh with the chart.
 
 Admins see everything at any time; see [../admin/running-a-competition.md](../admin/running-a-competition.md#6-what-people-see-and-when).

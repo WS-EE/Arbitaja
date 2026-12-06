@@ -42,6 +42,8 @@ same hexagonal style as PAM and Competition.
 - `GET /v2/scoring/dashboard/competition/{competitionId}/criteria`
 - `GET /v2/scoring/dashboard/competition/{competitionId}/criteria/competitor/{competitorId}`
 
+Both `criteria` endpoints list each criterion as `criterion_id`, `criterion_name`, `points` (the latest score, 0 if none) and `total_points` (the criterion's maximum, absent if it has none).
+
 ## Performance notes
 
 The dashboard read paths avoid an N+1 traversal by using three single-query

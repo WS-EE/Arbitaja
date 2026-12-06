@@ -21,4 +21,6 @@ public class CriterionResult {
     private Integer criterionId;
     private String criterionName;
     private Double points;
+    /** The criterion's maximum points; {@code null} if the criterion has none. */
+    private Double totalPoints;
 }

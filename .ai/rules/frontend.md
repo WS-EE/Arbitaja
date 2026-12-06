@@ -80,5 +80,7 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 - Pages read `route.params.id`; if the same route can be revisited with another id, `watch` the param (see `competitionShow.vue`) instead of loading only in `onMounted`.
 - Use `useRouter()` / `useRoute()` in components (once, in setup), not `import router from '@/router'`.
 - The competition page (`components/generic/competitions/competitionShow.vue`) fetches the dashboard history once and passes `results` to the chart and table, which only render. Auto refresh uses `useAutoRefresh`, which starts immediately when enabled.
+  - The table's expandable rows (`competitorCriteriaResults.vue`) are the one exception: each open row loads `GET …/criteria/competitor/{id}` itself, and reloads when `competitionShow` bumps `refreshKey` after a successful history load.
+  - `competitionShow` offers the rows only when the call will succeed (`VIEW_SCORING_DASHBOARD`, and `publish_scores` or `ADMIN`), so viewers never see a 403.
 - App constants (`APP_VERSION = 'devel-build'`, `COPYRIGHT_HEADER`) live in `src/config.ts`.
 - File names are mostly camelCase, with some PascalCase and some odd but existing spellings (`CriteriaTabel.vue`, `EditCriterias/`, `singupApproveView.vue`). Keep names as they are unless the task is renaming.

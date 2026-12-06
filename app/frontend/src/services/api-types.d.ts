@@ -1316,6 +1316,8 @@ export interface components {
             criterion_name: string;
             /** Format: double */
             points: number;
+            /** Format: double */
+            total_points?: number;
         };
         PagedResponseScoringCriterionResponse: {
             content?: components["schemas"]["ScoringCriterionResponse"][];

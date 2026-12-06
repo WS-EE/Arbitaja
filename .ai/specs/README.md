@@ -36,3 +36,14 @@ Keep this list in step with the files.
 | 0001 | `docs/` as shared reference for people and agents | done |
 | 0002 | Reject bad and anonymous requests with 400 and 401, not 500 | draft |
 | 0003 | Move the agent docs to `.ai/` and adapt the skills | done |
+| 0004 | reCAPTCHA on login and signup (issue #3) | draft |
+| 0005 | Naming scheme for permissions (issue #7) | draft |
+| 0006 | Swagger shows only what the API needs (issue #18) | done |
+| 0007 | Admins add users, including admins (issue #23) | done |
+| 0008 | Open the competition chart or table full screen (issue #26) | draft |
+| 0009 | Dashboard auto refresh and float totals (issue #27) | done |
+| 0010 | Score chart draws the totals the backend returns (issue #33) | done |
+| 0011 | Show criterion points per competitor (issue #34) | done |
+| 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
+| 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
+| 0014 | Page the tables that still list everything (issue #37) | draft |
