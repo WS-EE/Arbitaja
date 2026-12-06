@@ -1,29 +1,17 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 // Import modules
 import { ref, onMounted, computed  } from 'vue';
 import { useRoute, RouterLink } from 'vue-router';
 import { DateTime } from "luxon";
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-import router from '@/router';
+import { useRouter } from 'vue-router';
+const router = useRouter();
 import { apiClient, CompetitionResponse, CompetitionUpsertRequest, CompetitorResponse, ScoringCriterionResponse, UserProfileResponse } from '@/services/api';
 
-// Import displayalert
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
 import CriteriaTabel from './EditCriterias/CriteriaTabel.vue';
 import competitorTable from './EditCompetitors/competitorTable.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
 
 // Main content
 const props = defineProps({
@@ -119,18 +107,9 @@ const getCompetitionById = async(id?: number) => {
         if (!response.success) {
             throw new Error(response.error.message || 'Unknown error');
         }
-        const allUsers = response.data.content
-
-        // Get all the admin users
-        allUsers.forEach((user) => {
-            if(user.roles){
-                user.roles.forEach((role) => {
-                    if(role.name === "admin"){
-                        adminUsers.value.push(user)
-                    }
-                })
-            }
-        });
+        // Organizers are users with the ADMIN permission. Replace the list (not push) so
+        // that Discard, which reloads, does not duplicate it.
+        adminUsers.value = response.data.content.filter(user => user.permissions?.includes('ADMIN'))
 
     } catch(error) {
         // Throw error if fail
@@ -165,7 +144,6 @@ const getCompetitorsByCompetition = async(competitionId?: number) => {
         isLoadingcompetitors.value = false
     }
 }
-
 
 // actions on mount
 onMounted(async () => {
@@ -210,6 +188,9 @@ const saveComp = async() => {
         if (!utcStart || !utcEnd || !utcScoreShow) {
             throw new Error('Invalid date values');
         }
+        if (utcEnd <= utcStart) {
+            throw new Error('End time must be after start time');
+        }
 
         competition.value.start_time = utcStart
         competition.value.end_time = utcEnd
@@ -223,7 +204,7 @@ const saveComp = async() => {
             start_time:     competition.value.start_time,
             end_time:       competition.value.end_time,
             score_showtime: competition.value.score_showtime,
-            publish_scores: competition.value.publish_scores,
+            publish_scores: competition.value.publish_scores ?? false,
             organizer_id:   competition.value.organizer?.id,
           }
 
@@ -238,21 +219,24 @@ const saveComp = async() => {
           if (!response.success) {
               throw new Error(response.error.message || 'Unknown error');
           }
+          showAlert('Competition created', 'success')
+          // Continue on the new competition's edit page, so saving again updates it
+          // instead of creating a duplicate.
+          await router.replace('/admin/competition/edit/' + response.data.id)
+          return
       }
 
         // Show success when everything is done
-        await showAlert('Succesfully saved', 'success')
+        showAlert('Successfully saved', 'success')
     } catch(error) {
         // Throw console log error if fail
-        showAlert('Something went wrong while saveing.<br>' + error, 'danger')
+        showAlert('Something went wrong while saving.\n' + errorMessage(error), 'danger')
     }
 }
 
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger"/>
     <div v-if="isLoading" class="position-absolute top-50 start-50">
         <PulseLoader/>
     </div>
@@ -284,7 +268,7 @@ const saveComp = async() => {
         </div>
         <div class="row justify-content-start pt-3">
             <div class="col">
-                <label for="email" class="form-label">Start Time</label>
+                <label for="start_time" class="form-label">Start Time</label>
             </div>
             <div class="col">
                 <input
@@ -333,6 +317,27 @@ const saveComp = async() => {
             
         </div>
 
+        <div class="row justify-content-start pt-3">
+            <div class="col">
+                <label for="publish_scores" class="form-label"
+                    title="When on, logged-in users can see the per-criterion results. Admins always can.">
+                    Publish Scores
+                    <i class="bi bi-info-circle"></i>
+                </label>
+            </div>
+            <div class="col">
+                <div class="form-check form-switch">
+                    <input
+                        class="form-check-input"
+                        type="checkbox"
+                        role="switch"
+                        id="publish_scores"
+                        v-model="competition.publish_scores"
+                    />
+                </div>
+            </div>
+        </div>
+
         <!-- Organizer data start block -->
         <h5 class="pt-3">Organizer</h5>
         <div class="row pt-3">
@@ -346,12 +351,10 @@ const saveComp = async() => {
                       {{ selectedOrganizerName }}
                     </button>
                     <ul class="dropdown-menu">
-                        <li 
-                            v-for="user in adminUsers" 
-                            @click="setOrganizer(user)" 
-                            class="dropdown-item"
-                        >
-                            {{ user.personal_data?.full_name }}
+                        <li v-for="user in adminUsers" :key="user.id">
+                            <button type="button" class="dropdown-item" @click="setOrganizer(user)">
+                                {{ user.personal_data?.full_name ?? user.username }}
+                            </button>
                         </li>
                     </ul>
                 </div>

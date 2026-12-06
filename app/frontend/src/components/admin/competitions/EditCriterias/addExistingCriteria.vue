@@ -1,18 +1,6 @@
 <script setup lang="ts">
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-const alertTrigger = ref(0)
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message: string, type: string, timeout: number = 3000) {
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-    alertTrigger.value++
-}
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 
 // Import pulseloader
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
@@ -46,14 +34,8 @@ const CriteriaToAdd = ref<ScoringCriterionResponse>({} as ScoringCriterionRespon
 
 // Set Criteria to add empty
 function setCriteriaToAddEmpty() {
-    CriteriaToAdd.value = { 
-        id: 0,
-        total_points: undefined,
-        name: undefined,
-        description: undefined,
-    }
+    CriteriaToAdd.value = {} as ScoringCriterionResponse
 }
-
 
 // Function to get all the Criterias
 const getAllCriterias = async () => {
@@ -69,7 +51,7 @@ const getAllCriterias = async () => {
         allCriterias.value = response.data.content
 
     } catch (error) {
-        showAlert('Couldn\'t get all the Criterias for adding existing Criterias. Error: ' + error, 'danger')
+        showAlert('Couldn\'t get all the Criterias for adding existing Criterias.\n' + errorMessage(error), 'danger')
     } finally {
         // Set loading false when Criterias loaded
         isLoadingCompetirors.value = false
@@ -100,7 +82,7 @@ const addCriteriaToCompetition = async (competitionId?: number, CriteriaId?: num
 
     } catch (error) {
         // Show error alert on fail
-        showAlert('Error adding Criteria to competiton. Error' + error, 'danger')
+        showAlert('Error adding Criteria to competition.\n' + errorMessage(error), 'danger')
     } finally {
         setCriteriaToAddEmpty()
     }
@@ -136,8 +118,6 @@ onMounted(async() => {
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
 
     <!-- Button trigger modal -->
     <button 
@@ -203,7 +183,7 @@ onMounted(async() => {
                                         </div>
                                     </li>
                                     <!-- Dropdown menu links -->
-                                    <li v-for="Criteria in filteredCriterias" @click="setCriteriaToAdd(Criteria)"
+                                    <li v-for="Criteria in filteredCriterias" :key="Criteria.id" @click="setCriteriaToAdd(Criteria)"
                                         class="dropdown-item">
                                         ID: {{ Criteria.id }}|Name: {{ Criteria.name }}
                                     </li>

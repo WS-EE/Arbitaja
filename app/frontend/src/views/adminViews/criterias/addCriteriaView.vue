@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
 
 const router = useRouter();
 
@@ -12,18 +13,6 @@ const form = ref<ScoringCriterionUpsertRequest>({
     total_points: 0,
 });
 
-const alertTimeout = ref(3000);
-const alertMessage = ref('');
-const alertType = ref('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout = 3000) {
-    alertMessage.value = message;
-    alertType.value = type;
-    alertTimeout.value = timeout;
-    alertTrigger.value++;
-}
-
 const submit = async () => {
     try {
         const response = await apiClient.scoring.criteria.create(form.value);
@@ -31,13 +20,12 @@ const submit = async () => {
         showAlert('Criteria "' + form.value.name + '" created successfully.', 'success');
         setTimeout(() => router.push('/admin/criteria'), 1000);
     } catch (e) {
-        showAlert('Could not create criteria. Error: ' + e, 'danger', 9000);
+        showAlert('Could not create criteria.\n' + errorMessage(e), 'danger', 9000);
     }
 };
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <div class="container mt-3">
         <h3>Add Scoring Criteria</h3>
         <form @submit.prevent="submit" class="mt-3">

@@ -1,24 +1,13 @@
 <script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { DateTime } from 'luxon';
 import { apiClient } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { CompetitionResponse } from '@/services/api';
-import displayAlert from '@/components/generic/displayAlert.vue';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
-
-const alertTimeout = ref(3000);
-const alertMessage = ref('');
-const alertType = ref('');
-const alertTrigger = ref(0);
-
-function showAlert(message: string, type: string, timeout = 3000) {
-    alertMessage.value = message;
-    alertType.value = type;
-    alertTimeout.value = timeout;
-    alertTrigger.value++;
-}
 
 const statusFilter = ref('');
 const deleteId = ref<number | undefined>();
@@ -49,7 +38,7 @@ const deleteCompetition = async () => {
         showAlert('Competition "' + deleteName.value + '" deleted.', 'success');
         await load();
     } catch (e) {
-        showAlert('Could not delete competition. Error: ' + e, 'danger', 9000);
+        showAlert('Could not delete competition.\n' + errorMessage(e), 'danger', 9000);
     } finally {
         deleteId.value = undefined;
         deleteName.value = undefined;
@@ -65,7 +54,6 @@ onMounted(() => load());
 </script>
 
 <template>
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" :trigger="alertTrigger" />
     <div class="container">
         <div class="row mb-3 mt-2">
             <div class="col">

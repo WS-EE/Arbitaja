@@ -69,7 +69,7 @@ const onEditCompetitor = () => {
                     />
                     <removeCompetitor 
                         addButtonDivClass="btn btn-danger bi bi-trash"
-                        modalId="DeleteModal"
+                        :modalId="'deleteCompetitor' + competitor.id"
                         :competition_id="props.competition_id"
                         :competitorId="competitor.id"
                         :competitorName="competitor.personal_data?.full_name"
