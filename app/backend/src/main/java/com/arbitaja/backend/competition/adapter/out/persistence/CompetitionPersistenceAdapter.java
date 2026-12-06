@@ -75,7 +75,14 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     }
 
     @Override
+    public boolean hasScoringHistory(@NonNull Integer id) {
+        return competitionRepository.existsScoringHistoryForCompetition(id);
+    }
+
+    @Override
     public void deleteById(@NonNull Integer id) {
+        // competitor_competition rows are removed by the entity's orphan cascade
+        competitionRepository.deleteCriterionLinks(id);
         competitionRepository.deleteById(id);
     }
 

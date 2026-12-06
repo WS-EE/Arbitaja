@@ -22,7 +22,7 @@ Competitions live under `/v2/competition`:
 - `GET /v2/competition/competitor/{competitorId}`: every competition the competitor is in, newest first
 - `POST /v2/competition`
 - `PUT /v2/competition/{id}`
-- `DELETE /v2/competition/{id}`
+- `DELETE /v2/competition/{id}`: also removes its competitor memberships and criterion links. Returns **409** if any scores have been recorded in the competition.
 - `POST /v2/competition/{competitionId}/competitors/{competitorId}`
 - `PUT /v2/competition/{competitionId}/competitors`
 - `DELETE /v2/competition/{competitionId}/competitors/{competitorId}`
@@ -42,4 +42,4 @@ Schools live under `/v2/schools`:
 - `GET /v2/schools/{id}`
 - `POST /v2/schools`
 - `PUT /v2/schools/{id}`
-- `DELETE /v2/schools/{id}`
+- `DELETE /v2/schools/{id}`: returns **409** while any competitor, user or signup belongs to the school

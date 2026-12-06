@@ -85,4 +85,17 @@ class ManageSchoolServiceTest {
 
         verify(schoolRepository).deleteById(5);
     }
+
+    @Test
+    void deleteSchoolRefusesWhenPeopleBelongToIt() {
+        when(schoolRepository.findById(5)).thenReturn(Optional.of(School.builder().id(5).name("Busy School").build()));
+        when(schoolRepository.countPeopleInSchool(5)).thenReturn(3L);
+
+        var ex = assertThrows(com.arbitaja.backend.competition.core.domain.exception.EntityInUseException.class,
+            () -> service.deleteSchool(5));
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals(true, ex.getMessage().contains("Busy School") && ex.getMessage().contains("3 people"));
+        verify(schoolRepository, org.mockito.Mockito.never()).deleteById(any());
+    }
 }

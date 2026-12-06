@@ -169,4 +169,34 @@ class ManageCompetitionServiceTest {
         verify(competitionMembership, never()).addCompetitorToCompetition(anyInt(), anyInt());
         verify(competitionMembership, never()).removeCompetitorFromCompetition(anyInt(), anyInt());
     }
+
+    @Test
+    void deleteCompetitionDeletesWhenNoScoresRecorded() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
+        when(competitionRepository.hasScoringHistory(4)).thenReturn(false);
+
+        service.deleteCompetition(4);
+
+        verify(competitionRepository).deleteById(4);
+    }
+
+    @Test
+    void deleteCompetitionRefusesWhenScoresRecorded() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Scored Cup").build()));
+        when(competitionRepository.hasScoringHistory(4)).thenReturn(true);
+
+        var ex = assertThrows(com.arbitaja.backend.competition.core.domain.exception.EntityInUseException.class,
+            () -> service.deleteCompetition(4));
+
+        assertEquals(true, ex.getMessage().contains("Scored Cup"));
+        verify(competitionRepository, never()).deleteById(anyInt());
+    }
+
+    @Test
+    void deleteCompetitionThrowsWhenMissing() {
+        when(competitionRepository.findById(404)).thenReturn(Optional.empty());
+
+        assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404));
+        verify(competitionRepository, never()).deleteById(anyInt());
+    }
 }

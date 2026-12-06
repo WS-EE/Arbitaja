@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.core.application.competition;
 
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
+import com.arbitaja.backend.competition.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
@@ -122,7 +123,11 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public void deleteCompetition(@NonNull Integer id) {
-        assertCompetitionExists(id);
+        Competition competition = competitionRepository.findById(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        if (competitionRepository.hasScoringHistory(id)) {
+            throw EntityInUseException.competitionHasScores(competition.getName());
+        }
         competitionRepository.deleteById(id);
     }
 

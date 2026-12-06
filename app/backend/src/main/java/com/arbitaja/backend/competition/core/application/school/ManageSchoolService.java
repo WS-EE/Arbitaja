@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.core.application.school;
 
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
+import com.arbitaja.backend.competition.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.School;
 import com.arbitaja.backend.competition.core.port.in.school.ManageSchoolUseCase;
@@ -45,7 +46,11 @@ public class ManageSchoolService implements ManageSchoolUseCase {
     @Override
     @Transactional
     public void deleteSchool(@NonNull Integer id) {
-        schoolRepository.findById(id).orElseThrow(() -> EntityNotFoundException.school(id));
+        School school = schoolRepository.findById(id).orElseThrow(() -> EntityNotFoundException.school(id));
+        long people = schoolRepository.countPeopleInSchool(id);
+        if (people > 0) {
+            throw EntityInUseException.schoolInUse(school.getName(), people);
+        }
         schoolRepository.deleteById(id);
     }
 }

@@ -54,6 +54,11 @@ public class SchoolPersistenceAdapter implements SchoolRepositoryPort {
     }
 
     @Override
+    public long countPeopleInSchool(@NonNull Integer id) {
+        return schoolRepository.countPersonalDataInSchool(id);
+    }
+
+    @Override
     public void deleteById(@NonNull Integer id) {
         schoolRepository.deleteById(id);
     }

@@ -25,6 +25,14 @@ public interface CompetitionRepositoryPort {
 
     Competition save(@NonNull Competition competition);
 
+    /**
+     * @return true if any scoring history entry references the competition
+     */
+    boolean hasScoringHistory(@NonNull Integer id);
+
+    /**
+     * Deletes the competition with its competitor memberships and criterion links.
+     */
     void deleteById(@NonNull Integer id);
 
     Page<Competition> findPaged(String search, Pageable pageable);

@@ -21,6 +21,11 @@ public interface SchoolRepositoryPort {
 
     School save(@NonNull School school);
 
+    /**
+     * @return how many personal data rows (competitors, users, signups) belong to the school
+     */
+    long countPeopleInSchool(@NonNull Integer id);
+
     void deleteById(@NonNull Integer id);
 
     Page<School> findPaged(String search, Pageable pageable);

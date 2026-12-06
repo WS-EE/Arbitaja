@@ -16,4 +16,17 @@ public class EntityInUseException extends DomainException {
             "Competitor " + competitorId + " has recorded scores and cannot be deleted"
         );
     }
+
+    public static EntityInUseException competitionHasScores(String competitionName) {
+        return new EntityInUseException(
+            "Competition '" + competitionName + "' has recorded scores and cannot be deleted"
+        );
+    }
+
+    public static EntityInUseException schoolInUse(String schoolName, long people) {
+        return new EntityInUseException(
+            "School '" + schoolName + "' is used by " + people + (people == 1 ? " person" : " people")
+                + " (competitors, users or signups) and cannot be deleted. Move them to another school first."
+        );
+    }
 }
