@@ -143,6 +143,7 @@ class GetScoringDashboardServiceTest {
         CriterionResult sshResult = aliceResults.getCriteria().stream()
             .filter(r -> r.getCriterionId() == 100).findFirst().orElseThrow();
         assertEquals(4.0, sshResult.getPoints());
+        assertEquals(5.0, sshResult.getTotalPoints());
         CriterionResult ftpResult = aliceResults.getCriteria().stream()
             .filter(r -> r.getCriterionId() == 101).findFirst().orElseThrow();
         assertEquals(0.0, ftpResult.getPoints());
@@ -172,6 +173,7 @@ class GetScoringDashboardServiceTest {
 
         assertEquals(1, result.getCriteria().size());
         assertEquals(0.0, result.getCriteria().iterator().next().getPoints());
+        assertEquals(5.0, result.getCriteria().iterator().next().getTotalPoints());
     }
 
     @Test

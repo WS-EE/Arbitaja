@@ -65,7 +65,7 @@ class ScoringDashboardWebMapperTest {
     @Test
     void competitionScoringCriteriaResultsResponseMapsAllNestedFields() {
         CriterionResult criterionResult = CriterionResult.builder()
-            .criterionId(100).criterionName("ssh").points(4.0).build();
+            .criterionId(100).criterionName("ssh").points(4.0).totalPoints(5.0).build();
         Set<CriterionResult> criteria = new LinkedHashSet<>();
         criteria.add(criterionResult);
         CompetitorCriteriaResults aliceResults = CompetitorCriteriaResults.builder()
@@ -83,6 +83,7 @@ class ScoringDashboardWebMapperTest {
         CompetitorCriteriaResultsResponse competitorResponse = response.competitors().iterator().next();
         assertEquals("alice", competitorResponse.name());
         assertEquals(4.0, competitorResponse.criteria().iterator().next().points());
+        assertEquals(5.0, competitorResponse.criteria().iterator().next().totalPoints());
     }
 
     @Test

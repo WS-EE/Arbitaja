@@ -169,6 +169,7 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
                 .criterionId(criterion.getId())
                 .criterionName(criterion.getName())
                 .points(entry == null ? 0.0 : entry.getPointsGiven())
+                .totalPoints(criterion.getTotalPoints())
                 .build());
         }
 

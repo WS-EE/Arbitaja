@@ -53,7 +53,8 @@ public class ScoringDashboardWebMapper {
             criteria.add(new CriterionResultResponse(
                 criterion.getCriterionId(),
                 criterion.getCriterionName(),
-                criterion.getPoints()
+                criterion.getPoints(),
+                criterion.getTotalPoints()
             ));
         }
         return new CompetitorCriteriaResultsResponse(
