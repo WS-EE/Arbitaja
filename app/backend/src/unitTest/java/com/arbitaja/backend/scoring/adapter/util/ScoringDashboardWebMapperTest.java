@@ -40,9 +40,26 @@ class ScoringDashboardWebMapperTest {
         assertEquals(1, response.competitors().size());
         ScoringDashboardResponse.CompetitorDashboardResponse competitorResponse =
             response.competitors().iterator().next();
+        assertEquals(10, competitorResponse.competitorId());
         assertEquals("alice", competitorResponse.name());
         assertEquals(7.0, competitorResponse.totalScore());
         assertEquals(t, competitorResponse.results().getFirst().timestamp());
+    }
+
+    @Test
+    void scoringDashboardKeepsCompetitorsWithTheSameDisplayName() {
+        // Competitors shown by school name share a display name; without the id the
+        // response records would be equal and the Set would drop one of them.
+        Set<CompetitorDashboard> competitors = new LinkedHashSet<>();
+        competitors.add(CompetitorDashboard.builder().competitorId(1).competitorName("School A").totalScore(0.0).build());
+        competitors.add(CompetitorDashboard.builder().competitorId(2).competitorName("School A").totalScore(0.0).build());
+        ScoringDashboard dashboard = ScoringDashboard.builder()
+            .competitionId(1).competitionName("Final").competitors(competitors)
+            .build();
+
+        ScoringDashboardResponse response = mapper.toResponse(dashboard);
+
+        assertEquals(2, response.competitors().size());
     }
 
     @Test

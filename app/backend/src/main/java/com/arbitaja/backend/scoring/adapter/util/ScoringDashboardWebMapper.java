@@ -21,6 +21,7 @@ public class ScoringDashboardWebMapper {
         Set<ScoringDashboardResponse.CompetitorDashboardResponse> competitors = new LinkedHashSet<>();
         for (CompetitorDashboard competitor : dashboard.getCompetitors()) {
             competitors.add(new ScoringDashboardResponse.CompetitorDashboardResponse(
+                competitor.getCompetitorId(),
                 competitor.getCompetitorName(),
                 competitor.getTotalScore(),
                 competitor.getResults().stream()
