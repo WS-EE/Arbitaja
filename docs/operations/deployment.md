@@ -1,0 +1,166 @@
+# Deployment
+
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-06
+
+Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
+
+## Production
+
+```bash
+cd app
+docker compose --profile prod build
+docker compose --profile prod up -d
+```
+
+This serves the whole site on **port 8080**. It is meant to sit behind an SSL reverse proxy (see below).
+
+```mermaid
+---
+title: Arbitaja production deployment (prod profile)
+---
+graph TB
+    subgraph Clients["📱 Clients"]
+        direction TB
+        Browser["📱 «web»<br/>Browser"]
+        Scripts["🤖 «service»<br/>Scoring scripts<br/>curl / Ansible + X-API-KEY"]
+    end
+
+    subgraph Host["🖥️ Docker host"]
+        direction TB
+        SSLProxy["⚖️ «load balancer»<br/>Host nginx, SSL<br/>Port 443"]
+        subgraph Compose["🏗️ prod containers"]
+            direction TB
+            Frontend["🔗 «web»<br/>frontend: nginx + built Vue app<br/>Port 8080"]
+            Backend["🏗️ «api»<br/>backend: Spring Boot<br/>Port 8080 (internal)"]
+            Database["🗄️ «database server»<br/>postgresql: PostgreSQL 17<br/>Port 5432 (internal)"]
+            DataDir["💾 app/database_data/"]
+        end
+    end
+
+    %% Primary data flow
+    Browser -->|"«uses» HTTPS"| SSLProxy
+    Scripts -->|"«uses» POST /api/v2/scoring/history"| SSLProxy
+    SSLProxy -->|"«uses» HTTP"| Frontend
+    Frontend -->|"«uses» /api/* with prefix removed"| Backend
+    Backend -->|"«uses» JDBC"| Database
+    %% Storage
+    Database -.->|"«deployed on»"| DataDir
+
+    classDef app fill:#f8f9fa,stroke:#495057,stroke-width:2px
+    classDef proxy fill:#f8f9fa,stroke:#20a39e,stroke-width:3px
+    classDef api fill:#f8f9fa,stroke:#01579b,stroke-width:3px
+    classDef db fill:#f8f9fa,stroke:#c92a2a,stroke-width:3px
+    classDef tool fill:#f8f9fa,stroke:#ffcc02,stroke-width:2px
+    classDef store fill:#f8f9fa,stroke:#c92a2a,stroke-width:1px
+    classDef group fill:none,stroke:#01579b,stroke-width:1px
+
+    class Browser app
+    class Scripts tool
+    class SSLProxy,Frontend proxy
+    class Backend api
+    class Database db
+    class DataDir store
+    class Clients,Host,Compose group
+```
+
+| Container | What it is |
+| :--- | :--- |
+| `frontend` | nginx serving the built web app. It also forwards `/api/` to the backend. Port 8080. |
+| `backend` | the Spring Boot API, built from `app/backend` |
+| `postgresql` | PostgreSQL 17. Data is stored in `app/database_data/`. |
+
+Swagger UI and `/api-docs` are **not** served in production.
+
+## Development
+
+```bash
+cd app
+docker compose --profile dev build
+docker compose --profile dev up -d
+```
+
+This serves the site on **port 80** at `http://localhost/`, with live reload. It uses more resources than production.
+
+| Container | What it is |
+| :--- | :--- |
+| `dev_proxy` | nginx on port 80. It forwards `/` to the frontend (with WebSocket support for live reload), `/api/` to the backend, and `/swagger` and `/api-docs` to the backend's API docs. |
+| `dev_frontend` | Vite dev server on port 3000, with `frontend/src` mounted |
+| `dev_backend` | Maven running the backend, with `backend/src` mounted. Restart the container to pick up Java changes. |
+| `postgresql` | the same database as in production |
+
+## Routing
+
+Both profiles forward `/api/<path>` to the backend at `/<path>`, removing the `/api` prefix. For example:
+
+- `https://yourdomain.ee/api/v2/scoring/history` reaches the backend at `/v2/scoring/history`
+- `/api/health` reaches the backend's `/health`
+
+Every other path serves the web app.
+
+## Health check
+
+`GET /api/health` returns `200` when the backend is up. The web app checks it when it starts, and shows "Loading backend" until it answers.
+
+```bash
+curl -fsS https://yourdomain.ee/api/health
+```
+
+The database and the database schema are ready once this returns `200`, because the schema is applied when the backend starts ([maintenance.md](maintenance.md)).
+
+## SSL reverse proxy
+
+The production stack speaks plain HTTP on port 8080. Put an SSL-terminating proxy in front of it on the same host. Hardening the proxy is the operator's responsibility; this is a minimal starting point.
+
+### Firewall
+
+Allow SSH, HTTP and HTTPS from outside, and loopback traffic so that the proxy can reach port 8080. Example nftables input chain:
+
+```text
+#!/usr/sbin/nft -f
+
+flush ruleset
+
+table inet filter {
+        chain input {
+                type filter hook input priority filter; policy drop
+                ct state established,related accept
+                iif "lo" accept comment "Allow loopback traffic so proxy > frontend works"
+                tcp dport { 22, 80, 443 } accept comment "allow SSH/HTTP/HTTPS traffic"
+        }
+        chain forward {
+                type filter hook forward priority filter;
+        }
+        chain output {
+                type filter hook output priority filter;
+        }
+}
+```
+
+### nginx
+
+```nginx
+# HTTP: redirect to HTTPS
+server {
+        listen 80;
+        server_name yourdomain.ee;
+        return 302 https://yourdomain.ee$request_uri;
+}
+
+server {
+        listen 443 ssl default_server;
+        listen [::]:443 ssl default_server;
+        server_name yourdomain.ee;
+
+        ssl_certificate /etc/nginx/certs/web.crt;
+        ssl_certificate_key /etc/nginx/certs/web.key;
+
+        location / {
+                proxy_pass http://localhost:8080/;
+                proxy_set_header Host $host;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+        }
+}
+```
+
+Set `VITE_APP_BASE_URL=https://yourdomain.ee/` in `.env` to the same domain, and rebuild the frontend ([configuration.md](configuration.md)).
