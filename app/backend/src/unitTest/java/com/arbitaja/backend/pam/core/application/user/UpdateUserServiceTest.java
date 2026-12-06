@@ -127,4 +127,39 @@ class UpdateUserServiceTest {
 
         assertThrows(EntityNotFoundException.class, () -> updateUserService.deleteUser(99));
     }
+
+    @Test
+    void deleteUserDeletesUserWithNoDependents() {
+        User user = User.builder().id(7).username("bob").saltedPassword("hash").build();
+        when(userRepository.findById(7)).thenReturn(Optional.of(user));
+        when(userRepository.findOrganizedCompetitionNames(7)).thenReturn(java.util.List.of());
+        when(userRepository.hasRecordedScores(7)).thenReturn(false);
+
+        updateUserService.deleteUser(7);
+
+        verify(userRepository).delete(user);
+    }
+
+    @Test
+    void deleteUserRefusesWhenUserOrganizesCompetitions() {
+        when(userRepository.findById(7)).thenReturn(Optional.of(User.builder().id(7).username("bob").saltedPassword("hash").build()));
+        when(userRepository.findOrganizedCompetitionNames(7)).thenReturn(java.util.List.of("Spring Cup", "Autumn Cup"));
+
+        var ex = assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> updateUserService.deleteUser(7));
+
+        assertTrue(ex.getMessage().contains("Spring Cup, Autumn Cup"));
+        verify(userRepository, org.mockito.Mockito.never()).delete(any());
+    }
+
+    @Test
+    void deleteUserRefusesWhenUserRecordedScores() {
+        when(userRepository.findById(7)).thenReturn(Optional.of(User.builder().id(7).username("bob").saltedPassword("hash").build()));
+        when(userRepository.findOrganizedCompetitionNames(7)).thenReturn(java.util.List.of());
+        when(userRepository.hasRecordedScores(7)).thenReturn(true);
+
+        assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> updateUserService.deleteUser(7));
+        verify(userRepository, org.mockito.Mockito.never()).delete(any());
+    }
 }

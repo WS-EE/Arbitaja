@@ -1,5 +1,6 @@
 package com.arbitaja.backend.pam.core.application.role;
 
+import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
 import com.arbitaja.backend.pam.core.domain.model.Role;
@@ -74,6 +75,13 @@ public class CreateRoleService implements CreateRoleUseCase {
         Role role = roleRepository.findById(id)
             .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + id));
 
+        if (Role.DEFAULT_ROLE_NAME.equals(role.getName())) {
+            throw EntityInUseException.defaultRole(role.getName());
+        }
+        long users = roleRepository.countUsersWithRole(id);
+        if (users > 0) {
+            throw EntityInUseException.roleAssigned(role.getName(), users);
+        }
         roleRepository.delete(role);
     }
 }

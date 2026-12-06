@@ -66,6 +66,16 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public List<String> findOrganizedCompetitionNames(@NonNull Integer userId) {
+        return userJpaRepository.findOrganizedCompetitionNames(userId);
+    }
+
+    @Override
+    public boolean hasRecordedScores(@NonNull Integer userId) {
+        return userJpaRepository.existsScoringHistoryAddedBy(userId);
+    }
+
+    @Override
     public boolean existsByUsername(@NonNull String username) {
         return userJpaRepository.existsByUsername(username);
     }

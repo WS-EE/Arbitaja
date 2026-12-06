@@ -81,4 +81,36 @@ class CreateRoleServiceTest {
             createRoleService.updateRole(42, new CreateRoleUseCase.RoleCommand("missing", List.of()))
         );
     }
+
+    @Test
+    void deleteRoleDeletesUnassignedRole() {
+        Role role = Role.builder().id(5).name("judge").build();
+        when(roleRepository.findById(5)).thenReturn(Optional.of(role));
+        when(roleRepository.countUsersWithRole(5)).thenReturn(0L);
+
+        createRoleService.deleteRole(5);
+
+        verify(roleRepository).delete(role);
+    }
+
+    @Test
+    void deleteRoleRefusesWhenAssignedToUsers() {
+        when(roleRepository.findById(5)).thenReturn(Optional.of(Role.builder().id(5).name("judge").build()));
+        when(roleRepository.countUsersWithRole(5)).thenReturn(2L);
+
+        var ex = assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> createRoleService.deleteRole(5));
+
+        assertTrue(ex.getMessage().contains("2 users"));
+        verify(roleRepository, org.mockito.Mockito.never()).delete(any());
+    }
+
+    @Test
+    void deleteRoleRefusesDefaultRole() {
+        when(roleRepository.findById(1)).thenReturn(Optional.of(Role.builder().id(1).name(Role.DEFAULT_ROLE_NAME).build()));
+
+        assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> createRoleService.deleteRole(1));
+        verify(roleRepository, org.mockito.Mockito.never()).delete(any());
+    }
 }

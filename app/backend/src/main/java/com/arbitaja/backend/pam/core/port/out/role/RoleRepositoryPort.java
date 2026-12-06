@@ -59,6 +59,11 @@ public interface RoleRepositoryPort {
      */
     void delete(@NonNull Role role);
 
+    /**
+     * @return how many users have the role
+     */
+    long countUsersWithRole(@NonNull Integer roleId);
+
     Page<Role> findPaged(String search, Pageable pageable);
 }
 

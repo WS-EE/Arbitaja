@@ -1,5 +1,6 @@
 package com.arbitaja.backend.pam.core.application.user;
 
+import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.pam.core.domain.model.PersonalData;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.util.List;
 
 /**
  * Application service implementing user update use cases.
@@ -110,6 +112,13 @@ public class UpdateUserService implements UpdateUserUseCase {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> EntityNotFoundException.user(userId));
 
+        List<String> organized = userRepository.findOrganizedCompetitionNames(userId);
+        if (!organized.isEmpty()) {
+            throw EntityInUseException.userOrganizesCompetitions(user.getUsername(), organized);
+        }
+        if (userRepository.hasRecordedScores(userId)) {
+            throw EntityInUseException.userRecordedScores(user.getUsername());
+        }
         userRepository.delete(user);
         log.info("User deleted successfully: {}", userId);
     }

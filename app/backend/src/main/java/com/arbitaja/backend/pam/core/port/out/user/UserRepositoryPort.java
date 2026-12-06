@@ -53,6 +53,16 @@ public interface UserRepositoryPort {
     void delete(@NonNull User user);
 
     /**
+     * @return names of the competitions the user organizes
+     */
+    List<String> findOrganizedCompetitionNames(@NonNull Integer userId);
+
+    /**
+     * @return true if any scoring history entry was added by the user
+     */
+    boolean hasRecordedScores(@NonNull Integer userId);
+
+    /**
      * Check if user exists by username
      *
      * @param username Username to check

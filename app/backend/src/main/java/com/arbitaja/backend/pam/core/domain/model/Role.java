@@ -18,6 +18,9 @@ import java.util.Set;
 @ToString(exclude = {"userRoles", "rolePermissions", "parentRoleRelations", "childRoleRelations"})
 public class Role {
 
+    /** Role every new user gets; it must always exist. */
+    public static final String DEFAULT_ROLE_NAME = "user";
+
     private Integer id;
 
     @NonNull

@@ -60,7 +60,17 @@ public class RolePersistenceAdapter implements RoleRepositoryPort {
 
     @Override
     public void delete(@NonNull Role role) {
-        roleJpaRepository.deleteById(role.getId());
+        // Bulk deletes: removing the loaded entity through its cascades fails with a TransientObjectException.
+        Integer id = role.getId();
+        roleJpaRepository.deleteUserRoles(id);
+        roleJpaRepository.deleteRolePermissions(id);
+        roleJpaRepository.deleteRoleRelations(id);
+        roleJpaRepository.deleteRole(id);
+    }
+
+    @Override
+    public long countUsersWithRole(@NonNull Integer roleId) {
+        return roleJpaRepository.countUsersWithRole(roleId);
     }
 
     @Override

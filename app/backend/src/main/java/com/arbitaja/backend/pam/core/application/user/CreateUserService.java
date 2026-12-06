@@ -31,7 +31,7 @@ import java.util.List;
 @Log4j2
 public class CreateUserService implements CreateUserUseCase {
 
-    private static final String DEFAULT_USER_ROLE = "user";
+    private static final String DEFAULT_USER_ROLE = Role.DEFAULT_ROLE_NAME;
 
     private final UserRepositoryPort userRepository;
     private final SignupUserRepositoryPort signupUserRepository;
