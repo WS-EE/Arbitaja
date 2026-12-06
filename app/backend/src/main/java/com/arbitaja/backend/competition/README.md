@@ -2,6 +2,8 @@
 
 Competitions, competitors, competition membership and schools, built in the same hexagonal style as PAM and Scoring.
 
+What the 409 delete refusals mean for users is in `docs/admin/deleting-things.md`; the permission keys are explained in `docs/admin/users-roles-permissions.md`.
+
 ## Structure
 
 - `adapter/in/web`: REST controllers, request/response DTOs, the `@RequiresCompetitionPermission` AOP guard, and the exception handler

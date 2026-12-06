@@ -1,0 +1,24 @@
+// Markdown lint settings for the rules in .ai/skills/markdown-standards.
+// Run: docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2
+{
+  "config": {
+    "default": true,
+    // Long lines are fine: prose is written one paragraph per line.
+    "MD013": false,
+    // Inline HTML is avoided; the logo in README.md needs <img> for its size.
+    "MD033": { "allowed_elements": ["img"] }
+  },
+  "globs": [
+    "**/*.md"
+  ],
+  "ignores": [
+    "**/node_modules/**",
+    "app/frontend/**",
+    "app/backend/target/**",
+    "app/database_data/**",
+    // .claude/ only holds links to .ai/ (decisions/0009.*), so linting it would check every file twice.
+    ".claude/**",
+    // Vendored from jgraph/drawio-mcp (Apache-2.0); kept as published.
+    ".ai/skills/drawio-svg-diagrams/xml-reference.md"
+  ]
+}

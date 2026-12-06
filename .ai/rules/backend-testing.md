@@ -14,7 +14,7 @@ paths:
 `build-helper-maven-plugin` adds four test roots (there is no `src/test/java`). They are all compiled together, and which Maven plugin runs a test depends **only on its file-name suffix**:
 
 | Source set | What's in it | Typical setup | Suffix → runner |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `src/unitTest/java` | services, mappers, aspects, persistence adapters, domain models, security adapters (`PamUserDetailsService`, `ApiKeyFilter`) | `@ExtendWith(MockitoExtension.class)`, `@Mock` ports; servlet filters use `MockHttpServletRequest` / `MockFilterChain` | `*Test.java` → surefire (`mvn test`) |
 | `src/architectureTest/java` | ArchUnit `HexagonalArchitectureTest` per module, plus `CommonArchitectureTest` | plain JUnit + ArchUnit | `*Test.java` → surefire |
 | `src/integrationTest/java` | controllers in isolation | Mockito + `MockMvcBuilders.standaloneSetup(...)` with mocked use cases, **no Spring context, no DB** | `*IT.java` → failsafe (`mvn verify`) |
