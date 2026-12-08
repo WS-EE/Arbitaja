@@ -1,12 +1,14 @@
 # Troubleshooting
 
-Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-07
+Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-08
 
 The API answers errors with `{"error": "...", "message": "..."}`, and the web app shows the `message` in an alert at the top of the page.
 
 | You see | Status | Meaning | What to do |
 | :--- | :--- | :--- | :--- |
 | The app stays on "Loading backend" | — | The web app can't reach `/api/health`. | Check that the backend container runs and that its log has no startup error ([operations/maintenance.md](operations/maintenance.md)). Check that `VITE_APP_API_ENDPOINT` is `api/` ([operations/configuration.md](operations/configuration.md)). |
+| `Blocked request. This host ("<name>") is not allowed.` | 403 | The dev Vite server got a `Host` it doesn't know. | Set `VITE_APP_BASE_URL` in `app/.env` to the public URL and rebuild `frontend-dev` ([operations/deployment.md](operations/deployment.md#development)). |
+| `Permission denied` in the `postgresql` or `dev_backend` log (`chown`, `Cannot create resource output directory`) | — | A bind mount without an SELinux relabel flag, under rootless Podman on RHEL or Fedora. | Keep the `:z`/`:Z` flags on the mounts in `docker-compose.yaml` ([operations/deployment.md](operations/deployment.md#development)). |
 | `Authentication required` | 401 | You aren't logged in, or your session expired. | Log in again. |
 | `Invalid username or password` | 401 | Login failed. It also appears for a script account whose password login is turned off. | Check the credentials. Changing `ADMIN_PASSWORD` in `.env` after the first start has no effect. For script accounts, use an API key ([admin/users-roles-permissions.md](admin/users-roles-permissions.md)). |
 | `A personal API key is required in the X-API-KEY header` | 401 | A score was sent without a key. A login session doesn't count. | Create a key on your profile and send it as `X-API-KEY` ([app/add_history.md](app/add_history.md#getting-an-api-key)). |

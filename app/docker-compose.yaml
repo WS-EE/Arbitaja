@@ -11,8 +11,8 @@ services:
     ports:
       - 3000:3000
     volumes:
-      - ./frontend/public:/opt/arbitaja-frontend/public
-      - ./frontend/src:/opt/arbitaja-frontend/src
+      - ./frontend/public:/opt/arbitaja-frontend/public:z
+      - ./frontend/src:/opt/arbitaja-frontend/src:z
 
   backend-dev:
     image: arbitaja/dev/backend
@@ -25,8 +25,8 @@ services:
       context: backend/
       dockerfile: ../docker-build/dev/dev-backend.dockerfile
     volumes:
-      - ./backend/src:/opt/arbitaja/src
-      - ./backend/target:/opt/arbitaja/target
+      - ./backend/src:/opt/arbitaja/src:z
+      - ./backend/target:/opt/arbitaja/target:z
     env_file:
       - ./.env
 
@@ -83,7 +83,7 @@ services:
       - dev
       - prod
     volumes:
-      - ./database_data:/var/lib/postgresql/data
+      - ./database_data:/var/lib/postgresql/data:Z
     build:
       context: ./docker-build
       dockerfile: postgres.dockerfile 

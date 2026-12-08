@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-06
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-08
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -87,6 +87,10 @@ This serves the site on **port 80** at `http://localhost/`, with live reload. It
 | `dev_frontend` | Vite dev server on port 3000, with `frontend/src` mounted |
 | `dev_backend` | Maven running the backend, with `backend/src` mounted. Restart the container to pick up Java changes. |
 | `postgresql` | the same database as in production |
+
+To reach the dev stack through a public name (for example behind the [SSL reverse proxy](#ssl-reverse-proxy)), set `VITE_APP_BASE_URL` in `app/.env` to that URL and rebuild `frontend-dev`: the Vite dev server only answers its own container name and the host in `VITE_APP_BASE_URL`.
+
+The compose file works with Docker and with rootless Podman (`podman-compose`). The bind mounts are relabelled for SELinux (`:z`/`:Z`), so they also work on RHEL and Fedora hosts.
 
 ## Routing
 
