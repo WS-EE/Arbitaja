@@ -1,17 +1,15 @@
 package com.arbitaja.backend.pam.adapter.out.persistence.entity;
 
-import io.hypersistence.utils.hibernate.type.json.JsonBinaryType;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.Type;
 
-import java.util.Map;
+import java.time.OffsetDateTime;
 
 /**
- * JPA Entity for RolePermission persistence.
+ * JPA Entity for {@code role_permission} (PA: a permission granted to a role).
  */
 @Entity
-@Table(name = "role_permissions")
+@Table(name = "role_permission")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -33,10 +31,9 @@ public class RolePermissionJpaEntity {
     @ManyToOne
     @JoinColumn(name = "role_id", nullable = false)
     @NonNull
+    @ToString.Exclude
     private RoleJpaEntity role;
 
-    @Type(JsonBinaryType.class)
-    @Column(name = "key_object_acl", columnDefinition = "jsonb")
-    private Map<String, String> keyObjectAcl;
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
 }
-

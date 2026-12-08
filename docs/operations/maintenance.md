@@ -1,6 +1,6 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change) · Checked against code: 2026-12-06
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change) · Checked against code: 2026-12-07
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
@@ -51,8 +51,8 @@ When the app shows "An unexpected error occurred", the backend log has the real 
 
 | What | How |
 | :--- | :--- |
-| A user's password, including the admin's | In the app: the user's profile page, or **Admin → Users** with `EDIT_USERS`. Changing `ADMIN_PASSWORD` in `.env` after the first start does nothing. |
-| `API_KEY` | Edit `.env`, then run `docker compose --profile prod up -d backend`. Update every script that records scores at the same time; the old key stops working at once. |
+| A user's password, including the admin's | In the app: the user's profile page, or **Admin → Users** with `MANAGE_USERS`. Changing `ADMIN_PASSWORD` in `.env` after the first start does nothing. |
+| A personal API key | Keys expire (90 days by default). To rotate one without downtime, create a new key on the profile (or, for a script account, on its page under **Admin → Users**), switch the script to it, then revoke the old key. Revoke a leaked key at once; **Admin → Users → API keys** lists every key. See [../app/add_history.md](../app/add_history.md). |
 | `APP_REMEMBER_ME_KEY` | Edit `.env` and restart the backend. Existing "remember me" cookies stop working, so users log in again. |
 | `POSTGRES_PASSWORD` | The database sets it only on first creation. Change it inside the database first (`docker exec -it postgresql psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`), then in `.env`, then restart the backend. |
 

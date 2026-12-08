@@ -183,4 +183,22 @@ class GetScoringDashboardServiceTest {
 
         assertThrows(EntityNotFoundException.class, () -> service.getCriteriaResultsForCompetitor(1, 404, true));
     }
+
+    @Test
+    void recordedByIsShownOnlyToViewersWhoSeeUnpublishedResults() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition()));
+        when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        ScoringCriterion criterion = ScoringCriterion.builder().id(100).name("ssh").totalPoints(5.0).build();
+        when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of(criterion));
+        ScoringHistoryEntry entry = ScoringHistoryEntry.builder()
+            .competitorId(10).scoringCriterionId(100).pointsGiven(4.0).addedByUsername("scorer1").build();
+        when(scoringDashboardQuery.findLatestPerCriterionForCompetitor(1, 10)).thenReturn(List.of(entry));
+
+        CriterionResult forAdmin = service.getCriteriaResultsForCompetitor(1, 10, true).getCriteria().iterator().next();
+        CriterionResult forPublic = service.getCriteriaResultsForCompetitor(1, 10, false).getCriteria().iterator().next();
+
+        assertEquals("scorer1", forAdmin.getRecordedBy());
+        assertEquals(null, forPublic.getRecordedBy());
+        assertEquals(4.0, forPublic.getPoints());
+    }
 }

@@ -25,23 +25,23 @@ class CheckCompetitionPermissionServiceTest {
     @Test
     void assertUserHasPermissionsReturnsTrueWhenGatewayConfirmsPermissions() {
         CompetitionPermissionCode[] permissions = {CompetitionPermissionCode.VIEW_COMPETITIONS};
-        when(permissionGateway.userHasPermissions("alice", permissions)).thenReturn(true);
+        when(permissionGateway.userHasPermissions("alice", permissions, null)).thenReturn(true);
 
-        boolean result = service.assertUserHasPermissions("alice", permissions);
+        boolean result = service.assertUserHasPermissions("alice", permissions, null);
 
         assertTrue(result);
-        verify(permissionGateway).userHasPermissions("alice", permissions);
+        verify(permissionGateway).userHasPermissions("alice", permissions, null);
     }
 
     @Test
     void assertUserHasPermissionsReturnsFalseWhenGatewayRejectsPermissions() {
-        CompetitionPermissionCode[] permissions = {CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS};
-        when(permissionGateway.userHasPermissions("bob", permissions)).thenReturn(false);
+        CompetitionPermissionCode[] permissions = {CompetitionPermissionCode.MANAGE_COMPETITIONS};
+        when(permissionGateway.userHasPermissions("bob", permissions, null)).thenReturn(false);
 
-        boolean result = service.assertUserHasPermissions("bob", permissions);
+        boolean result = service.assertUserHasPermissions("bob", permissions, null);
 
         assertFalse(result);
-        verify(permissionGateway).userHasPermissions("bob", permissions);
+        verify(permissionGateway).userHasPermissions("bob", permissions, null);
     }
 }
 

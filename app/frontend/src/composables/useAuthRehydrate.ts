@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { useUserStore } from '@/stores/userStore'
 import { fetchCurrentUserAuthorization } from '@/features/auth/actions'
+import { apiClient } from '@/services/api'
 
 interface LoadAuthOptions {
   force?: boolean
@@ -43,6 +44,10 @@ async function loadAuth(options: LoadAuthOptions = {}) {
         }
 
       userStore.setUserAuthorization(result.data)
+      // What CheckAccess allows (global, per competition, active roles); without it the
+      // profile's keys are a rough fallback.
+      const session = await apiClient.auth.session()
+      if (session.success) userStore.applySession(session.data)
       error.value = null
     } catch (e) {
       userStore.clearUserAuthorization()

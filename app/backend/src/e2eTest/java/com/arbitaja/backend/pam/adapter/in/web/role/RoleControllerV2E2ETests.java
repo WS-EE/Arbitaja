@@ -29,7 +29,7 @@ class RoleControllerV2E2ETests extends PamWebE2EBase {
     void getAllRolesEndpointSuccess() throws Exception {
         mockMvc.perform(get("/v2/roles"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.name=='admin')]").isNotEmpty());
+            .andExpect(jsonPath("$.content[?(@.name=='admin')]").isNotEmpty());
     }
 
     @Test
@@ -53,18 +53,18 @@ class RoleControllerV2E2ETests extends PamWebE2EBase {
 
     @Test
     @WithMockUser(username = "admin")
-    void getRolesByUserIdEndpointSuccess() throws Exception {
-        Integer adminId = userJpaRepository.findByUsername("admin").orElseThrow().getId();
+    void getAssignedUsersOfAdminRoleIncludesAdmin() throws Exception {
+        Integer adminRoleId = roleJpaRepository.findByName("admin").orElseThrow().getId();
 
-        mockMvc.perform(get("/v2/roles/user/{userId}", adminId))
+        mockMvc.perform(get("/v2/roles/{id}/users", adminRoleId))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.name=='admin')]").isNotEmpty());
+            .andExpect(jsonPath("$[?(@.username=='admin')]").isNotEmpty());
     }
 
     @Test
     @WithMockUser(username = "admin")
     void createRoleEndpointSuccess() throws Exception {
-        CreateRoleRequest request = new CreateRoleRequest(unique("role"), List.of());
+        CreateRoleRequest request = new CreateRoleRequest(unique("role"), null, List.of());
 
         mockMvc.perform(post("/v2/roles/create")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -77,7 +77,7 @@ class RoleControllerV2E2ETests extends PamWebE2EBase {
     @Test
     @WithMockUser(username = "admin")
     void updateRoleEndpointSuccess() throws Exception {
-        CreateRoleRequest createRequest = new CreateRoleRequest(unique("role_update"), List.of());
+        CreateRoleRequest createRequest = new CreateRoleRequest(unique("role_update"), null, List.of());
 
         String createResponse = mockMvc.perform(post("/v2/roles/create")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -88,7 +88,7 @@ class RoleControllerV2E2ETests extends PamWebE2EBase {
             .getContentAsString();
 
         Integer roleId = objectMapper.readTree(createResponse).get("id").asInt();
-        CreateRoleRequest updateRequest = new CreateRoleRequest(unique("role_edited"), List.of());
+        CreateRoleRequest updateRequest = new CreateRoleRequest(unique("role_edited"), null, List.of());
 
         mockMvc.perform(put("/v2/roles/{id}", roleId)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -101,7 +101,7 @@ class RoleControllerV2E2ETests extends PamWebE2EBase {
     @Test
     @WithMockUser(username = "admin")
     void overwriteRolePermissionsEndpointSuccess() throws Exception {
-        CreateRoleRequest createRequest = new CreateRoleRequest(unique("role_perm"), List.of());
+        CreateRoleRequest createRequest = new CreateRoleRequest(unique("role_perm"), null, List.of());
 
         String createResponse = mockMvc.perform(post("/v2/roles/create")
                 .contentType(MediaType.APPLICATION_JSON)

@@ -1,14 +1,14 @@
 package com.arbitaja.backend.competition.core.domain.enums;
 
 /**
- * Competition-management permission keys consumed by inbound adapters.
+ * Competition-management permission keys consumed by inbound adapters. The names match
+ * PAM's {@code PermissionCode}.
  */
 public enum CompetitionPermissionCode {
     VIEW_COMPETITIONS,
-    CREATE_UPDATE_COMPETITIONS,
+    MANAGE_COMPETITIONS,
     VIEW_COMPETITORS,
-    CREATE_UPDATE_COMPETITORS,
+    MANAGE_COMPETITORS,
     VIEW_SCHOOLS,
-    CREATE_UPDATE_SCHOOLS
+    MANAGE_SCHOOLS
 }
-

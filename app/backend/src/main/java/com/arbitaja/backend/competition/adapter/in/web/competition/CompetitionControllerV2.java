@@ -73,7 +73,7 @@ public class CompetitionControllerV2 {
     }
 
     @PostMapping
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITIONS)
     public ResponseEntity<CompetitionResponse> createCompetition(@RequestBody @Valid CompetitionUpsertRequest request) {
         log.info("Creating competition: {}", request.name());
         return ResponseEntity.status(201).body(
@@ -82,7 +82,7 @@ public class CompetitionControllerV2 {
     }
 
     @PutMapping("/{id}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS)
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "id")
     public ResponseEntity<CompetitionResponse> updateCompetition(
         @PathVariable Integer id,
         @RequestBody @Valid CompetitionUpsertRequest request
@@ -94,7 +94,7 @@ public class CompetitionControllerV2 {
     }
 
     @PostMapping("/{competitionId}/competitors/{competitorId}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS)
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "competitionId")
     public ResponseEntity<CompetitionResponse> addCompetitorToCompetition(
         @PathVariable Integer competitionId,
         @PathVariable Integer competitorId
@@ -106,7 +106,7 @@ public class CompetitionControllerV2 {
     }
 
     @DeleteMapping("/{competitionId}/competitors/{competitorId}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS)
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "competitionId")
     public ResponseEntity<CompetitionResponse> removeCompetitorFromCompetition(
         @PathVariable Integer competitionId,
         @PathVariable Integer competitorId
@@ -118,7 +118,7 @@ public class CompetitionControllerV2 {
     }
 
     @PutMapping("/{competitionId}/competitors")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS)
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "competitionId")
     public ResponseEntity<CompetitionResponse> overwriteCompetitionCompetitors(
         @PathVariable Integer competitionId,
         @RequestBody OverwriteCompetitionCompetitorsRequest request
@@ -130,7 +130,7 @@ public class CompetitionControllerV2 {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITIONS)
     public ResponseEntity<GeneralMessageResponse> deleteCompetition(@PathVariable Integer id) {
         log.info("Deleting competition id: {}", id);
         manageCompetitionUseCase.deleteCompetition(id);

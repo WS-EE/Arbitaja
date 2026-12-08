@@ -25,13 +25,5 @@ public interface GetPermissionUseCase {
      * @return Optional containing permission if found
      */
     Optional<Permission> getPermissionById(@NonNull Integer id);
-
-    /**
-     * Get permissions for a specific user
-     *
-     * @param userId User ID
-     * @return List of permissions assigned to the user
-     */
-    List<Permission> getPermissionsByUserId(@NonNull Integer userId);
 }
 

@@ -54,6 +54,9 @@ class CreateUserServiceTest {
     @Mock
     private PasswordEncoderPort passwordEncoder;
 
+    @Mock
+    private com.arbitaja.backend.pam.core.application.audit.AuditTrail auditTrail;
+
     @InjectMocks
     private CreateUserService createUserService;
 
@@ -119,7 +122,7 @@ class CreateUserServiceTest {
         when(signupUserRepository.findById(10)).thenReturn(Optional.of(signupUser));
         when(personalDataRepository.save(any(PersonalData.class))).thenReturn(savedPersonal);
         when(userRepository.save(any(User.class))).thenReturn(firstSave, secondSave);
-        when(roleRepository.findByName("user")).thenReturn(Optional.of(userRole));
+        when(roleRepository.findDefaultRole()).thenReturn(Optional.of(userRole));
         when(userRoleRepository.saveUserRole(any(UserRole.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         User result = createUserService.approveSignupUser(command);

@@ -99,13 +99,14 @@ class ScoringPersistenceMapperTest {
     void scoringHistoryProjectionToDomainCopiesFields() {
         Timestamp now = Timestamp.valueOf("2026-04-06 12:00:00");
         ScoringHistoryWithCriterionProjection projection =
-            new ScoringHistoryWithCriterionProjection(99, 1, 2, 3, "ssh", 5.0, now);
+            new ScoringHistoryWithCriterionProjection(99, 1, 2, 3, "ssh", 5.0, now, "scorer1");
 
         ScoringHistoryEntry entry = mapper.toDomain(projection);
 
         assertEquals(99, entry.getId());
         assertEquals("ssh", entry.getScoringCriterionName());
         assertEquals(now, entry.getCreatedAt());
+        assertEquals("scorer1", entry.getAddedByUsername());
     }
 
     @Test

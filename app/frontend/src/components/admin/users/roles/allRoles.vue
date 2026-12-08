@@ -86,11 +86,16 @@ onMounted(async () => {
                 class="row border-2 border rounded m-2 p-2 justify-content-center align-items-center text-center"
             >
                 <div class="col-2">{{ role.id }}</div>
-                <div class="col-4">{{ role.name }}</div>
+                <div class="col-4">
+                    {{ role.name }}
+                    <span v-if="role.is_system" class="badge text-bg-secondary ms-1" title="The system relies on this role: it can't be renamed or deleted">system</span>
+                    <div v-if="role.description" class="text-muted small">{{ role.description }}</div>
+                </div>
                 <div class="col-3">{{ role.permissions?.length ?? 0 }}</div>
                 <div class="col-3 text-end">
                     <RouterLink :to="'/admin/users/role_edit/' + role.id" class="btn btn-outline-success btn-sm me-1">Edit</RouterLink>
                     <button
+                        v-if="!role.is_system"
                         @click.prevent="setRoleToDelete(role.id, role.name)"
                         type="button"
                         data-bs-toggle="modal"

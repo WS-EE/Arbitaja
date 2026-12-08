@@ -53,7 +53,7 @@ public class SchoolControllerV2 {
     }
 
     @PostMapping
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_SCHOOLS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_SCHOOLS)
     public ResponseEntity<SchoolResponse> createSchool(@RequestBody @Valid SchoolUpsertRequest request) {
         log.info("Creating school: {}", request.name());
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -61,7 +61,7 @@ public class SchoolControllerV2 {
     }
 
     @PutMapping("/{id}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_SCHOOLS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_SCHOOLS)
     public ResponseEntity<SchoolResponse> updateSchool(
         @PathVariable Integer id,
         @RequestBody @Valid SchoolUpsertRequest request
@@ -71,7 +71,7 @@ public class SchoolControllerV2 {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_SCHOOLS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_SCHOOLS)
     public ResponseEntity<GeneralMessageResponse> deleteSchool(@PathVariable Integer id) {
         log.info("Deleting school id: {}", id);
         manageSchoolUseCase.deleteSchool(id);

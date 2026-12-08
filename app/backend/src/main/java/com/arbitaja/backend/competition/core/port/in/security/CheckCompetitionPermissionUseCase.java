@@ -8,6 +8,10 @@ import lombok.NonNull;
  */
 public interface CheckCompetitionPermissionUseCase {
 
-    boolean assertUserHasPermissions(@NonNull String username, @NonNull CompetitionPermissionCode[] permissions);
+    /**
+     * CheckAccess in PAM: whether the user holds every key, in the competition's scope
+     * ({@code competitionId}, or {@code null} for global objects).
+     */
+    boolean assertUserHasPermissions(@NonNull String username, @NonNull CompetitionPermissionCode[] permissions, Integer competitionId);
 }
 

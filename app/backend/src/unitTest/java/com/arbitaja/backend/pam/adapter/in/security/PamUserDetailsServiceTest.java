@@ -34,15 +34,24 @@ class PamUserDetailsServiceTest {
     @Test
     void loadUserByUsernameMapsCredentialsToUserDetails() {
         when(loadUserCredentialsUseCase.loadByUsername("admin"))
-            .thenReturn(Optional.of(new UserCredentials("admin", "$2a$10$hash", Set.of("ADMIN", "VIEW_USERS"))));
+            .thenReturn(Optional.of(new UserCredentials("admin", "$2a$10$hash", true, Set.of("ACCESS_ADMIN_PANEL", "VIEW_USERS"))));
 
         UserDetails details = service.loadUserByUsername("admin");
 
         assertEquals("admin", details.getUsername());
         assertEquals("$2a$10$hash", details.getPassword());
-        assertEquals(Set.of("ADMIN", "VIEW_USERS"), details.getAuthorities().stream()
+        assertEquals(Set.of("ACCESS_ADMIN_PANEL", "VIEW_USERS"), details.getAuthorities().stream()
             .map(GrantedAuthority::getAuthority)
             .collect(Collectors.toSet()));
+        org.junit.jupiter.api.Assertions.assertTrue(details.isEnabled());
+    }
+
+    @Test
+    void scriptAccountsWithoutPasswordLoginAreDisabled() {
+        when(loadUserCredentialsUseCase.loadByUsername("ansible"))
+            .thenReturn(Optional.of(new UserCredentials("ansible", "$2a$10$hash", false, Set.of())));
+
+        org.junit.jupiter.api.Assertions.assertFalse(service.loadUserByUsername("ansible").isEnabled());
     }
 
     @Test

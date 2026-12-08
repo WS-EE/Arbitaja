@@ -4,11 +4,11 @@ import com.arbitaja.backend.pam.adapter.out.persistence.entity.PermissionJpaEnti
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.PersonalDataJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.RoleJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.RolePermissionJpaEntity;
-import com.arbitaja.backend.pam.adapter.out.persistence.entity.RoleRelationJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.SchoolJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.SignupUserJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserRoleJpaEntity;
+import com.arbitaja.backend.pam.core.domain.enums.RoleScope;
 import com.arbitaja.backend.pam.core.domain.model.Role;
 import com.arbitaja.backend.pam.core.domain.model.SignupUser;
 import com.arbitaja.backend.pam.core.domain.model.User;
@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,26 +51,31 @@ class PersistenceMapperTest {
     }
 
     @Test
-    void toDomainRoleCollectsChildRolePermissionsWithoutInfiniteRecursion() {
-        PermissionJpaEntity viewUsers = PermissionJpaEntity.builder().id(1).name("View users").key("VIEW_USERS").build();
-        PermissionJpaEntity viewRoles = PermissionJpaEntity.builder().id(2).name("View roles").key("VIEW_ROLES").build();
+    void toDomainRoleMapsSystemFlagScopeAndDirectPermissions() {
+        PermissionJpaEntity viewUsers = PermissionJpaEntity.builder().id(1).name("View users").key("VIEW_USERS")
+            .operation("view").objectType("user").build();
+        RoleJpaEntity admin = RoleJpaEntity.builder().id(10).name("admin").description("Runs the system")
+            .system(true).assignableScope("global").build();
+        admin.getRolePermissions().add(RolePermissionJpaEntity.builder().id(100).role(admin).permission(viewUsers).build());
 
-        RoleJpaEntity parent = RoleJpaEntity.builder().id(10).name("parent").build();
-        RoleJpaEntity child = RoleJpaEntity.builder().id(11).name("child").build();
+        Role mapped = mapper.toDomain(admin);
 
-        parent.getRolePermissions().add(RolePermissionJpaEntity.builder().id(100).role(parent).permission(viewUsers).build());
-        child.getRolePermissions().add(RolePermissionJpaEntity.builder().id(101).role(child).permission(viewRoles).build());
-        child.getRolePermissions().add(RolePermissionJpaEntity.builder().id(102).role(child).permission(viewUsers).build());
+        assertEquals("admin", mapped.getName());
+        assertEquals("Runs the system", mapped.getDescription());
+        assertTrue(mapped.isSystem());
+        assertEquals(RoleScope.GLOBAL, mapped.getAssignableScope());
+        assertEquals(1, mapped.getRolePermissions().size());
+        assertEquals("user", mapped.getRolePermissions().iterator().next().getPermission().getObjectType());
+    }
 
-        parent.getChildRoleRelations().add(RoleRelationJpaEntity.builder().id(201).parentRole(parent).childRole(child).build());
-        child.getChildRoleRelations().add(RoleRelationJpaEntity.builder().id(202).parentRole(child).childRole(parent).build());
+    @Test
+    void toEntityRoleWritesTheScopeAsItsDatabaseValue() {
+        Role role = Role.builder().id(4).name("judge").assignableScope(RoleScope.COMPETITION).build();
 
-        Role mapped = mapper.toDomain(parent);
+        RoleJpaEntity entity = mapper.toEntity(role);
 
-        assertEquals("parent", mapped.getName());
-        assertEquals(2, mapped.getRolePermissions().size());
-        assertTrue(mapped.getRolePermissions().stream().anyMatch(rp -> "VIEW_USERS".equals(rp.getPermission().getKey())));
-        assertTrue(mapped.getRolePermissions().stream().anyMatch(rp -> "VIEW_ROLES".equals(rp.getPermission().getKey())));
+        assertEquals("competition", entity.getAssignableScope());
+        assertFalse(entity.isSystem());
     }
 
     @Test

@@ -113,6 +113,7 @@ public class ScoringPersistenceMapper {
             .scoringCriteriaId(entry.getScoringCriterionId())
             .pointsGiven(entry.getPointsGiven())
             .createdAt(entry.getCreatedAt())
+            .addedByUserId(entry.getAddedByUserId())
             .build();
     }
 
@@ -128,6 +129,7 @@ public class ScoringPersistenceMapper {
             .scoringCriterionName(criterionName)
             .pointsGiven(entity.getPointsGiven())
             .createdAt(entity.getCreatedAt())
+            .addedByUserId(entity.getAddedByUserId())
             .build();
     }
 
@@ -143,6 +145,7 @@ public class ScoringPersistenceMapper {
             .scoringCriterionName(projection.scoringCriterionName())
             .pointsGiven(projection.pointsGiven())
             .createdAt(projection.createdAt())
+            .addedByUsername(projection.addedByUsername())
             .build();
     }
 

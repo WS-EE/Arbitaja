@@ -27,10 +27,15 @@ public class UserProfileResponse {
     private String username;
 
     @NotNull
-    @Schema(description = "List of user roles")
+    @Schema(description = "Every role the user holds, globally or in a competition, once each. Where each applies, and who granted it: GET /v2/user/{id}/roles")
     private List<RoleResponse> roles;
 
-    @Schema(description = "Set of user permissions")
+    @NotNull
+    @JsonProperty("login_enabled")
+    @Schema(description = "false: the user can't log in with a password (script accounts); personal API keys still work")
+    private boolean loginEnabled = true;
+
+    @Schema(description = "The permission keys the user holds globally: their global roles' keys and those of every role below them in the hierarchy (competition roles don't count). Keys per competition, and those of the session's active roles: GET /v2/user/me/session")
     @NotNull
     private Set<PermissionCode> permissions;
 

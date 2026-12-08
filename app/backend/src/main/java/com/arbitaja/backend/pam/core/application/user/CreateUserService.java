@@ -1,5 +1,8 @@
 package com.arbitaja.backend.pam.core.application.user;
 
+import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
+import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
 import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.*;
@@ -40,6 +43,7 @@ public class CreateUserService implements CreateUserUseCase {
     private final PersonalDataRepositoryPort personalDataRepository;
     private final UserRoleRepositoryPort userRoleRepository;
     private final PasswordEncoderPort passwordEncoder;
+    private final AuditTrail auditTrail;
 
     @Override
     @Transactional
@@ -118,7 +122,7 @@ public class CreateUserService implements CreateUserUseCase {
         User savedUser = userRepository.save(newUser);
 
         // Assign default role
-        Role userRole = roleRepository.findByName(DEFAULT_USER_ROLE)
+        Role userRole = roleRepository.findDefaultRole()
             .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
 
         UserRole userRoleAssignment = UserRole.createNew(savedUser, userRole);
@@ -130,6 +134,7 @@ public class CreateUserService implements CreateUserUseCase {
 
         // Delete signup user
         signupUserRepository.delete(signupUser);
+        recordCreated(savedUser, "signup");
 
         log.info("Successfully approved and created user: {}", savedUser.getUsername());
         return savedUser;
@@ -172,7 +177,7 @@ public class CreateUserService implements CreateUserUseCase {
 
         User savedUser = userRepository.save(user);
 
-        Role userRole = roleRepository.findByName(DEFAULT_USER_ROLE)
+        Role userRole = roleRepository.findDefaultRole()
             .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
 
         UserRole userRoleAssignment = UserRole.createNew(savedUser, userRole);
@@ -180,6 +185,7 @@ public class CreateUserService implements CreateUserUseCase {
         savedUser.addRole(userRoleAssignment);
 
         savedUser = userRepository.save(savedUser);
+        recordCreated(savedUser, "direct");
         log.info("User approved with id: {}", user.getId());
 
         return savedUser;
@@ -200,5 +206,13 @@ public class CreateUserService implements CreateUserUseCase {
         if (userRepository.existsByUsername(username) || signupUserRepository.existsByUsername(username)) {
             throw DuplicateEntityException.userWithUsername(username);
         }
+    }
+
+    private void recordCreated(User user, String how) {
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.USER_CREATED)
+            .targetUserId(user.getId())
+            .details(AuditEvent.details("username", user.getUsername(), "via", how,
+                "default_role", Role.DEFAULT_ROLE_NAME)));
     }
 }

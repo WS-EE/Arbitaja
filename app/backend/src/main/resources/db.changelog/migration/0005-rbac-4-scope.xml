@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0005, phase 4: competition scope.
+    A role assignment (user_role) may be limited to one competition. Only scopable permissions
+    count in such an assignment, roles assignable only in a competition may hold only scopable
+    permissions, and the judge and organiser roles are added.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        UA gets an optional competition. The unique key now includes it, so one role can be held
+        in several competitions; NULLS NOT DISTINCT keeps a single global assignment (PostgreSQL 15+).
+    -->
+    <changeSet id="rbac-4-01-user-role-competition" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 4: a role whose assignable_scope is 'competition' is assigned globally, or holds a permission that isn't scopable. Change those roles, then restart.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">
+                SELECT (SELECT COUNT(*) FROM user_role ur JOIN role r ON r.id = ur.role_id
+                        WHERE r.assignable_scope = 'competition')
+                     + (SELECT COUNT(*) FROM role_permission rp JOIN role r ON r.id = rp.role_id
+                        JOIN permission p ON p.id = rp.permission_id
+                        WHERE r.assignable_scope = 'competition' AND NOT p.scopable)
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE user_role
+              ADD COLUMN competition_id integer,
+              ADD CONSTRAINT user_role_competition_fk FOREIGN KEY (competition_id) REFERENCES competition (id),
+              DROP CONSTRAINT user_role_user_role_key,
+              ADD CONSTRAINT user_role_assignment_key UNIQUE NULLS NOT DISTINCT (user_id, role_id, competition_id);
+            CREATE INDEX user_role_competition_id_idx ON user_role (competition_id);
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM user_role WHERE competition_id IS NOT NULL;
+                ALTER TABLE user_role DROP CONSTRAINT user_role_assignment_key,
+                  DROP COLUMN competition_id,
+                  ADD CONSTRAINT user_role_user_role_key UNIQUE (user_id, role_id);
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        The last line of defence; the services check the same and answer 400 or 409 first.
+        user_role_scope_check: competition_id is NULL for 'global' roles and set for 'competition' roles.
+        role_permission_scope_check: a 'competition' role holds only scopable permissions.
+        role_scope_check: a role's scope can't change so that its assignments or permissions break it.
+    -->
+    <changeSet id="rbac-4-02-scope-triggers" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql splitStatements="false">
+            CREATE FUNCTION user_role_scope_check() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE
+              scope varchar;
+            BEGIN
+              SELECT assignable_scope INTO scope FROM role WHERE id = NEW.role_id;
+              IF scope = 'global' AND NEW.competition_id IS NOT NULL THEN
+                RAISE EXCEPTION 'Role % can only be assigned globally', NEW.role_id USING ERRCODE = 'check_violation';
+              END IF;
+              IF scope = 'competition' AND NEW.competition_id IS NULL THEN
+                RAISE EXCEPTION 'Role % can only be assigned in a competition', NEW.role_id USING ERRCODE = 'check_violation';
+              END IF;
+              RETURN NEW;
+            END $$;
+            CREATE TRIGGER user_role_scope_check BEFORE INSERT OR UPDATE ON user_role
+              FOR EACH ROW EXECUTE FUNCTION user_role_scope_check();
+
+            CREATE FUNCTION role_permission_scope_check() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+              IF EXISTS (SELECT 1 FROM role r, permission p
+                         WHERE r.id = NEW.role_id AND p.id = NEW.permission_id
+                           AND r.assignable_scope = 'competition' AND NOT p.scopable) THEN
+                RAISE EXCEPTION 'Permission % is not scopable, so role % (competition only) cannot hold it',
+                  NEW.permission_id, NEW.role_id USING ERRCODE = 'check_violation';
+              END IF;
+              RETURN NEW;
+            END $$;
+            CREATE TRIGGER role_permission_scope_check BEFORE INSERT OR UPDATE ON role_permission
+              FOR EACH ROW EXECUTE FUNCTION role_permission_scope_check();
+
+            CREATE FUNCTION role_scope_check() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+              IF NEW.assignable_scope = 'global' AND EXISTS (
+                   SELECT 1 FROM user_role WHERE role_id = NEW.id AND competition_id IS NOT NULL) THEN
+                RAISE EXCEPTION 'Role % has competition assignments', NEW.id USING ERRCODE = 'check_violation';
+              END IF;
+              IF NEW.assignable_scope = 'competition' AND (
+                   EXISTS (SELECT 1 FROM user_role WHERE role_id = NEW.id AND competition_id IS NULL)
+                   OR EXISTS (SELECT 1 FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
+                              WHERE rp.role_id = NEW.id AND NOT p.scopable)) THEN
+                RAISE EXCEPTION 'Role % has global assignments or permissions that are not scopable', NEW.id
+                  USING ERRCODE = 'check_violation';
+              END IF;
+              RETURN NEW;
+            END $$;
+            CREATE TRIGGER role_scope_check BEFORE UPDATE OF assignable_scope ON role
+              FOR EACH ROW EXECUTE FUNCTION role_scope_check();
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+                DROP TRIGGER user_role_scope_check ON user_role;
+                DROP TRIGGER role_permission_scope_check ON role_permission;
+                DROP TRIGGER role_scope_check ON role;
+                DROP FUNCTION user_role_scope_check();
+                DROP FUNCTION role_permission_scope_check();
+                DROP FUNCTION role_scope_check();
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        judge and organiser, assignable only in a competition. Until phase 5 brings inheritance,
+        each holds the keys of the roles it will inherit (judge: scorer's; organiser: judge's).
+        They aren't system roles: admins may rename, change or delete them.
+    -->
+    <changeSet id="rbac-4-03-judge-and-organiser" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 4: a role named 'judge' or 'organiser' already exists. Rename it, then restart; the system adds its own.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM role WHERE name IN ('judge', 'organiser')</sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role (name, description, is_system, assignable_scope, created_at, changed_at) VALUES
+              ('judge', 'Records points and sees unpublished results in one competition.', false, 'competition', now(), now()),
+              ('organiser', 'Runs one competition: edits it and its competitors, and judges it.', false, 'competition', now(), now());
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE (r.name = 'judge' AND p.key IN ('VIEW_UNPUBLISHED_RESULTS', 'RECORD_SCORING_RESULTS'))
+                 OR (r.name = 'organiser' AND p.key IN ('MANAGE_COMPETITIONS', 'VIEW_UNPUBLISHED_RESULTS', 'RECORD_SCORING_RESULTS'));
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM role_permission WHERE role_id IN (SELECT id FROM role WHERE name IN ('judge', 'organiser'));
+                DELETE FROM role WHERE name IN ('judge', 'organiser');
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

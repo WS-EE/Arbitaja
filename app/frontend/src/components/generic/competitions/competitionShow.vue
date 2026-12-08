@@ -37,11 +37,13 @@ const isLoading = ref<boolean>(true)
 // Goes up after every successful results load, so open per-criterion rows reload with the chart.
 const resultsVersion = ref(0)
 
-// The per-criterion endpoints need VIEW_SCORING_DASHBOARD, and refuse non-admins until scores are
-// published (docs/admin/running-a-competition.md), so only offer the details when they will load.
+// The per-criterion endpoints need VIEW_SCORING_RESULTS, and until scores are published also
+// VIEW_UNPUBLISHED_RESULTS (docs/admin/running-a-competition.md), so only offer the details when they will load.
+// Both are checked in this competition: a judge's role counts only here, and a competitor never sees
+// unpublished results of their own competition.
 const showCriteriaDetails = computed(() =>
-    userStore.hasPrivilege('VIEW_SCORING_DASHBOARD') &&
-    (competition.value.publish_scores === true || userStore.hasPrivilege('ADMIN'))
+    userStore.hasPrivilege('VIEW_SCORING_RESULTS', competitionId.value) &&
+    (competition.value.publish_scores === true || userStore.hasPrivilege('VIEW_UNPUBLISHED_RESULTS', competitionId.value))
 )
 
 // Competition times come from the API in UTC; show them in the viewer's time zone.

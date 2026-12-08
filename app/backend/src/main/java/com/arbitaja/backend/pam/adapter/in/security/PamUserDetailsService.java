@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 /**
  * Inbound adapter that lets Spring Security (form login and remember-me) load users from PAM.
  *
- * <p>Granted authorities are the user's permission keys (e.g. {@code ADMIN}, {@code VIEW_USERS}).
+ * <p>Granted authorities are the user's permission keys (e.g. {@code ACCESS_ADMIN_PANEL}, {@code VIEW_USERS}).
  * Endpoint authorization does not rely on them; the module permission aspects check
  * permissions through PAM directly.</p>
  */
@@ -35,6 +35,8 @@ public class PamUserDetailsService implements UserDetailsService {
         log.debug("Loaded user for authentication: {}", credentials.username());
         return User.withUsername(credentials.username())
             .password(credentials.passwordHash())
+            // Script accounts: no password login (Spring refuses a disabled user), keys still work.
+            .disabled(!credentials.loginEnabled())
             .authorities(credentials.permissionKeys().stream()
                 .map(SimpleGrantedAuthority::new)
                 .toList())

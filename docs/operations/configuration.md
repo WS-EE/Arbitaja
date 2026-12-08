@@ -1,6 +1,6 @@
 # Configuration
 
-Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig` · Checked against code: 2026-12-06
+Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `pam/adapter/config/ApiKeySettingsConfig` · Checked against code: 2026-12-07
 
 All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.env` and edit it. Docker Compose passes the file to the backend and the database. The frontend build reads the `VITE_*` values at build time. `app/.env` is gitignored; never commit it.
 
@@ -15,7 +15,6 @@ All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.en
 | `VITE_APP_BASE_URL` | frontend build, backend CORS, OpenAPI | the public address of the site, ending in `/` | `http://localhost/` | **yes**: `https://yourdomain.ee/` |
 | `VITE_APP_API_ENDPOINT` | frontend build, OpenAPI | API path prefix. Must be exactly `api/`, matching the nginx `location /api/`. | `api/` | no |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | database seed | the first admin account | `admin` / `arbitaja` | **yes**, before the first start |
-| `API_KEY` | backend | the `X-API-KEY` that tools use to record scores ([../app/add_history.md](../app/add_history.md)) | `arbitaja` | **yes** |
 | `APP_REMEMBER_ME_KEY` | backend | the secret that signs the "remember me" login cookie | `ChangeMeToARandomSecret` | **yes**: a long random string |
 
 Notes:
@@ -23,6 +22,7 @@ Notes:
 - **The `VITE_*` values are built into the frontend.** After changing them, rebuild: `docker compose --profile prod build frontend`.
 - **The admin account is created only once.** `ADMIN_USERNAME` and `ADMIN_PASSWORD` are used when the database is first created. Changing them later does nothing; change the password in the app instead.
 - **`POSTGRES_USERNAME`.** The database container creates its superuser from `POSTGRES_USER`, which the `.env` file doesn't set, so the superuser is always `postgres`. Setting `POSTGRES_USERNAME` to anything else makes the backend log in as a user that doesn't exist. To use another name, also add `POSTGRES_USER=<same name>` to `.env` before the first start.
+- **`API_KEY` is gone.** Scripts record scores with personal API keys that users create in the app ([../app/add_history.md](../app/add_history.md)). If an old `.env` still sets `API_KEY`, the backend logs a warning at start-up and ignores it; remove the line.
 - **Old `.env` files.** If an old file has `VITE_APP_API_ENDPOINT=api/v1/`, every request fails and the app hangs on "Loading backend". Change it to `api/` and rebuild the frontend.
 
 ## Optional backend settings
@@ -35,6 +35,12 @@ These have defaults in `application.yaml`. Add them to `.env` only to change the
 | `SERVER_BASE_PATH` | `/` | backend context path |
 | `API_DOCS_ENDPOINT` | `/api-docs` | path of the OpenAPI JSON |
 | `COMPETITOR_USERNAME`, `COMPETITOR_PASSWORD` | `competitor` / `123` | the sample competitor account created on first start |
+| `API_KEY_DEFAULT_LIFETIME_DAYS` | `90` | how long a new personal API key is valid when its creator picks no date |
+| `API_KEY_MAX_LIFETIME_DAYS` | `365` | the longest lifetime a new key may have; a later expiry date gets `400` |
+| `API_KEY_EXPIRY_WARNING_DAYS` | `14` | how many days before expiry a key shows "expires soon" |
+| `API_KEY_MAX_ACTIVE_PER_USER` | `10` | how many active keys one user may have; one more gets `409` |
+
+The four `API_KEY_*` values must be whole numbers above 0, with the default lifetime no longer than the maximum. Otherwise the backend refuses to start and logs which setting is wrong. `.env-example` lists them commented out.
 
 Settings that only exist in `application.yaml`:
 

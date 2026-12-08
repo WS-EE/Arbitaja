@@ -19,6 +19,14 @@ public class EntityNotFoundException extends DomainException {
         return new EntityNotFoundException("User not found with username: " + username);
     }
 
+    public static EntityNotFoundException apiKey(Integer id) {
+        return new EntityNotFoundException("API key not found with id: " + id);
+    }
+
+    public static EntityNotFoundException competition(Integer id) {
+        return new EntityNotFoundException("Competition not found with id: " + id);
+    }
+
     public static EntityNotFoundException role(Integer id) {
         return new EntityNotFoundException("Role not found with id: " + id);
     }

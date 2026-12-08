@@ -73,7 +73,7 @@ Check every change that touches these:
 - **Sessions.** Requests are public only if their path is in `app.public-apis`. Everything else needs a session.
 - **Permission checks on public paths.** On a public path, endpoint permissions come only from the `@Requires…Permission` aspects. Without a login, the PAM and competition aspects throw a `NullPointerException` instead of returning 401 (`specs/0002.*`). A new endpoint under a public path must still carry a permission annotation, and must be tested without a login.
 - **Permission inheritance.** Checks follow `user_role` → `role_permissions` only. `ADMIN` is a key, not a superuser, and `role_relation` inheritance isn't followed.
-- **The scoring API key.** `POST /v2/scoring/history` is protected only by `X-API-KEY` (`ApiKeyFilter`). One key covers every competition that is running.
+- **Personal API keys.** `POST /v2/scoring/history` takes only a personal key (`common/security/ApiKeyAuthenticationFilter`); the key acts as its user, so `RECORD_SCORING_RESULTS` and the key's competition limit are checked per request. Check that a key never authenticates any other path or creates a session, that secrets are never logged or returned after creation, and that key management keeps the escalation check.
 - **The frontend.** It renders user data. Alerts must stay plain text, and `v-html` or ECharts formatters need `escapeHtml`.
 
 ## Known Open Risks

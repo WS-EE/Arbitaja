@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0005, phase 2: administrative and review functions.
+    Assigning roles becomes its own permission (ASSIGN_ROLES, split from MANAGE_USERS),
+    user_role records who granted each assignment, and audit_event keeps the trail of
+    administrative changes, readable with VIEW_AUDIT_LOG.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        ASSIGN_ROLES goes to every role that could change users' roles before (MANAGE_USERS),
+        VIEW_AUDIT_LOG to the admin role.
+    -->
+    <changeSet id="rbac-2-01-admin-permissions" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('ASSIGN_ROLES', 'Assign roles', 'assign', 'role', false,
+               'Give users roles and take them away, within the permissions you hold yourself'),
+              ('VIEW_AUDIT_LOG', 'View audit log', 'view', 'audit_event', false,
+               'Read the audit log of administrative changes')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT DISTINCT rp.role_id, (SELECT id FROM permission WHERE key = 'ASSIGN_ROLES')
+              FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
+              WHERE p.key = 'MANAGE_USERS'
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name = 'admin' AND r.is_system AND p.key = 'VIEW_AUDIT_LOG'
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <!-- UA: who granted the assignment. Existing rows have no grantor. -->
+    <changeSet id="rbac-2-02-user-role-granted-by" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE user_role
+              ADD COLUMN granted_by_user_id integer,
+              ADD CONSTRAINT user_role_granted_by_fk FOREIGN KEY (granted_by_user_id) REFERENCES "user" (id);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE user_role DROP COLUMN granted_by_user_id;</sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        Audit trail. The actor and target columns are plain ids without foreign keys, so the
+        trail survives deleting the user, role or competition it is about, and a user who made
+        changes can still be deleted. details keeps the names as they were at the time.
+    -->
+    <changeSet id="rbac-2-03-audit-event" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            CREATE TABLE audit_event (
+              id bigserial PRIMARY KEY,
+              occurred_at timestamptz NOT NULL DEFAULT now(),
+              actor_user_id integer,
+              action varchar(64) NOT NULL,
+              target_user_id integer,
+              role_id integer,
+              permission_id integer,
+              competition_id integer,
+              details jsonb
+            );
+            CREATE INDEX audit_event_occurred_at_idx ON audit_event (occurred_at DESC);
+        </sql>
+        <rollback>
+            <sql>DROP TABLE audit_event;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

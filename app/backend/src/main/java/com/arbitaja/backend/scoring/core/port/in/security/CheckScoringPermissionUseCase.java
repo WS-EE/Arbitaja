@@ -8,7 +8,9 @@ import lombok.NonNull;
  */
 public interface CheckScoringPermissionUseCase {
 
-    boolean assertUserHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions);
-
-    boolean userIsAdmin(@NonNull String username);
+    /**
+     * CheckAccess in PAM: whether the user holds every key, in the competition's scope
+     * ({@code competitionId}, or {@code null} for global objects).
+     */
+    boolean assertUserHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions, Integer competitionId);
 }

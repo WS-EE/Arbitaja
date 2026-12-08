@@ -6,7 +6,7 @@ import { errorMessage } from '@/utils/errors'
 import { onMounted, ref, computed, watch } from 'vue';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useUserStore } from "@/stores/userStore";
-import {apiClient, UserProfileResponse, SchoolResponse, UpdateUserRequest, RoleResponse} from '@/services/api'
+import {apiClient, UserProfileResponse, SchoolResponse, UpdateUserRequest, RoleResponse, RoleAssignmentResponse, RoleAssignmentRequest, CompetitionResponse} from '@/services/api'
 
 const store = useUserStore();
 
@@ -31,10 +31,30 @@ watch(() => props.user, (value) => { user.value = cloneUser(value) })
 // Get school list
 const allSchools = ref<SchoolResponse[]>([]);
 const allRoles = ref<RoleResponse[]>([]);
+// Global assignments are checkboxes; competition assignments (judge, organiser, ...) a list.
 const selectedRoleIds = ref<number[]>([]);
+const scopedAssignments = ref<RoleAssignmentRequest[]>([]);
+const assignments = ref<RoleAssignmentResponse[]>([]);
+const competitions = ref<CompetitionResponse[]>([]);
+const newScopedRoleId = ref<number | null>(null);
+const newScopedCompetitionId = ref<number | null>(null);
+const globalRoles = computed(() => allRoles.value.filter(r => r.assignable_scope !== 'competition'));
+const competitionRoles = computed(() => allRoles.value.filter(r => r.assignable_scope !== 'global'));
 
 // Set user parameters to empty
-const isAdmin = computed(() => store.hasPrivilege('EDIT_USERS'))
+const isAdmin = computed(() => store.hasPrivilege('MANAGE_USERS'))
+// Changing roles is its own permission; the backend also refuses roles with permissions you
+// don't hold, and new roles for yourself. Saving replaces every assignment, so the editor also
+// needs VIEW_USERS to load the current ones (competition assignments included) first.
+const canSeeAssignments = computed(() => store.hasPrivilege('VIEW_USERS'))
+const canAssignRoles = computed(() => store.hasPrivilege('ASSIGN_ROLES') && store.hasPrivilege('VIEW_ROLES') && canSeeAssignments.value)
+// API keys: your own on your profile (creating needs RECORD_SCORING_RESULTS), anyone's with
+// MANAGE_API_KEYS on the admin user page.
+const isOwnProfile = computed(() => props.user.id === store.id)
+const showApiKeys = computed(() => isOwnProfile.value || store.hasPrivilege('MANAGE_API_KEYS'))
+const canCreateApiKeys = computed(() => isOwnProfile.value ? store.hasPrivilegeInAnyScope('RECORD_SCORING_RESULTS') : true)
+// login_enabled comes only from the admin user endpoints; the own profile (from the store) has none.
+const canSetLoginEnabled = computed(() => isAdmin.value && user.value.login_enabled !== undefined)
 const isLoading = ref(true)
 
 const getSchools = async() => {
@@ -54,16 +74,66 @@ const getRoles = async () => {
         const response = await apiClient.roles.list({ size: 500 });
         if (!response.success) throw new Error(response.error.message || 'Unknown error');
         allRoles.value = response.data.content;
-        selectedRoleIds.value = (props.user.roles ?? []).map(r => r.id).filter((id): id is number => id !== undefined);
+        const competitionResponse = await apiClient.competitions.list({ size: 500 });
+        if (!competitionResponse.success) throw new Error(competitionResponse.error.message || 'Unknown error');
+        competitions.value = competitionResponse.data.content;
     } catch (error) {
         showAlert('Couldn\'t load roles.\n' + errorMessage(error), 'danger', 9000);
     }
 };
 
+const getAssignments = async () => {
+    const response = await apiClient.users.roles(props.user.id);
+    if (response.success) {
+        assignments.value = response.data;
+        selectedRoleIds.value = response.data.filter(a => a.competition_id == null).map(a => a.role_id);
+        scopedAssignments.value = response.data
+            .filter(a => a.competition_id != null)
+            .map(a => ({ role_id: a.role_id, competition_id: a.competition_id }));
+    }
+};
+
+const globalAssignments = computed(() => assignments.value.filter(a => a.competition_id == null));
+const competitionAssignments = computed(() => assignments.value.filter(a => a.competition_id != null));
+const roleName = (roleId: number): string =>
+    allRoles.value.find(r => r.id === roleId)?.name ?? assignments.value.find(a => a.role_id === roleId)?.role_name ?? `role ${roleId}`;
+const competitionName = (competitionId?: number): string =>
+    competitions.value.find(c => c.id === competitionId)?.name
+    ?? assignments.value.find(a => a.competition_id === competitionId)?.competition_name
+    ?? `competition ${competitionId}`;
+
+const addScopedAssignment = () => {
+    if (newScopedRoleId.value == null || newScopedCompetitionId.value == null) return;
+    const exists = scopedAssignments.value.some(a =>
+        a.role_id === newScopedRoleId.value && a.competition_id === newScopedCompetitionId.value);
+    if (!exists) {
+        scopedAssignments.value.push({ role_id: newScopedRoleId.value, competition_id: newScopedCompetitionId.value });
+    }
+    newScopedRoleId.value = null;
+    newScopedCompetitionId.value = null;
+};
+
+const removeScopedAssignment = (index: number) => {
+    scopedAssignments.value.splice(index, 1);
+};
+
+const grantedBy = (roleId: number, competitionId?: number): string => {
+    const assignment = assignments.value.find(a => a.role_id === roleId && a.competition_id == competitionId);
+    if (!assignment) return '';
+    const date = assignment.created_at ? new Date(assignment.created_at).toLocaleDateString() : '';
+    return assignment.granted_by_username
+        ? `granted by ${assignment.granted_by_username}${date ? ' on ' + date : ''}`
+        : (date ? `since ${date}` : '');
+};
+
 const saveRoles = async () => {
     try {
-        const response = await apiClient.users.overwriteUserRoles(props.user.id, selectedRoleIds.value);
+        const response = await apiClient.users.overwriteUserRoles(props.user.id, [
+            ...selectedRoleIds.value.map(roleId => ({ role_id: roleId })),
+            ...scopedAssignments.value,
+        ]);
         if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        if (canSeeAssignments.value) await getAssignments();
         showAlert('Roles updated successfully.', 'success');
     } catch (error) {
         showAlert('Couldn\'t update roles.\n' + errorMessage(error), 'danger', 9000);
@@ -73,7 +143,8 @@ const saveRoles = async () => {
 onMounted(async () => {
   // Try getting school data
   await getSchools();
-  if (isAdmin.value) await getRoles();
+  if (canAssignRoles.value) await getRoles();
+  if (canSeeAssignments.value) await getAssignments();
   isLoading.value = false;
 });
 
@@ -135,12 +206,14 @@ function getEditRequestFromProfile() {
     email: user.value.personal_data?.email || '',
     school_id: user.value.personal_data?.school?.id || undefined,
     username: user.value.username,
+    login_enabled: canSetLoginEnabled.value ? user.value.login_enabled : undefined,
   }
   return userEditRequest.value
 }
 
 // Import password reset
 import changePassword from './changePassword.vue';
+import apiKeysCard from '@/components/generic/apiKeys/apiKeysCard.vue';
 
 </script>
 
@@ -241,16 +314,30 @@ import changePassword from './changePassword.vue';
                 </div>
             </div>
 
-            <!-- List roles given to the user -->
-            <div class="row pt-3">
+            <div v-if="canSetLoginEnabled" class="row pt-3">
                 <div class="col">
-                    <label>System Roles</label>
+                    <label for="loginEnabled" class="form-label">Password login</label>
                 </div>
                 <div class="col">
-                    <div v-if="isAdmin">
+                    <div class="form-check">
+                        <input id="loginEnabled" v-model="user.login_enabled" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="loginEnabled">Can log in with a password</label>
+                    </div>
+                    <div class="form-text">Turn off for script accounts: their API keys keep working.</div>
+                </div>
+            </div>
+
+            <!-- Roles: global ones, then those limited to one competition -->
+            <div class="row pt-3">
+                <div class="col">
+                    <label>Roles</label>
+                    <div class="form-text">A competition role (judge, organiser) counts only in its competition.</div>
+                </div>
+                <div class="col">
+                    <div v-if="canAssignRoles">
                         <div class="d-flex flex-wrap gap-2 mb-2">
                             <div
-                                v-for="role in allRoles"
+                                v-for="role in globalRoles"
                                 :key="role.id"
                                 class="form-check"
                             >
@@ -261,16 +348,68 @@ import changePassword from './changePassword.vue';
                                     :value="role.id"
                                     v-model="selectedRoleIds"
                                 />
-                                <label class="form-check-label" :for="'role-' + role.id">{{ role.name }}</label>
+                                <label class="form-check-label" :for="'role-' + role.id">
+                                    {{ role.name }}
+                                    <small v-if="grantedBy(role.id)" class="text-muted">({{ grantedBy(role.id) }})</small>
+                                </label>
                             </div>
+                        </div>
+
+                        <ul v-if="scopedAssignments.length" class="list-group mb-2">
+                            <li
+                                v-for="(assignment, index) in scopedAssignments"
+                                :key="assignment.role_id + '-' + assignment.competition_id"
+                                class="list-group-item d-flex justify-content-between align-items-center"
+                            >
+                                <span>
+                                    {{ roleName(assignment.role_id) }} in {{ competitionName(assignment.competition_id) }}
+                                    <small v-if="grantedBy(assignment.role_id, assignment.competition_id)" class="text-muted">
+                                        ({{ grantedBy(assignment.role_id, assignment.competition_id) }})
+                                    </small>
+                                </span>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    :aria-label="'Remove ' + roleName(assignment.role_id)"
+                                    @click="removeScopedAssignment(index)"
+                                ><i class="bi bi-x"></i></button>
+                            </li>
+                        </ul>
+
+                        <div v-if="competitionRoles.length" class="input-group input-group-sm mb-2">
+                            <select v-model="newScopedRoleId" class="form-select" aria-label="Competition role">
+                                <option :value="null" disabled>Competition role…</option>
+                                <option v-for="role in competitionRoles" :key="role.id" :value="role.id">{{ role.name }}</option>
+                            </select>
+                            <select v-model="newScopedCompetitionId" class="form-select" aria-label="Competition">
+                                <option :value="null" disabled>in competition…</option>
+                                <option v-for="competition in competitions" :key="competition.id" :value="competition.id">{{ competition.name }}</option>
+                            </select>
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary"
+                                :disabled="newScopedRoleId == null || newScopedCompetitionId == null"
+                                @click="addScopedAssignment"
+                            >Add</button>
                         </div>
                         <button @click.prevent="saveRoles" class="btn btn-sm btn-outline-primary">Save Roles</button>
                     </div>
+                    <ul v-else-if="canSeeAssignments" class="list-group">
+                        <li v-for="assignment in globalAssignments" :key="assignment.id" class="list-group-item disabled">
+                            {{ assignment.role_name }}
+                            <small v-if="grantedBy(assignment.role_id)" class="text-muted">({{ grantedBy(assignment.role_id) }})</small>
+                        </li>
+                        <li v-for="assignment in competitionAssignments" :key="assignment.id" class="list-group-item disabled">
+                            {{ assignment.role_name }} in {{ assignment.competition_name }}
+                        </li>
+                    </ul>
                     <ul v-else class="list-group list-group-horizontal">
                         <li v-for="role in user.roles" :key="role.id" class="list-group-item disabled">{{ role.name }}</li>
                     </ul>
                 </div>
             </div>
+
+            <apiKeysCard v-if="showApiKeys" :userId="isOwnProfile ? undefined : user.id" :canCreate="canCreateApiKeys" />
         </div>
         <!-- Action Buttons -->
         <div class="container d-flex justify-content-end align-items-end pt-3 pb-4 mb-3">

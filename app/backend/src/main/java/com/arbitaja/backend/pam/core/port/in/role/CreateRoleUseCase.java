@@ -3,6 +3,8 @@ package com.arbitaja.backend.pam.core.port.in.role;
 import com.arbitaja.backend.pam.core.domain.model.Role;
 import jakarta.transaction.Transactional;
 
+import com.arbitaja.backend.pam.core.domain.enums.RoleScope;
+
 import java.util.List;
 
 /**
@@ -32,9 +34,19 @@ public interface CreateRoleUseCase {
     @Transactional
     void deleteRole(Integer id);
 
+    /**
+     * @param assignableScope where the role may be assigned; {@code null} keeps the current scope
+     *                        (or {@code global} for a new role)
+     */
     record RoleCommand(
         String name,
-        List<Integer> permissionIds
+        String description,
+        List<Integer> permissionIds,
+        RoleScope assignableScope
     ) {
+
+        public RoleCommand(String name, String description, List<Integer> permissionIds) {
+            this(name, description, permissionIds, null);
+        }
     }
 }

@@ -27,4 +27,8 @@ public class ScoringHistoryEntry {
     private String scoringCriterionName;
     private Double pointsGiven;
     private Timestamp createdAt;
+    /** Who recorded it; null for rows recorded before personal API keys. */
+    private Integer addedByUserId;
+    /** Username of {@link #addedByUserId}, filled by the dashboard read queries only. */
+    private String addedByUsername;
 }

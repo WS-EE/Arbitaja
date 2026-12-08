@@ -2,6 +2,7 @@ package com.arbitaja.backend.scoring.adapter.in.web.aop;
 
 import com.arbitaja.backend.scoring.adapter.in.web.annotations.RequiresScoringPermission;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
+import com.arbitaja.backend.scoring.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.scoring.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.scoring.core.port.in.security.CheckScoringPermissionUseCase;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -45,10 +46,10 @@ class ScoringPermissionAspectTest {
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken("alice", "pw")
         );
-        ScoringPermissionCode[] required = {ScoringPermissionCode.VIEW_SCORING_DASHBOARD};
+        ScoringPermissionCode[] required = {ScoringPermissionCode.VIEW_SCORING_RESULTS};
 
         when(requiresScoringPermission.value()).thenReturn(required);
-        when(checkPermissionUseCase.assertUserHasPermissions("alice", required)).thenReturn(true);
+        when(checkPermissionUseCase.assertUserHasPermissions("alice", required, null)).thenReturn(true);
         when(joinPoint.proceed()).thenReturn("ok");
 
         Object result = aspect.checkPermission(joinPoint, requiresScoringPermission);
@@ -65,7 +66,7 @@ class ScoringPermissionAspectTest {
         ScoringPermissionCode[] required = {ScoringPermissionCode.MANAGE_SCORING_CRITERIA};
 
         when(requiresScoringPermission.value()).thenReturn(required);
-        when(checkPermissionUseCase.assertUserHasPermissions("bob", required)).thenReturn(false);
+        when(checkPermissionUseCase.assertUserHasPermissions("bob", required, null)).thenReturn(false);
 
         assertThrows(ForbiddenException.class, () -> aspect.checkPermission(joinPoint, requiresScoringPermission));
 
@@ -73,10 +74,10 @@ class ScoringPermissionAspectTest {
     }
 
     @Test
-    void checkPermissionThrowsForbiddenWhenAuthenticationMissing() throws Throwable {
+    void checkPermissionThrowsAuthenticationRequiredWhenAuthenticationMissing() throws Throwable {
         SecurityContextHolder.clearContext();
 
-        assertThrows(ForbiddenException.class, () -> aspect.checkPermission(joinPoint, requiresScoringPermission));
+        assertThrows(AuthenticationRequiredException.class, () -> aspect.checkPermission(joinPoint, requiresScoringPermission));
 
         verify(joinPoint, never()).proceed();
     }
@@ -87,17 +88,17 @@ class ScoringPermissionAspectTest {
             new UsernamePasswordAuthenticationToken("charlie", "pw")
         );
         ScoringPermissionCode[] required = {
-            ScoringPermissionCode.VIEW_SCORING_DASHBOARD,
+            ScoringPermissionCode.VIEW_SCORING_RESULTS,
             ScoringPermissionCode.MANAGE_SCORING_CRITERIA,
             ScoringPermissionCode.RECORD_SCORING_RESULTS
         };
 
         when(requiresScoringPermission.value()).thenReturn(required);
-        when(checkPermissionUseCase.assertUserHasPermissions("charlie", required)).thenReturn(true);
+        when(checkPermissionUseCase.assertUserHasPermissions("charlie", required, null)).thenReturn(true);
         when(joinPoint.proceed()).thenReturn(null);
 
         aspect.checkPermission(joinPoint, requiresScoringPermission);
 
-        verify(checkPermissionUseCase).assertUserHasPermissions("charlie", required);
+        verify(checkPermissionUseCase).assertUserHasPermissions("charlie", required, null);
     }
 }

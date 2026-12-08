@@ -29,5 +29,12 @@ public interface RecordScoringHistoryUseCase {
         private Integer scoringCriterionId;
         @NonNull
         private Double points;
+        /** The key's user: recorded as {@code added_by_user_id} and checked with CheckAccess. */
+        @NonNull
+        private Integer recordedByUserId;
+        @NonNull
+        private String recordedByUsername;
+        /** The competition the key is limited to, or null. */
+        private Integer competitionLimit;
     }
 }

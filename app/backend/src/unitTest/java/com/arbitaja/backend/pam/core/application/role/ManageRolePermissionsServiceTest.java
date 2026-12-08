@@ -1,5 +1,9 @@
 package com.arbitaja.backend.pam.core.application.role;
 
+import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRules;
+import com.arbitaja.backend.pam.core.application.access.CurrentActor;
+import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
 import com.arbitaja.backend.pam.core.domain.model.Role;
@@ -7,9 +11,9 @@ import com.arbitaja.backend.pam.core.domain.model.RolePermission;
 import com.arbitaja.backend.pam.core.port.out.permission.PermissionRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.RolePermissionRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.RoleRepositoryPort;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,8 +40,22 @@ class ManageRolePermissionsServiceTest {
     @Mock
     private RolePermissionRepositoryPort rolePermissionRepository;
 
-    @InjectMocks
+    @Mock
+    private CurrentActor currentActor;
+
+    @Mock
+    private AuditTrail auditTrail;
+
     private ManageRolePermissionsService manageRolePermissionsService;
+
+    @BeforeEach
+    void setUp() {
+        AccessAdministrationRules rules = new AccessAdministrationRules(permissionRepository,
+                new com.arbitaja.backend.pam.core.application.permission.EffectivePermissions(permissionRepository,
+                    org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort.class)));
+        RoleGrants grants = new RoleGrants(permissionRepository, rolePermissionRepository, currentActor, rules, auditTrail);
+        manageRolePermissionsService = new ManageRolePermissionsService(roleRepository, rolePermissionRepository, grants, rules);
+    }
 
     @Test
     void overwriteRolePermissionsRemovesMissingAndAddsNewOnes() {
@@ -59,6 +77,9 @@ class ManageRolePermissionsServiceTest {
         when(rolePermissionRepository.findByRoleId(99)).thenReturn(List.of(rp1, rp2));
         when(permissionRepository.findById(3)).thenReturn(Optional.of(permission3));
         when(rolePermissionRepository.save(any(RolePermission.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(currentActor.require()).thenReturn(new CurrentActor.Actor(1, "admin"));
+        when(permissionRepository.findEffectivePermissionKeys(1, null)).thenReturn(Set.of("P3"));
+        when(permissionRepository.countUsersHoldingAll(AccessAdministrationRules.LOCK_OUT_KEYS)).thenReturn(1L);
 
         Role result = manageRolePermissionsService.overwriteRolePermissions(99, List.of(2, 3));
 
@@ -69,6 +90,19 @@ class ManageRolePermissionsServiceTest {
         assertEquals(Set.of(2, 3), resultingPermissionIds);
         verify(rolePermissionRepository).deleteByIds(List.of(11));
         verify(rolePermissionRepository).save(any(RolePermission.class));
+    }
+
+    @Test
+    void refusesRevokingWhenNobodyCouldAssignAndManageRolesAfterwards() {
+        Role role = Role.builder().id(2).name("admin").build();
+        Permission assign = Permission.builder().id(7).name("Assign roles").key("ASSIGN_ROLES").build();
+        when(roleRepository.findById(2)).thenReturn(Optional.of(role));
+        when(rolePermissionRepository.findByRoleId(2))
+            .thenReturn(List.of(RolePermission.builder().id(20).permission(assign).role(role).build()));
+        when(permissionRepository.countUsersHoldingAll(AccessAdministrationRules.LOCK_OUT_KEYS)).thenReturn(0L);
+
+        assertThrows(EntityInUseException.class,
+            () -> manageRolePermissionsService.overwriteRolePermissions(2, List.of()));
     }
 
     @Test

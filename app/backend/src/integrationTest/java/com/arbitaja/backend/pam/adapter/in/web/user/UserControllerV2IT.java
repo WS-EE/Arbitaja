@@ -11,7 +11,12 @@ import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.pam.core.domain.model.PersonalData;
 import com.arbitaja.backend.pam.core.domain.model.School;
 import com.arbitaja.backend.pam.core.domain.model.User;
-import com.arbitaja.backend.pam.core.port.in.permission.CheckPermissionUseCase;
+import com.arbitaja.backend.pam.adapter.in.web.permission.dto.response.PermissionResponse;
+import com.arbitaja.backend.pam.adapter.util.PermissionMapper;
+import com.arbitaja.backend.pam.core.domain.model.Permission;
+import com.arbitaja.backend.pam.core.domain.model.RoleAssignment;
+import com.arbitaja.backend.pam.core.port.in.permission.CheckAccessUseCase;
+import com.arbitaja.backend.pam.core.port.in.review.ReviewAccessUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.GetUserUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.ManageUserRolesUseCase;
@@ -70,7 +75,13 @@ class UserControllerV2IT {
     private UserMapper userMapper;
 
     @Mock
-    private CheckPermissionUseCase checkPermissionUseCase;
+    private CheckAccessUseCase checkAccessUseCase;
+
+    @Mock
+    private ReviewAccessUseCase reviewAccessUseCase;
+
+    @Mock
+    private PermissionMapper permissionMapper;
 
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
@@ -84,7 +95,9 @@ class UserControllerV2IT {
             manageUserRolesUseCase,
             signupUserMapper,
             userMapper,
-            checkPermissionUseCase
+            checkAccessUseCase,
+            reviewAccessUseCase,
+            permissionMapper
         );
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -97,6 +110,31 @@ class UserControllerV2IT {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void getAssignedRolesListsAssignments() throws Exception {
+        when(reviewAccessUseCase.assignedRoles(3, false)).thenReturn(List.of(
+            new RoleAssignment(7, 3, "alice", 4, "judge", null, null, null, 12, "Final")));
+
+        mockMvc.perform(get("/v2/user/3/roles"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].role_id").value(4))
+            .andExpect(jsonPath("$[0].competition_id").value(12))
+            .andExpect(jsonPath("$[0].competition_name").value("Final"))
+            .andExpect(jsonPath("$[0].granted_by_user_id").doesNotExist());
+    }
+
+    @Test
+    void getUserPermissionsReturnsEffectivePermissions() throws Exception {
+        Permission permission = Permission.builder().id(21).name("View roles").key("VIEW_ROLES").build();
+        when(reviewAccessUseCase.userPermissions(99, null)).thenReturn(List.of(permission));
+        when(permissionMapper.toPermissionResponse(permission)).thenReturn(
+            new PermissionResponse(21, "View roles", "VIEW_ROLES", "view", "role", false, null));
+
+        mockMvc.perform(get("/v2/user/99/permissions"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(21));
     }
 
     @Test
@@ -180,7 +218,7 @@ class UserControllerV2IT {
             .build();
         Authentication authentication = new UsernamePasswordAuthenticationToken("admin", "n/a");
 
-        when(checkPermissionUseCase.assertUserHasPermissions(org.mockito.ArgumentMatchers.eq("admin"), any(PermissionCode[].class)))
+        when(checkAccessUseCase.checkAccess(org.mockito.ArgumentMatchers.eq("admin"), any(PermissionCode[].class), org.mockito.ArgumentMatchers.isNull()))
             .thenReturn(true);
         when(userMapper.toUpdateUserCommand(eq(6), any(UpdateUserRequest.class))).thenReturn(command);
         when(updateUserUseCase.updateUserProfile(command, "admin", true)).thenReturn(user(6, "edited"));
@@ -209,7 +247,7 @@ class UserControllerV2IT {
             .build();
         Authentication authentication = new UsernamePasswordAuthenticationToken("viewer", "n/a");
 
-        when(checkPermissionUseCase.assertUserHasPermissions(org.mockito.ArgumentMatchers.eq("viewer"), any(PermissionCode[].class)))
+        when(checkAccessUseCase.checkAccess(org.mockito.ArgumentMatchers.eq("viewer"), any(PermissionCode[].class), org.mockito.ArgumentMatchers.isNull()))
             .thenReturn(false);
         when(userMapper.toUpdateUserCommand(eq(3), any(UpdateUserRequest.class))).thenReturn(command);
         when(updateUserUseCase.updateUserProfile(command, "viewer", false))
@@ -225,11 +263,38 @@ class UserControllerV2IT {
 
     @Test
     void overwriteUserRolesReturnsUpdatedUser() throws Exception {
-        when(manageUserRolesUseCase.overwriteUserRoles(9, List.of(1, 2))).thenReturn(user(9, "roles-user"));
+        when(manageUserRolesUseCase.overwriteUserRoles(9, List.of(
+            ManageUserRolesUseCase.Assignment.global(1), ManageUserRolesUseCase.Assignment.global(2))))
+            .thenReturn(user(9, "roles-user"));
 
         mockMvc.perform(put("/v2/user/9/roles")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new OverwriteUserRolesRequest(List.of(1, 2)))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(9));
+    }
+
+    @Test
+    void overwriteUserRolesAcceptsCompetitionAssignments() throws Exception {
+        when(manageUserRolesUseCase.overwriteUserRoles(9, List.of(
+            ManageUserRolesUseCase.Assignment.global(1), new ManageUserRolesUseCase.Assignment(5, 12))))
+            .thenReturn(user(9, "roles-user"));
+
+        mockMvc.perform(put("/v2/user/9/roles")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assignments\":[{\"role_id\":1},{\"role_id\":5,\"competition_id\":12}]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(9));
+    }
+
+    @Test
+    void addRoleAssignmentAddsOne() throws Exception {
+        when(manageUserRolesUseCase.addAssignment(9, new ManageUserRolesUseCase.Assignment(5, 12)))
+            .thenReturn(user(9, "roles-user"));
+
+        mockMvc.perform(post("/v2/user/9/roles")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"role_id\":5,\"competition_id\":12}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(9));
     }

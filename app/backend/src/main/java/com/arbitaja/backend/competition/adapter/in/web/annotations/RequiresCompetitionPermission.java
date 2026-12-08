@@ -12,5 +12,11 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RequiresCompetitionPermission {
     @NotNull CompetitionPermissionCode[] value();
+
+    /**
+     * The path variable holding the competition the check is scoped to (spec 0005 phase 4). Empty:
+     * a global check. A role limited to that competition then counts with its scopable permissions.
+     */
+    String competitionParam() default "";
 }
 

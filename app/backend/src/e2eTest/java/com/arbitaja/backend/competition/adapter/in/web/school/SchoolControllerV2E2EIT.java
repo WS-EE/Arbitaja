@@ -24,7 +24,7 @@ class SchoolControllerV2E2EIT extends CompetitionWebE2EBase {
     void getAllSchoolsEndpointSuccess() throws Exception {
         mockMvc.perform(get("/v2/schools"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.name=='RandomSchool')]").isNotEmpty());
+            .andExpect(jsonPath("$.content[?(@.name=='RandomSchool')]").isNotEmpty());
     }
 
     @Test

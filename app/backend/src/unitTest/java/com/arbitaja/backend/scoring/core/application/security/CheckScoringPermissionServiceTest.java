@@ -24,31 +24,23 @@ class CheckScoringPermissionServiceTest {
 
     @Test
     void assertUserHasPermissionsReturnsTrueWhenGatewayConfirmsPermissions() {
-        ScoringPermissionCode[] permissions = {ScoringPermissionCode.VIEW_SCORING_DASHBOARD};
-        when(permissionGateway.userHasPermissions("alice", permissions)).thenReturn(true);
+        ScoringPermissionCode[] permissions = {ScoringPermissionCode.VIEW_SCORING_RESULTS};
+        when(permissionGateway.userHasPermissions("alice", permissions, null)).thenReturn(true);
 
-        boolean result = service.assertUserHasPermissions("alice", permissions);
+        boolean result = service.assertUserHasPermissions("alice", permissions, null);
 
         assertTrue(result);
-        verify(permissionGateway).userHasPermissions("alice", permissions);
+        verify(permissionGateway).userHasPermissions("alice", permissions, null);
     }
 
     @Test
     void assertUserHasPermissionsReturnsFalseWhenGatewayRejectsPermissions() {
         ScoringPermissionCode[] permissions = {ScoringPermissionCode.MANAGE_SCORING_CRITERIA};
-        when(permissionGateway.userHasPermissions("bob", permissions)).thenReturn(false);
+        when(permissionGateway.userHasPermissions("bob", permissions, null)).thenReturn(false);
 
-        boolean result = service.assertUserHasPermissions("bob", permissions);
+        boolean result = service.assertUserHasPermissions("bob", permissions, null);
 
         assertFalse(result);
-        verify(permissionGateway).userHasPermissions("bob", permissions);
-    }
-
-    @Test
-    void userIsAdminDelegatesToGateway() {
-        when(permissionGateway.userIsAdmin("admin")).thenReturn(true);
-
-        assertTrue(service.userIsAdmin("admin"));
-        verify(permissionGateway).userIsAdmin("admin");
+        verify(permissionGateway).userHasPermissions("bob", permissions, null);
     }
 }

@@ -34,7 +34,7 @@ class ScoringHistoryPersistenceAdapterTest {
 
     private ScoringHistoryWithCriterionProjection projection() {
         Timestamp now = Timestamp.valueOf("2026-04-06 12:00:00");
-        return new ScoringHistoryWithCriterionProjection(1, 1, 10, 3, "ssh", 5.0, now);
+        return new ScoringHistoryWithCriterionProjection(1, 1, 10, 3, "ssh", 5.0, now, null);
     }
 
     @Test

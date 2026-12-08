@@ -56,6 +56,9 @@ public interface UpdateUserUseCase {
         private String email;
 
         private Integer schoolId;
+
+        /** {@code null}: unchanged. Changing it needs MANAGE_USERS. */
+        private Boolean loginEnabled;
     }
 
     /**

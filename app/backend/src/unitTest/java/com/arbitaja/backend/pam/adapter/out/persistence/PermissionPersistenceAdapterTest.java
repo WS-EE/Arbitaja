@@ -1,10 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
-import com.arbitaja.backend.pam.adapter.out.persistence.entity.PermissionJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.mapper.PersistenceMapper;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PermissionJpaRepository;
-import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
-import com.arbitaja.backend.pam.core.domain.model.Permission;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,10 +9,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,41 +30,16 @@ class PermissionPersistenceAdapterTest {
     @InjectMocks
     private PermissionPersistenceAdapter adapter;
 
+    @Mock
+    private EffectivePermissionsRequestCache requestCache;
+
+    @SuppressWarnings("unchecked")
     @Test
-    void userHasPermissionsReturnsTrueWhenAllPermissionsExist() {
-        when(permissionJpaRepository.findByUserId(5)).thenReturn(List.of(
-            PermissionJpaEntity.builder().id(1).name("View users").key("VIEW_USERS").build(),
-            PermissionJpaEntity.builder().id(2).name("View roles").key("VIEW_ROLES").build()
-        ));
+    void findEffectivePermissionKeysLoadsThroughTheRequestCache() {
+        when(permissionJpaRepository.findEffectivePermissionKeys(5, null)).thenReturn(List.of("VIEW_USERS", "VIEW_ROLES"));
+        when(requestCache.get(eq(5), isNull(), any())).thenAnswer(inv -> ((Supplier<Set<String>>) inv.getArgument(2)).get());
 
-        boolean result = adapter.userHasPermissions(5, new PermissionCode[]{PermissionCode.VIEW_USERS, PermissionCode.VIEW_ROLES});
-
-        assertTrue(result);
-    }
-
-    @Test
-    void saveMapsToEntityAndBackToDomain() {
-        Permission permission = Permission.builder().name("View users").key("VIEW_USERS").build();
-        PermissionJpaEntity entity = PermissionJpaEntity.builder().name("View users").key("VIEW_USERS").build();
-        PermissionJpaEntity savedEntity = PermissionJpaEntity.builder().id(10).name("View users").key("VIEW_USERS").build();
-        Permission savedDomain = Permission.builder().id(10).name("View users").key("VIEW_USERS").build();
-
-        when(mapper.toEntity(permission)).thenReturn(entity);
-        when(permissionJpaRepository.save(entity)).thenReturn(savedEntity);
-        when(mapper.toDomain(savedEntity)).thenReturn(savedDomain);
-
-        Permission result = adapter.save(permission);
-
-        assertEquals(10, result.getId());
-    }
-
-    @Test
-    void deleteDelegatesToDeleteById() {
-        Permission permission = Permission.builder().id(77).name("View users").key("VIEW_USERS").build();
-
-        adapter.delete(permission);
-
-        verify(permissionJpaRepository).deleteById(77);
+        assertEquals(Set.of("VIEW_USERS", "VIEW_ROLES"), adapter.findEffectivePermissionKeys(5, null));
     }
 }
 

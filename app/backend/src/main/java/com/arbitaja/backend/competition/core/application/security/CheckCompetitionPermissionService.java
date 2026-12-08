@@ -17,8 +17,8 @@ public class CheckCompetitionPermissionService implements CheckCompetitionPermis
     private final CompetitionPermissionGatewayPort permissionGateway;
 
     @Override
-    public boolean assertUserHasPermissions(@NonNull String username, @NonNull CompetitionPermissionCode[] permissions) {
-        return permissionGateway.userHasPermissions(username, permissions);
+    public boolean assertUserHasPermissions(@NonNull String username, @NonNull CompetitionPermissionCode[] permissions, Integer competitionId) {
+        return permissionGateway.userHasPermissions(username, permissions, competitionId);
     }
 }
 

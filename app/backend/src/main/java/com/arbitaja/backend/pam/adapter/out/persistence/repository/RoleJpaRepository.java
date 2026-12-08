@@ -16,6 +16,8 @@ import java.util.Optional;
 public interface RoleJpaRepository extends JpaRepository<RoleJpaEntity, Integer> {
     Optional<RoleJpaEntity> findByName(String name);
 
+    Optional<RoleJpaEntity> findByNameAndSystemTrue(String name);
+
     @Query("SELECT r FROM RoleJpaEntity r JOIN r.userRoles ur WHERE ur.user.id = :userId")
     List<RoleJpaEntity> findByUserId(Integer userId);
 
@@ -33,8 +35,8 @@ public interface RoleJpaRepository extends JpaRepository<RoleJpaEntity, Integer>
     void deleteRolePermissions(@Param("roleId") Integer roleId);
 
     @Modifying
-    @Query("DELETE FROM RoleRelationJpaEntity rr WHERE rr.parentRole.id = :roleId OR rr.childRole.id = :roleId")
-    void deleteRoleRelations(@Param("roleId") Integer roleId);
+    @Query("DELETE FROM RoleHierarchyJpaEntity rh WHERE rh.seniorRole.id = :roleId OR rh.juniorRole.id = :roleId")
+    void deleteRoleHierarchy(@Param("roleId") Integer roleId);
 
     @Modifying(clearAutomatically = true)
     @Query("DELETE FROM RoleJpaEntity r WHERE r.id = :roleId")

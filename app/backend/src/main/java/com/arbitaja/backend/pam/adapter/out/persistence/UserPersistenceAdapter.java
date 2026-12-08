@@ -4,6 +4,7 @@ import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.mapper.PersistenceMapper;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PersonalDataJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.UserJpaRepository;
+import com.arbitaja.backend.pam.adapter.out.persistence.repository.UserRoleJpaRepository;
 import com.arbitaja.backend.pam.core.domain.model.User;
 import com.arbitaja.backend.pam.core.port.out.user.UserRepositoryPort;
 import lombok.NonNull;
@@ -27,6 +28,12 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     private final UserJpaRepository userJpaRepository;
     private final PersonalDataJpaRepository personalDataJpaRepository;
     private final PersistenceMapper mapper;
+    private final UserRoleJpaRepository userRoleJpaRepository;
+
+    @Override
+    public Optional<Integer> findIdByUsername(@NonNull String username) {
+        return userJpaRepository.findIdByUsername(username);
+    }
 
     @Override
     public Optional<User> findById(@NonNull Integer id) {
@@ -49,19 +56,31 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
 
     @Override
     public User save(@NonNull User user) {
-        UserJpaEntity entity = mapper.toEntity(user);
-
+        // Saves the user's own columns only; role assignments go through UserRoleRepositoryPort.
+        UserJpaEntity entity = user.getId() == null
+            ? mapper.toEntity(user)
+            : userJpaRepository.findById(user.getId()).orElseGet(() -> mapper.toEntity(user));
+        entity.setUsername(user.getUsername());
+        entity.setSaltedPassword(user.getSaltedPassword());
+        entity.setLoginEnabled(user.isLoginEnabled());
         // Reattach existing personal data via managed reference to avoid transient association errors on persist.
-        if (user.getPersonalData() != null && user.getPersonalData().getId() != null) {
+        if (user.getPersonalData() == null) {
+            entity.setPersonalData(null);
+        } else if (user.getPersonalData().getId() != null) {
             entity.setPersonalData(personalDataJpaRepository.getReferenceById(user.getPersonalData().getId()));
         }
 
-        UserJpaEntity savedEntity = userJpaRepository.save(entity);
-        return mapper.toDomain(savedEntity);
+        User saved = mapper.toDomain(userJpaRepository.save(entity));
+        // The entity's assignments may predate assignments made earlier in this transaction (the
+        // caller added them to the domain user), so return the caller's: they came from here.
+        saved.setUserRoles(user.getUserRoles() == null ? new java.util.HashSet<>() : new java.util.HashSet<>(user.getUserRoles()));
+        return saved;
     }
 
     @Override
     public void delete(@NonNull User user) {
+        // The user's own assignments go with them (UserJpaEntity.userRoles doesn't cascade).
+        userRoleJpaRepository.deleteAssignmentsOfUser(user.getId());
         userJpaRepository.deleteById(user.getId());
     }
 

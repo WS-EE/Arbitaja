@@ -51,11 +51,11 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
     private final ScoringDashboardQueryPort scoringDashboardQuery;
 
     @Override
-    public ScoringDashboard getDashboard(@NonNull Integer competitionId, boolean viewerIsAdmin) {
+    public ScoringDashboard getDashboard(@NonNull Integer competitionId, boolean viewerSeesUnpublished) {
         ScoringCompetition competition = competitionLookup.findById(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
 
-        Timestamp cutoff = viewerIsAdmin ? competition.getEndTime() : competition.getScoreShowtime();
+        Timestamp cutoff = viewerSeesUnpublished ? competition.getEndTime() : competition.getScoreShowtime();
         if (cutoff == null) {
             cutoff = competition.getEndTime();
         }
@@ -82,8 +82,8 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
     }
 
     @Override
-    public CompetitionScoringCriteriaResults getCriteriaResultsForCompetition(@NonNull Integer competitionId, boolean viewerIsAdmin) {
-        ScoringCompetition competition = assertViewerCanSeeScores(competitionId, viewerIsAdmin);
+    public CompetitionScoringCriteriaResults getCriteriaResultsForCompetition(@NonNull Integer competitionId, boolean viewerSeesUnpublished) {
+        ScoringCompetition competition = assertViewerCanSeeScores(competitionId, viewerSeesUnpublished);
 
         List<ScoringCompetitor> competitors = competitorLookup.findByCompetitionId(competitionId);
         List<ScoringCriterion> criteria = competitionCriterionRepository.findCriteriaForCompetition(competitionId);
@@ -100,7 +100,7 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
         for (ScoringCompetitor competitor : competitors) {
             Map<Integer, ScoringHistoryEntry> entriesForCompetitor =
                 latestByCompetitorAndCriterion.getOrDefault(competitor.getId(), Map.of());
-            competitorResults.add(buildCompetitorCriteriaResults(competitor, criteria, entriesForCompetitor));
+            competitorResults.add(buildCompetitorCriteriaResults(competitor, criteria, entriesForCompetitor, viewerSeesUnpublished));
         }
 
         return CompetitionScoringCriteriaResults.builder()
@@ -111,8 +111,8 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
     }
 
     @Override
-    public CompetitorCriteriaResults getCriteriaResultsForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId, boolean viewerIsAdmin) {
-        assertViewerCanSeeScores(competitionId, viewerIsAdmin);
+    public CompetitorCriteriaResults getCriteriaResultsForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId, boolean viewerSeesUnpublished) {
+        assertViewerCanSeeScores(competitionId, viewerSeesUnpublished);
 
         ScoringCompetitor competitor = competitorLookup.findById(competitorId)
             .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
@@ -125,14 +125,14 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
             entriesByCriterion.put(entry.getScoringCriterionId(), entry);
         }
 
-        return buildCompetitorCriteriaResults(competitor, criteria, entriesByCriterion);
+        return buildCompetitorCriteriaResults(competitor, criteria, entriesByCriterion, viewerSeesUnpublished);
     }
 
-    private ScoringCompetition assertViewerCanSeeScores(Integer competitionId, boolean viewerIsAdmin) {
+    private ScoringCompetition assertViewerCanSeeScores(Integer competitionId, boolean viewerSeesUnpublished) {
         ScoringCompetition competition = competitionLookup.findById(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
 
-        if (!viewerIsAdmin && !competition.isScorePublished()) {
+        if (!viewerSeesUnpublished && !competition.isScorePublished()) {
             throw com.arbitaja.backend.scoring.core.domain.exception.ForbiddenException.scoresNotPublished();
         }
         return competition;
@@ -160,7 +160,8 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
     private CompetitorCriteriaResults buildCompetitorCriteriaResults(
         ScoringCompetitor competitor,
         List<ScoringCriterion> criteria,
-        Map<Integer, ScoringHistoryEntry> entriesByCriterion
+        Map<Integer, ScoringHistoryEntry> entriesByCriterion,
+        boolean showRecordedBy
     ) {
         Set<CriterionResult> results = new LinkedHashSet<>();
         for (ScoringCriterion criterion : criteria) {
@@ -170,6 +171,7 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
                 .criterionName(criterion.getName())
                 .points(entry == null ? 0.0 : entry.getPointsGiven())
                 .totalPoints(criterion.getTotalPoints())
+                .recordedBy(showRecordedBy && entry != null ? entry.getAddedByUsername() : null)
                 .build());
         }
 

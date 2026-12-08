@@ -97,7 +97,7 @@ const router = createRouter({
             name: 'admin',
             redirect: '/admin/competitions',
             component: adminView,
-            meta: { requiresPrivilege: 'ADMIN' },
+            meta: { requiresPrivilege: 'ACCESS_ADMIN_PANEL' },
             children: [
                 {
                     path: 'competitions/',
@@ -203,6 +203,24 @@ const router = createRouter({
                         },
                     ]
                 },
+                {
+                    path: 'audit',
+                    name: 'adminAuditLog',
+                    component: () => import('@/views/adminViews/audit/auditLogView.vue'),
+                    meta: { requiresPrivilege: 'VIEW_AUDIT_LOG' },
+                },
+                {
+                    path: 'separation-of-duties',
+                    name: 'adminSeparationOfDuties',
+                    component: () => import('@/views/adminViews/roles/sodConstraintsView.vue'),
+                    meta: { requiresPrivilege: 'VIEW_ROLES' },
+                },
+                {
+                    path: 'api-keys',
+                    name: 'adminApiKeys',
+                    component: () => import('@/views/adminViews/apiKeys/adminApiKeysView.vue'),
+                    meta: { requiresPrivilege: 'MANAGE_API_KEYS' },
+                },
             ]
         },
         {
@@ -235,10 +253,12 @@ router.beforeEach(async (to) => {
         }
     }
 
-    if (
-        to.meta.requiresPrivilege &&
-        !store.hasPrivilege(to.meta.requiresPrivilege)
-    ) {
+    // Every matched route's key counts: a child's meta replaces its parent's in to.meta, so
+    // /admin/audit needs ACCESS_ADMIN_PANEL (parent) and VIEW_AUDIT_LOG (child).
+    const missingPrivilege = to.matched.some(
+        (record) => record.meta.requiresPrivilege && !store.hasPrivilege(record.meta.requiresPrivilege)
+    )
+    if (missingPrivilege) {
         return {
             path: '/',
             query: { forbidden: '1' },

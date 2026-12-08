@@ -16,8 +16,10 @@ const userParameters = computed<UserProfileResponse>(() => ({
   personal_data: store.personal_data,
 }) as UserProfileResponse)
 
+// A profile save changes names and details, not rights: keep the session's keys
+// (useAuthRehydrate), which the profile's own permission list would overwrite.
 const onUpdateUserProfile = (userData: UserProfileResponse) => {
-  store.setUserAuthorization(userData)
+  store.setUserAuthorization({ ...userData, permissions: store.permissions })
 }
 </script>
 

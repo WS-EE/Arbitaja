@@ -17,12 +17,8 @@ public class CheckScoringPermissionService implements CheckScoringPermissionUseC
     private final ScoringPermissionGatewayPort permissionGateway;
 
     @Override
-    public boolean assertUserHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions) {
-        return permissionGateway.userHasPermissions(username, permissions);
+    public boolean assertUserHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions, Integer competitionId) {
+        return permissionGateway.userHasPermissions(username, permissions, competitionId);
     }
 
-    @Override
-    public boolean userIsAdmin(@NonNull String username) {
-        return permissionGateway.userIsAdmin(username);
-    }
 }

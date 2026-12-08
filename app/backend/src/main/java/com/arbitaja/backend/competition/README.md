@@ -23,11 +23,11 @@ Competitions live under `/v2/competition`:
 - `GET /v2/competition/by-name?name=...`
 - `GET /v2/competition/competitor/{competitorId}`: every competition the competitor is in, newest first
 - `POST /v2/competition`
-- `PUT /v2/competition/{id}`
-- `DELETE /v2/competition/{id}`: also removes its competitor memberships and criterion links. Returns **409** if any scores have been recorded in the competition.
-- `POST /v2/competition/{competitionId}/competitors/{competitorId}`
-- `PUT /v2/competition/{competitionId}/competitors`
-- `DELETE /v2/competition/{competitionId}/competitors/{competitorId}`
+- `PUT /v2/competition/{id}`: `MANAGE_COMPETITIONS` **in this competition** (an `organiser` there is enough)
+- `DELETE /v2/competition/{id}`: also removes its competitor memberships, criterion links and revoked or expired API keys limited to it. Returns **409** if any scores have been recorded in the competition, users hold a role in it, or API keys limited to it still work.
+- `POST /v2/competition/{competitionId}/competitors/{competitorId}`, `PUT /v2/competition/{competitionId}/competitors`, `DELETE /v2/competition/{competitionId}/competitors/{competitorId}`: `MANAGE_COMPETITIONS` in this competition
+
+`POST` and `DELETE` of a competition need `MANAGE_COMPETITIONS` globally. `organizer_id` is a display and contact field and grants nothing.
 
 Competitors live under `/v2/competitor`:
 

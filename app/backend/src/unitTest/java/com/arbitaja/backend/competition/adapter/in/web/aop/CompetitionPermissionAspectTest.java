@@ -48,7 +48,7 @@ class CompetitionPermissionAspectTest {
         CompetitionPermissionCode[] required = {CompetitionPermissionCode.VIEW_COMPETITIONS};
 
         when(requiresCompetitionPermission.value()).thenReturn(required);
-        when(checkPermissionUseCase.assertUserHasPermissions("alice", required)).thenReturn(true);
+        when(checkPermissionUseCase.assertUserHasPermissions("alice", required, null)).thenReturn(true);
         when(joinPoint.proceed()).thenReturn("ok");
 
         Object result = aspect.checkPermission(joinPoint, requiresCompetitionPermission);
@@ -62,10 +62,10 @@ class CompetitionPermissionAspectTest {
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken("bob", "pw")
         );
-        CompetitionPermissionCode[] required = {CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS};
+        CompetitionPermissionCode[] required = {CompetitionPermissionCode.MANAGE_COMPETITIONS};
 
         when(requiresCompetitionPermission.value()).thenReturn(required);
-        when(checkPermissionUseCase.assertUserHasPermissions("bob", required)).thenReturn(false);
+        when(checkPermissionUseCase.assertUserHasPermissions("bob", required, null)).thenReturn(false);
 
         assertThrows(ForbiddenException.class, () -> aspect.checkPermission(joinPoint, requiresCompetitionPermission));
 
@@ -79,16 +79,16 @@ class CompetitionPermissionAspectTest {
         );
         CompetitionPermissionCode[] required = {
             CompetitionPermissionCode.VIEW_COMPETITIONS,
-            CompetitionPermissionCode.CREATE_UPDATE_COMPETITIONS
+            CompetitionPermissionCode.MANAGE_COMPETITIONS
         };
 
         when(requiresCompetitionPermission.value()).thenReturn(required);
-        when(checkPermissionUseCase.assertUserHasPermissions("charlie", required)).thenReturn(true);
+        when(checkPermissionUseCase.assertUserHasPermissions("charlie", required, null)).thenReturn(true);
         when(joinPoint.proceed()).thenReturn(null);
 
         aspect.checkPermission(joinPoint, requiresCompetitionPermission);
 
-        verify(checkPermissionUseCase).assertUserHasPermissions("charlie", required);
+        verify(checkPermissionUseCase).assertUserHasPermissions("charlie", required, null);
     }
 }
 

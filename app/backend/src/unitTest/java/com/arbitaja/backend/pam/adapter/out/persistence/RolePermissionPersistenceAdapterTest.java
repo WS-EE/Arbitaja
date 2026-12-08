@@ -32,6 +32,9 @@ class RolePermissionPersistenceAdapterTest {
     @Mock
     private PersistenceMapper mapper;
 
+    @Mock
+    private EffectivePermissionsRequestCache requestCache;
+
     @InjectMocks
     private RolePermissionPersistenceAdapter adapter;
 
@@ -83,14 +86,14 @@ class RolePermissionPersistenceAdapterTest {
     void findByRoleIdMapsRepositoryResults() {
         RolePermissionJpaEntity entity = RolePermissionJpaEntity.builder()
             .id(3)
-            .permission(PermissionJpaEntity.builder().id(3).name("Edit users").key("EDIT_USERS").build())
+            .permission(PermissionJpaEntity.builder().id(3).name("Manage users").key("MANAGE_USERS").build())
             .role(RoleJpaEntity.builder().id(99).name("manager").build())
             .build();
 
         when(rolePermissionJpaRepository.findByRoleId(99)).thenReturn(List.of(entity));
         when(mapper.toDomain(entity)).thenReturn(RolePermission.builder()
             .id(3)
-            .permission(Permission.builder().id(3).name("Edit users").key("EDIT_USERS").build())
+            .permission(Permission.builder().id(3).name("Manage users").key("MANAGE_USERS").build())
             .role(Role.builder().id(99).name("manager").build())
             .build());
 

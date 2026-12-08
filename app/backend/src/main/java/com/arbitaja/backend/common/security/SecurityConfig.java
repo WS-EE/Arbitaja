@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -67,10 +68,13 @@ public class SecurityConfig {
     public AuthenticationManager authenticationManager(
         HttpSecurity http,
         UserDetailsService userDetailsService,
-        PasswordEncoder passwordEncoder
+        PasswordEncoder passwordEncoder,
+        List<AuthenticationProvider> authenticationProviders
     ) throws Exception {
         AuthenticationManagerBuilder builder = http.getSharedObject(AuthenticationManagerBuilder.class);
         builder.userDetailsService(userDetailsService).passwordEncoder(passwordEncoder);
+        // Other providers come from the modules, e.g. PAM's personal API key provider.
+        authenticationProviders.forEach(builder::authenticationProvider);
         builder.parentAuthenticationManager(null);
         return builder.build();
     }
@@ -84,6 +88,9 @@ public class SecurityConfig {
         return http
             .authenticationManager(authenticationManager)
             .addFilterBefore(new LoginLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
+                writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
+                UsernamePasswordAuthenticationFilter.class)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .authorizeHttpRequests(auth -> auth

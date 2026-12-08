@@ -1,14 +1,12 @@
 package com.arbitaja.backend.pam.adapter.out.persistence.mapper;
 
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.*;
+import com.arbitaja.backend.pam.core.domain.enums.RoleScope;
 import com.arbitaja.backend.pam.core.domain.model.*;
 import lombok.NonNull;
 import org.springframework.stereotype.Component;
 
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -23,6 +21,7 @@ public class PersistenceMapper {
             .id(entity.getId())
             .username(entity.getUsername())
             .saltedPassword(entity.getSaltedPassword())
+            .loginEnabled(entity.isLoginEnabled())
             .personalData(entity.getPersonalData() != null ? toDomain(entity.getPersonalData()) : null)
             .build();
 
@@ -40,15 +39,10 @@ public class PersistenceMapper {
             .id(domain.getId())
             .username(domain.getUsername())
             .saltedPassword(domain.getSaltedPassword())
+            .loginEnabled(domain.isLoginEnabled())
             .personalData(domain.getPersonalData() != null ? toEntity(domain.getPersonalData()) : null)
             .build();
-
-        if (domain.getUserRoles() != null) {
-            userEntity.setUserRoles(domain.getUserRoles().stream()
-                .map(userRole -> toEntityUserRole(userRole, userEntity))
-                .collect(Collectors.toCollection(LinkedHashSet::new)));
-        }
-
+        // userRoles stay empty: the entity's collection is read-only (UserJpaEntity.userRoles).
         return userEntity;
     }
 
@@ -90,73 +84,27 @@ public class PersistenceMapper {
 
     // Role mappings
     public Role toDomain(@NonNull RoleJpaEntity entity) {
-        return toDomainRole(entity, new HashSet<>());
-    }
-
-    private Role toDomainRole(@NonNull RoleJpaEntity entity, Set<String> visitedRoleKeys) {
-        String roleVisitKey = getRoleVisitKey(entity);
-        if (!visitedRoleKeys.add(roleVisitKey)) {
-            return Role.builder()
-                .id(entity.getId())
-                .name(entity.getName())
-                .createdAt(entity.getCreatedAt())
-                .changedAt(entity.getChangedAt())
-                .build();
-        }
-
         Role role = Role.builder()
             .id(entity.getId())
             .name(entity.getName())
+            .description(entity.getDescription())
+            .system(entity.isSystem())
+            .assignableScope(RoleScope.fromDbValue(entity.getAssignableScope()))
             .createdAt(entity.getCreatedAt())
             .changedAt(entity.getChangedAt())
             .build();
 
-        role.setRolePermissions(collectRolePermissions(entity, role, new HashSet<>()));
-        return role;
-    }
-
-    private Set<RolePermission> collectRolePermissions(
-        @NonNull RoleJpaEntity currentRole,
-        @NonNull Role mappedRole,
-        Set<String> visitedRoleKeys
-    ) {
-        String roleVisitKey = getRoleVisitKey(currentRole);
-        if (!visitedRoleKeys.add(roleVisitKey)) {
-            return new HashSet<>();
-        }
-
-        LinkedHashMap<String, RolePermission> aggregatedPermissions = new LinkedHashMap<>();
-
-        if (currentRole.getRolePermissions() != null) {
-            currentRole.getRolePermissions().stream()
+        if (entity.getRolePermissions() != null) {
+            role.setRolePermissions(entity.getRolePermissions().stream()
                 .filter(rp -> rp.getPermission() != null)
-                .forEach(rolePermissionJpa -> {
-                    RolePermission mappedPermission = toDomainRolePermission(rolePermissionJpa, mappedRole);
-                    String dedupeKey = getPermissionDedupeKey(mappedPermission);
-                    aggregatedPermissions.putIfAbsent(dedupeKey, mappedPermission);
-                });
+                .map(rp -> RolePermission.builder()
+                    .id(rp.getId())
+                    .permission(toDomain(rp.getPermission()))
+                    .role(role)
+                    .build())
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
         }
-
-        if (currentRole.getChildRoleRelations() != null) {
-            currentRole.getChildRoleRelations().forEach(roleRelation -> {
-                RoleJpaEntity childRole = roleRelation.getChildRole();
-                collectRolePermissions(childRole, mappedRole, visitedRoleKeys)
-                    .forEach(rolePermission -> aggregatedPermissions.putIfAbsent(
-                        getPermissionDedupeKey(rolePermission),
-                        rolePermission
-                    ));
-            });
-        }
-
-        return new HashSet<>(aggregatedPermissions.values());
-    }
-
-    private RolePermission toDomainRolePermission(@NonNull RolePermissionJpaEntity entity, @NonNull Role role) {
-        return RolePermission.builder()
-            .id(entity.getId())
-            .permission(toDomain(entity.getPermission()))
-            .role(role)
-            .build();
+        return role;
     }
 
     public RolePermission toDomain(@NonNull RolePermissionJpaEntity entity) {
@@ -175,24 +123,13 @@ public class PersistenceMapper {
             .build();
     }
 
-    private String getRoleVisitKey(@NonNull RoleJpaEntity role) {
-        return role.getId() != null
-            ? "id:" + role.getId()
-            : "obj:" + System.identityHashCode(role);
-    }
-
-    private String getPermissionDedupeKey(@NonNull RolePermission rolePermission) {
-        Permission permission = rolePermission.getPermission();
-        if (permission.getId() != null) {
-            return "id:" + permission.getId();
-        }
-        return "key:" + permission.getKey();
-    }
-
     public RoleJpaEntity toEntity(@NonNull Role domain) {
         return RoleJpaEntity.builder()
             .id(domain.getId())
             .name(domain.getName())
+            .description(domain.getDescription())
+            .system(domain.isSystem())
+            .assignableScope((domain.getAssignableScope() == null ? RoleScope.GLOBAL : domain.getAssignableScope()).dbValue())
             .createdAt(domain.getCreatedAt())
             .changedAt(domain.getChangedAt())
             .build();
@@ -204,6 +141,10 @@ public class PersistenceMapper {
             .id(entity.getId())
             .name(entity.getName())
             .key(entity.getKey())
+            .operation(entity.getOperation())
+            .objectType(entity.getObjectType())
+            .scopable(entity.isScopable())
+            .description(entity.getDescription())
             .build();
     }
 
@@ -212,6 +153,10 @@ public class PersistenceMapper {
             .id(domain.getId())
             .name(domain.getName())
             .key(domain.getKey())
+            .operation(domain.getOperation())
+            .objectType(domain.getObjectType())
+            .scopable(domain.isScopable())
+            .description(domain.getDescription())
             .build();
     }
 
@@ -222,15 +167,6 @@ public class PersistenceMapper {
             .user(user)
             .role(toDomain(entity.getRole()))
             .createdAt(entity.getCreatedAt())
-            .build();
-    }
-
-    private UserRoleJpaEntity toEntityUserRole(@NonNull UserRole domain, @NonNull UserJpaEntity user) {
-        return UserRoleJpaEntity.builder()
-            .id(domain.getId())
-            .user(user)
-            .role(toEntity(domain.getRole()))
-            .createdAt(domain.getCreatedAt())
             .build();
     }
 
@@ -262,6 +198,7 @@ public class PersistenceMapper {
             .id(domain.getId())
             .user(toEntity(domain.getUser()))
             .role(toEntity(domain.getRole()))
+            .createdAt(domain.getCreatedAt())
             .build();
     }
 

@@ -23,6 +23,16 @@ public class EntityInUseException extends DomainException {
         );
     }
 
+    public static EntityInUseException competitionHasRoleAssignments(String competitionName, long assignments) {
+        return new EntityInUseException("Competition '" + competitionName + "' has " + assignments
+            + " role assignments (such as judges or organisers). Remove them on the users' pages before deleting the competition.");
+    }
+
+    public static EntityInUseException competitionHasActiveApiKeys(String competitionName, long keys) {
+        return new EntityInUseException("Competition '" + competitionName + "' has " + keys
+            + " active API keys limited to it. Revoke them before deleting the competition.");
+    }
+
     public static EntityInUseException schoolInUse(String schoolName, long people) {
         return new EntityInUseException(
             "School '" + schoolName + "' is used by " + people + (people == 1 ? " person" : " people")

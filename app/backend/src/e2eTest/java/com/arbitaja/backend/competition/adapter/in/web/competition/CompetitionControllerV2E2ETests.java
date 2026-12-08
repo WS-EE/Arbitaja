@@ -28,7 +28,7 @@ class CompetitionControllerV2E2ETests extends CompetitionWebE2EBase {
     void getAllCompetitionsEndpointSuccess() throws Exception {
         mockMvc.perform(get("/v2/competition"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.name=='Noor meister')]").isNotEmpty());
+            .andExpect(jsonPath("$.content[?(@.name=='Noor meister')]").isNotEmpty());
     }
 
     @Test
@@ -188,8 +188,17 @@ class CompetitionControllerV2E2ETests extends CompetitionWebE2EBase {
 
     @Test
     @WithMockUser(username = "noRolesTestUser")
-    void getCompetitionWithoutPermissionThrowsForbidden() throws Exception {
+    void listingCompetitionsIsPublic() throws Exception {
         mockMvc.perform(get("/v2/competition"))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = "noRolesTestUser")
+    void creatingCompetitionWithoutPermissionIsForbidden() throws Exception {
+        mockMvc.perform(post("/v2/competition")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"x\"}"))
             .andExpect(status().isForbidden());
     }
 

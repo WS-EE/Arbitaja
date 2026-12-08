@@ -38,6 +38,12 @@ public class RolePersistenceAdapter implements RoleRepositoryPort {
     }
 
     @Override
+    public Optional<Role> findDefaultRole() {
+        return roleJpaRepository.findByNameAndSystemTrue(Role.DEFAULT_ROLE_NAME)
+            .map(mapper::toDomain);
+    }
+
+    @Override
     public List<Role> findAll() {
         return roleJpaRepository.findAll().stream()
             .map(mapper::toDomain)
@@ -64,7 +70,7 @@ public class RolePersistenceAdapter implements RoleRepositoryPort {
         Integer id = role.getId();
         roleJpaRepository.deleteUserRoles(id);
         roleJpaRepository.deleteRolePermissions(id);
-        roleJpaRepository.deleteRoleRelations(id);
+        roleJpaRepository.deleteRoleHierarchy(id);
         roleJpaRepository.deleteRole(id);
     }
 

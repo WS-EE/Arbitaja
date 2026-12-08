@@ -40,6 +40,24 @@ public abstract class ScoringWebE2EBase {
     @Autowired
     protected ScoringHistoryJpaRepository scoringHistoryJpaRepository;
 
+    /**
+     * A personal API key of the logged-in (mock) user, created through the API: the only way to
+     * record scores since spec 0005 phase 3.
+     */
+    protected String createPersonalApiKey(Integer competitionLimit) throws Exception {
+        var body = objectMapper.createObjectNode().put("name", unique("e2e key"));
+        if (competitionLimit != null) {
+            body.put("competition_id", competitionLimit);
+        }
+        String response = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .post("/v2/user/me/api-keys")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(body.toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("secret").asText();
+    }
+
     protected Integer firstCompetitionId() {
         return competitionJpaRepository.findAll().stream().findFirst().orElseThrow().getId();
     }

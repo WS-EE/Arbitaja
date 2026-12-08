@@ -38,23 +38,14 @@ class GetPermissionServiceTest {
 
     @Test
     void getPermissionByIdDelegatesToRepository() {
-        Permission permission = Permission.builder().id(7).name("Edit users").key("EDIT_USERS").build();
+        Permission permission = Permission.builder().id(7).name("Manage users").key("MANAGE_USERS").build();
         when(permissionRepository.findById(7)).thenReturn(Optional.of(permission));
 
         Optional<Permission> result = getPermissionService.getPermissionById(7);
 
         assertTrue(result.isPresent());
-        assertEquals("EDIT_USERS", result.get().getKey());
+        assertEquals("MANAGE_USERS", result.get().getKey());
     }
 
-    @Test
-    void getPermissionsByUserIdDelegatesToRepository() {
-        when(permissionRepository.findByUserId(4)).thenReturn(List.of(Permission.builder().id(9).name("View roles").key("VIEW_ROLES").build()));
-
-        List<Permission> result = getPermissionService.getPermissionsByUserId(4);
-
-        assertEquals(1, result.size());
-        assertEquals("VIEW_ROLES", result.getFirst().getKey());
-    }
 }
 

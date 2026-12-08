@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt` · Checked against code: 2026-12-06
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-07
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -36,7 +36,7 @@ Choose **Admin → Competitions → new** and fill in:
 | Start Time, End Time | the competition is **running** from start to end, both included. Points can only be recorded while it is running. |
 | Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. |
 | Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results. Admins can always see them. |
-| Organizer | the user responsible for the competition |
+| Organizer | the user responsible for the competition, shown as its contact. The name alone grants no rights. Tick **Make this person the organiser** (shown with `ASSIGN_ROLES`) to also give them the `organiser` role in this competition when you save. |
 
 Save the competition, then:
 
@@ -45,11 +45,18 @@ Save the competition, then:
 
 Removing a competitor or criterion **from a competition** only removes the link. The competitor or criterion itself remains, and so do any scores already recorded.
 
+**Judges and organisers.** Give people rights in this competition only, on their edit page under **Roles** (pick `judge` or `organiser` and the competition, **Add**, **Save Roles**):
+
+- a `judge` records points and sees unpublished results in this competition only
+- an `organiser` also edits the competition and its competitors
+
+Someone who competes in the competition can't be given either role there, and never sees its unpublished results or records points in it, even with a global role. Details are in [users-roles-permissions.md](users-roles-permissions.md#roles-in-one-competition).
+
 ## 5. During the competition
 
 Points are recorded as **scoring history**. Each record holds the points for one competitor on one criterion at one moment. A criterion's current score is the **latest** record, not a sum, so recording a new value for the same competitor and criterion replaces the old one.
 
-There is no screen for entering points yet. They are sent to `POST /api/v2/scoring/history` with the API key, from automation or by hand with curl; see [../app/add_history.md](../app/add_history.md) and [../judge/recording-points.md](../judge/recording-points.md).
+There is no screen for entering points yet. They are sent to `POST /api/v2/scoring/history` with a personal API key, from automation or by hand with curl. Give judges the `judge` role in the competition (or the global `scorer` role) so they can create their own keys, limited to that competition; for check scripts, create a script account (see [users-roles-permissions.md](users-roles-permissions.md)). Each score records who sent it, and the **Criteria** rows show it to admins; see [../app/add_history.md](../app/add_history.md) and [../judge/recording-points.md](../judge/recording-points.md).
 
 ## 6. What people see, and when
 
@@ -83,8 +90,8 @@ graph TB
 | Viewer | Score chart | Per-criterion results |
 | :--- | :--- | :--- |
 | Not logged in | yes, up to `score_showtime` (or the end time if no show time is set) | no |
-| Logged in, without the `ADMIN` key | yes, up to `score_showtime` | only once `publish_scores` is on, and only with the `VIEW_SCORING_DASHBOARD` key (the default `user` role has it) |
-| Logged in with the `ADMIN` key | yes, up to the end time | always |
+| Logged in, without `VIEW_UNPUBLISHED_RESULTS` | yes, up to `score_showtime` | only once `publish_scores` is on, and only with `VIEW_SCORING_RESULTS` (the default `user` role has it) |
+| Logged in with `VIEW_UNPUBLISHED_RESULTS` (the `admin` role has it) | yes, up to the end time | always, with `VIEW_SCORING_RESULTS` |
 
 `score_showtime` controls only the chart, and `publish_scores` controls only the per-criterion results.
 

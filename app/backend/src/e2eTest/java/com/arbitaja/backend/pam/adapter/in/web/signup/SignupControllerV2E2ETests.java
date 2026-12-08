@@ -81,7 +81,7 @@ class SignupControllerV2E2ETests extends PamWebE2EBase {
 
         mockMvc.perform(get("/v2/signup/signup"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.userId==%s)]", signup.id()).exists());
+            .andExpect(jsonPath("$.content[?(@.userId==%s)]", signup.id()).exists());
     }
 }
 

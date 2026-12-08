@@ -39,12 +39,40 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Roles assigned to the user
+         * @description AssignedRoles: the user's roles, and who granted them; with inherited=true, AuthorizedRoles: also every role they inherit, in the same scope, with inherited_from naming the assigned role
+         */
+        get: operations["getAssignedRoles"];
         /**
          * Overwrite user roles
-         * @description Overwrite all roles for a specific user
+         * @description AssignUser and DeassignUser: sets all roles of a user. You can only assign roles whose permissions you hold yourself, not to yourself, and not so that nobody can assign and manage roles any more.
          */
         put: operations["overwriteUserRoles"];
+        /**
+         * Add one role assignment
+         * @description AssignUser for one role, globally or in one competition, keeping the user's other roles (for example: make this person the organiser of a competition). Same rules as overwriting.
+         */
+        post: operations["addRoleAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/user/me/session/active-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch roles on or off
+         * @description DSD: switches on exactly the listed roles from dynamic separation-of-duties sets for this login session; the other switchable roles go off. 400 for a role you don't hold or that isn't switchable, 409 if a dynamic set would have too many roles active.
+         */
+        put: operations["setActiveRoles"];
         post?: never;
         delete?: never;
         options?: never;
@@ -72,6 +100,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/sod-constraints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a separation-of-duties set */
+        get: operations["get"];
+        /**
+         * Change a separation-of-duties set
+         * @description The same rules as creating one
+         */
+        put: operations["update"];
+        post?: never;
+        /** Delete a separation-of-duties set */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/scoring/criteria/{id}": {
         parameters: {
             query?: never;
@@ -80,9 +130,9 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getById"];
-        put: operations["update"];
+        put: operations["update_1"];
         post?: never;
-        delete: operations["delete"];
+        delete: operations["delete_1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -146,7 +196,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/permissions/update/{id}": {
+    "/v2/roles/{id}/juniors": {
         parameters: {
             query?: never;
             header?: never;
@@ -154,7 +204,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["updatePermission"];
+        /**
+         * Set the roles this role inherits
+         * @description AddInheritance and DeleteInheritance: the role gets every permission of its juniors, in the scope of each assignment. Refused for a self-link (400), a cycle or a pair already implied (409), juniors whose permissions you don't hold (403), and removals that would leave nobody able to assign and manage roles (409).
+         */
+        put: operations["setRoleJuniors"];
         post?: never;
         delete?: never;
         options?: never;
@@ -214,6 +268,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/user/{userId}/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A user's API keys */
+        get: operations["listKeys"];
+        put?: never;
+        /**
+         * Create an API key for a user
+         * @description For example for a script account. The user must be able to record scores, and you must hold every permission they hold. The secret is in this response only.
+         */
+        post: operations["createKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/user/me/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My API keys
+         * @description Your keys, newest first, revoked and expired ones included
+         */
+        get: operations["listOwnKeys"];
+        put?: never;
+        /**
+         * Create my API key
+         * @description Needs RECORD_SCORING_RESULTS. The secret is in this response only.
+         */
+        post: operations["createOwnKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/user/create": {
         parameters: {
             query?: never;
@@ -248,6 +347,27 @@ export interface paths {
          * @description Create a new user directly as an admin
          */
         post: operations["adminCreateUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/sod-constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List separation-of-duties sets */
+        get: operations["list"];
+        put?: never;
+        /**
+         * Create a separation-of-duties set
+         * @description CreateSsdSet or CreateDsdSet. 400 for a cardinality below 2 or above the number of roles, or a dynamic set holding a role and one it inherits; 409 for a duplicate name or a static set that users already break.
+         */
+        post: operations["create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -305,7 +425,7 @@ export interface paths {
         put?: never;
         /**
          * Record a scoring result
-         * @description Records a new scoring history entry for a competitor
+         * @description Records a new scoring history entry for a competitor, as the user of the personal API key. 401 without a valid key; 403 when the key's user lacks RECORD_SCORING_RESULTS in the competition or the key is limited to another competition.
          */
         post: operations["recordScore"];
         delete?: never;
@@ -323,7 +443,7 @@ export interface paths {
         };
         get: operations["getAll"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -373,23 +493,6 @@ export interface paths {
         put?: never;
         /** Create new role */
         post: operations["createRole"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v2/permissions/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create new permission */
-        post: operations["createPermission"];
         delete?: never;
         options?: never;
         head?: never;
@@ -456,6 +559,46 @@ export interface paths {
          * @description Retrieve all users in the system
          */
         get: operations["getAllUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/user/{id}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Effective permissions of the user
+         * @description UserPermissions: every permission the user's roles give them, globally or, with competition_id, in that competition (global roles count there too, and so does the conflict-of-interest rule)
+         */
+        get: operations["getUserPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/user/me/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current session
+         * @description SessionRoles and SessionPermissions: your role assignments and effective permissions, globally and per competition. Needs only a login.
+         */
+        get: operations["currentSession"];
         put?: never;
         post?: never;
         delete?: never;
@@ -588,7 +731,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/roles/user/{userId}": {
+    "/v2/roles/{id}/users": {
         parameters: {
             query?: never;
             header?: never;
@@ -596,10 +739,50 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get user roles
-         * @description Retrieve roles for a specific user
+         * Users assigned the role
+         * @description AssignedUsers: who has the role, and who granted it; with inherited=true, AuthorizedUsers: also the assignments of every role that inherits it (each row names the assigned role)
          */
-        get: operations["getRolesByUserId"];
+        get: operations["getAssignedUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/roles/{id}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Permissions of the role
+         * @description RolePermissions; with object_type, only the operations on that object type; with inherited=true, also the permissions of every role it inherits
+         */
+        get: operations["getRolePermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/roles/{id}/hierarchy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The role's place in the hierarchy
+         * @description The roles it inherits directly (juniors) and those that inherit it (seniors)
+         */
+        get: operations["getRoleHierarchy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -668,26 +851,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/permissions/user/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get user permissions
-         * @description Retrieve permissions for a specific user
-         */
-        get: operations["getPermissionsByUserId"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v2/competitor/competition/{competitionId}": {
         parameters: {
             query?: never;
@@ -740,6 +903,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List audit events
+         * @description Newest first; every filter is optional
+         */
+        get: operations["getAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All API keys
+         * @description Every key of every user; every filter is optional
+         */
+        get: operations["listAllKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/api-keys/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Key settings
+         * @description Default and maximum lifetime, warning period and active-key limit
+         */
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -755,6 +978,40 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/user/{userId}/api-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a user's API key */
+        delete: operations["revokeKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/user/me/api-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke my API key */
+        delete: operations["revokeOwnKey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -882,6 +1139,7 @@ export interface components {
             full_name?: string;
             /** Format: int32 */
             school_id?: number;
+            login_enabled?: boolean;
         };
         ForbiddenException: {
             cause?: {
@@ -1001,7 +1259,16 @@ export interface components {
             /** Format: int32 */
             id: number;
             name: string;
-            permissions: ("ADMIN" | "BASIC" | "VIEW_DASHBOARD" | "VIEW_USERS" | "EDIT_USERS" | "VIEW_SIGNUPS" | "ACCEPT_SIGNUPS" | "VIEW_ROLES" | "CREATE_UPDATE_ROLES" | "VIEW_PERMISSIONS" | "CREATE_UPDATE_PERMISSIONS" | "VIEW_COMPETITIONS" | "CREATE_UPDATE_COMPETITIONS" | "VIEW_COMPETITORS" | "CREATE_UPDATE_COMPETITORS" | "VIEW_SCHOOLS" | "CREATE_UPDATE_SCHOOLS" | "VIEW_SCORING_DASHBOARD" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            description?: string;
+            /** @description A role the system relies on: it can't be renamed or deleted */
+            is_system: boolean;
+            /**
+             * @description Where the role may be assigned
+             * @enum {string}
+             */
+            assignable_scope: "global" | "competition" | "any";
+            /** @description Permission keys granted directly to the role */
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
         };
         SchoolResponse: {
             /** Format: int32 */
@@ -1025,15 +1292,128 @@ export interface components {
              * @example john_doe
              */
             username: string;
-            /** @description List of user roles */
+            /** @description Every role the user holds, globally or in a competition, once each. Where each applies, and who granted it: GET /v2/user/{id}/roles */
             roles: components["schemas"]["RoleResponse"][];
-            /** @description Set of user permissions */
-            permissions: ("ADMIN" | "BASIC" | "VIEW_DASHBOARD" | "VIEW_USERS" | "EDIT_USERS" | "VIEW_SIGNUPS" | "ACCEPT_SIGNUPS" | "VIEW_ROLES" | "CREATE_UPDATE_ROLES" | "VIEW_PERMISSIONS" | "CREATE_UPDATE_PERMISSIONS" | "VIEW_COMPETITIONS" | "CREATE_UPDATE_COMPETITIONS" | "VIEW_COMPETITORS" | "CREATE_UPDATE_COMPETITORS" | "VIEW_SCHOOLS" | "CREATE_UPDATE_SCHOOLS" | "VIEW_SCORING_DASHBOARD" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            /** @description The permission keys the user holds globally: their global roles' keys and those of every role below them in the hierarchy (competition roles don't count). Keys per competition, and those of the session's active roles: GET /v2/user/me/session */
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            /** @description false: the user can't log in with a password (script accounts); personal API keys still work */
+            login_enabled: boolean;
             /** @description Personal data of the user */
             personal_data: components["schemas"]["PersonalDataResponse"];
         };
         OverwriteUserRolesRequest: {
-            roleIds: number[];
+            /** @description Global assignments only (older form); ignored when assignments is sent */
+            roleIds?: number[];
+            /** @description Every assignment: a role, globally or in one competition */
+            assignments?: components["schemas"]["RoleAssignmentRequest"][];
+        };
+        RoleAssignmentRequest: {
+            /** Format: int32 */
+            role_id: number;
+            /**
+             * Format: int32
+             * @description Limit the assignment to this competition; leave out for a global assignment
+             */
+            competition_id?: number;
+        };
+        EntityInUseException: {
+            cause?: {
+                stackTrace?: {
+                    classLoaderName?: string;
+                    moduleName?: string;
+                    moduleVersion?: string;
+                    methodName?: string;
+                    fileName?: string;
+                    /** Format: int32 */
+                    lineNumber?: number;
+                    className?: string;
+                    nativeMethod?: boolean;
+                }[];
+                message?: string;
+                localizedMessage?: string;
+            };
+            stackTrace?: {
+                classLoaderName?: string;
+                moduleName?: string;
+                moduleVersion?: string;
+                methodName?: string;
+                fileName?: string;
+                /** Format: int32 */
+                lineNumber?: number;
+                className?: string;
+                nativeMethod?: boolean;
+            }[];
+            /** @enum {string} */
+            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "103 CHECKPOINT" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "302 MOVED_TEMPORARILY" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "305 USE_PROXY" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 PAYLOAD_TOO_LARGE" | "413 REQUEST_ENTITY_TOO_LARGE" | "414 URI_TOO_LONG" | "414 REQUEST_URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "419 INSUFFICIENT_SPACE_ON_RESOURCE" | "420 METHOD_FAILURE" | "421 DESTINATION_LOCKED" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
+            message?: string;
+            suppressed?: {
+                stackTrace?: {
+                    classLoaderName?: string;
+                    moduleName?: string;
+                    moduleVersion?: string;
+                    methodName?: string;
+                    fileName?: string;
+                    /** Format: int32 */
+                    lineNumber?: number;
+                    className?: string;
+                    nativeMethod?: boolean;
+                }[];
+                message?: string;
+                localizedMessage?: string;
+            }[];
+            localizedMessage?: string;
+        };
+        SetActiveRolesRequest: {
+            /** @description The switchable roles to have on; every other switchable role goes off */
+            role_ids: number[];
+        };
+        /** @description A role assignment (user_role): which user has which role, and who granted it */
+        RoleAssignmentResponse: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            user_id: number;
+            username: string;
+            /** Format: int32 */
+            role_id: number;
+            role_name: string;
+            /**
+             * Format: int32
+             * @description Null for the default role, assignments made before grantors were recorded, and deleted grantors
+             */
+            granted_by_user_id?: number;
+            granted_by_username?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /**
+             * Format: int32
+             * @description The competition the assignment is limited to; null for a global assignment
+             */
+            competition_id?: number;
+            competition_name?: string;
+            /** @description Only with inherited=true: the assigned role this role is inherited through; null for the assignment itself */
+            inherited_from?: string;
+        };
+        RoleRefResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
+        SessionResponse: {
+            /** Format: int32 */
+            user_id: number;
+            username: string;
+            assignments: components["schemas"]["RoleAssignmentResponse"][];
+            /** @description Effective permission keys in the global scope */
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            /** @description Effective permission keys per competition id, for every competition where they differ from the global ones; use the global keys for any other competition */
+            competition_permissions: {
+                [key: string]: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            };
+            /** @description Your roles from dynamic separation-of-duties sets: switch them on with PUT active-roles. Every other role is always active. */
+            switchable_roles: components["schemas"]["RoleRefResponse"][];
+            /** @description The switchable roles that are on in this session */
+            active_role_ids: number[];
         };
         ChangePasswordRequest: {
             oldPassword?: string;
@@ -1041,6 +1421,35 @@ export interface components {
         };
         GeneralMessageResponse: {
             message?: string;
+        };
+        SodConstraintRequest: {
+            name: string;
+            /**
+             * @description static: no user may be authorized for this many of the roles; dynamic: no session may have them active
+             * @enum {string}
+             */
+            kind: "static" | "dynamic";
+            /**
+             * Format: int32
+             * @description How many of the roles are too many: at least 2, at most the number of roles
+             */
+            cardinality: number;
+            role_ids: number[];
+        };
+        /** @description A separation-of-duties set: fewer than cardinality of its roles per user (static) or per session (dynamic) */
+        SodConstraintResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** @enum {string} */
+            kind: "static" | "dynamic";
+            /** Format: int32 */
+            cardinality: number;
+            roles: components["schemas"]["RoleRefResponse"][];
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            changed_at?: string;
         };
         ScoringCriterionUpsertRequest: {
             name?: string;
@@ -1086,17 +1495,27 @@ export interface components {
         };
         CreateRoleRequest: {
             name?: string;
+            description?: string;
             permissionIds?: number[];
+            /**
+             * @description Where the role may be assigned: global, competition or any. Leave out to keep the current scope (global for a new role). A competition-only role can hold only scopable permissions.
+             * @enum {string}
+             */
+            assignable_scope?: "global" | "competition" | "any";
         };
-        CreatePermissionRequest: {
-            name: string;
-            key?: string;
+        SetRoleJuniorsRequest: {
+            /** @description Every role this role should inherit directly; the others are removed */
+            junior_role_ids: number[];
         };
-        PermissionResponse: {
+        /** @description A role's place in the role hierarchy: a senior role has its juniors' permissions */
+        RoleHierarchyResponse: {
             /** Format: int32 */
-            id: number;
-            name: string;
-            key: string;
+            role_id: number;
+            role_name: string;
+            /** @description Roles this role inherits directly */
+            juniors: components["schemas"]["RoleRefResponse"][];
+            /** @description Roles that inherit this role directly */
+            seniors: components["schemas"]["RoleRefResponse"][];
         };
         CompetitorUpsertRequest: {
             alias?: string;
@@ -1153,6 +1572,72 @@ export interface components {
         };
         OverwriteCompetitionCompetitorsRequest: {
             competitorIds?: number[];
+        };
+        CreateApiKeyRequest: {
+            /**
+             * @description What the key is for
+             * @example Ansible network checks
+             */
+            name: string;
+            /**
+             * Format: int32
+             * @description Limit the key to one competition; leave out for every competition its user may record in
+             */
+            competition_id?: number;
+            /**
+             * Format: date-time
+             * @description Expiry; leave out for API_KEY_DEFAULT_LIFETIME_DAYS. At most API_KEY_MAX_LIFETIME_DAYS ahead.
+             */
+            expires_at?: string;
+        };
+        /** @description A personal API key, without its secret */
+        ApiKeyResponse: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            user_id: number;
+            owner_username: string;
+            name: string;
+            /** @description The first characters of the key, e.g. arb_Xk3f9QaZ */
+            key_prefix: string;
+            /** Format: int32 */
+            competition_id?: number;
+            competition_name?: string;
+            created_by_username?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            last_used_at?: string;
+            /** Format: date-time */
+            revoked_at?: string;
+            /** @enum {string} */
+            state: "ACTIVE" | "EXPIRED" | "REVOKED";
+            /** @description Active and expiring within API_KEY_EXPIRY_WARNING_DAYS */
+            expires_soon: boolean;
+        };
+        /** @description A new key. The secret is shown only in this response and can't be read again. */
+        CreatedApiKeyResponse: {
+            key: components["schemas"]["ApiKeyResponse"];
+            /**
+             * @description Send it in the X-API-KEY header
+             * @example arb_Xk3f9QaZ...
+             */
+            secret: string;
+        };
+        /** @description Error returned by the API */
+        ErrorResponse: {
+            /**
+             * @description Short error category
+             * @example Object not found
+             */
+            error?: string;
+            /**
+             * @description Human-readable error message
+             * @example Competition not found with id: 1
+             */
+            message?: string;
         };
         SignupRequest: {
             username: string;
@@ -1270,6 +1755,29 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        PermissionResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /**
+             * @description Stable key checked by the code: OPERATION_OBJECT
+             * @example VIEW_USERS
+             */
+            key: string;
+            /**
+             * @description The operation
+             * @example view
+             */
+            operation: string;
+            /**
+             * @description The object type
+             * @example user
+             */
+            object_type: string;
+            /** @description Whether a role assigned within one competition may grant it */
+            scopable: boolean;
+            description?: string;
+        };
         PagedResponseSignupResponse: {
             content?: components["schemas"]["SignupResponse"][];
             /** Format: int32 */
@@ -1318,6 +1826,8 @@ export interface components {
             points: number;
             /** Format: double */
             total_points?: number;
+            /** @description Who recorded the current score; only for viewers with VIEW_UNPUBLISHED_RESULTS, otherwise null */
+            recorded_by?: string;
         };
         PagedResponseScoringCriterionResponse: {
             content?: components["schemas"]["ScoringCriterionResponse"][];
@@ -1374,18 +1884,60 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
-        /** @description Error returned by the API */
-        ErrorResponse: {
-            /**
-             * @description Short error category
-             * @example Object not found
-             */
-            error?: string;
-            /**
-             * @description Human-readable error message
-             * @example Competition not found with id: 1
-             */
-            message?: string;
+        /** @description One entry of the audit trail. The ids may refer to rows deleted since; details keeps their names. */
+        AuditEventResponse: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            occurred_at: string;
+            /** Format: int32 */
+            actor_user_id?: number;
+            /** @enum {string} */
+            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED";
+            /** Format: int32 */
+            target_user_id?: number;
+            /** Format: int32 */
+            role_id?: number;
+            /** Format: int32 */
+            permission_id?: number;
+            /** Format: int32 */
+            competition_id?: number;
+            /** @description Names at the time of the event: actor_username, username, role_name, permission_key, ... */
+            details?: {
+                [key: string]: Record<string, never>;
+            };
+        };
+        PagedResponseAuditEventResponse: {
+            content?: components["schemas"]["AuditEventResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        PagedResponseApiKeyResponse: {
+            content?: components["schemas"]["ApiKeyResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        ApiKeySettingsResponse: {
+            /** Format: int32 */
+            default_lifetime_days: number;
+            /** Format: int32 */
+            max_lifetime_days: number;
+            /** Format: int32 */
+            expiry_warning_days: number;
+            /** Format: int32 */
+            max_active_per_user: number;
         };
     };
     responses: never;
@@ -1502,6 +2054,30 @@ export interface operations {
             };
         };
     };
+    getAssignedRoles: {
+        parameters: {
+            query?: {
+                inherited?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoleAssignmentResponse"][];
+                };
+            };
+        };
+    };
     overwriteUserRoles: {
         parameters: {
             query?: never;
@@ -1526,6 +2102,15 @@ export interface operations {
                     "*/*": components["schemas"]["UserProfileResponse"];
                 };
             };
+            /** @description The role gives permissions you don't hold, or you assigned yourself */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenException"];
+                };
+            };
             /** @description User or role not found */
             404: {
                 headers: {
@@ -1533,6 +2118,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntityNotFoundException"];
+                };
+            };
+            /** @description Nobody could assign and manage roles any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityInUseException"];
+                };
+            };
+        };
+    };
+    addRoleAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Assigned, or the user already had it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserProfileResponse"];
+                };
+            };
+            /** @description The role can't be assigned in that scope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The role gives permissions you don't hold there, or you assigned yourself */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The user competes in that competition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setActiveRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveRolesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SessionResponse"];
                 };
             };
         };
@@ -1581,6 +2252,76 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SodConstraintResponse"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SodConstraintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SodConstraintResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
     getById: {
         parameters: {
             query?: never;
@@ -1603,7 +2344,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1629,7 +2370,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1853,7 +2594,7 @@ export interface operations {
             };
         };
     };
-    updatePermission: {
+    setRoleJuniors: {
         parameters: {
             query?: never;
             header?: never;
@@ -1864,7 +2605,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreatePermissionRequest"];
+                "application/json": components["schemas"]["SetRoleJuniorsRequest"];
             };
         };
         responses: {
@@ -1874,7 +2615,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PermissionResponse"];
+                    "*/*": components["schemas"]["RoleHierarchyResponse"];
                 };
             };
         };
@@ -2045,6 +2786,98 @@ export interface operations {
             };
         };
     };
+    listKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiKeyResponse"][];
+                };
+            };
+        };
+    };
+    createKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedApiKeyResponse"];
+                };
+            };
+        };
+    };
+    listOwnKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiKeyResponse"][];
+                };
+            };
+        };
+    };
+    createOwnKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedApiKeyResponse"];
+                };
+            };
+        };
+    };
     createUser: {
         parameters: {
             query?: never;
@@ -2107,6 +2940,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DuplicateEntityException"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SodConstraintResponse"][];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SodConstraintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SodConstraintResponse"];
                 };
             };
         };
@@ -2183,7 +3060,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description API key for authentication */
+                /** @description Your personal API key (arb_...) */
                 "X-API-KEY": string;
             };
             path?: never;
@@ -2229,7 +3106,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2375,30 +3252,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenException"];
-                };
-            };
-        };
-    };
-    createPermission: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreatePermissionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PermissionResponse"];
                 };
             };
         };
@@ -2572,6 +3425,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenException"];
+                };
+            };
+        };
+    };
+    getUserPermissions: {
+        parameters: {
+            query?: {
+                competition_id?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PermissionResponse"][];
+                };
+            };
+        };
+    };
+    currentSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SessionResponse"];
                 };
             };
         };
@@ -2758,24 +3655,73 @@ export interface operations {
             };
         };
     };
-    getRolesByUserId: {
+    getAssignedUsers: {
         parameters: {
-            query?: never;
+            query?: {
+                inherited?: boolean;
+            };
             header?: never;
             path: {
-                userId: number;
+                id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Successfully retrieved roles */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["RoleResponse"][];
+                    "*/*": components["schemas"]["RoleAssignmentResponse"][];
+                };
+            };
+        };
+    };
+    getRolePermissions: {
+        parameters: {
+            query?: {
+                object_type?: string;
+                inherited?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PermissionResponse"][];
+                };
+            };
+        };
+    };
+    getRoleHierarchy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoleHierarchyResponse"];
                 };
             };
         };
@@ -2871,28 +3817,6 @@ export interface operations {
             };
         };
     };
-    getPermissionsByUserId: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successfully retrieved permissions */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PermissionResponse"][];
-                };
-            };
-        };
-    };
     getCompetitorsByCompetitionId: {
         parameters: {
             query?: never;
@@ -2959,6 +3883,77 @@ export interface operations {
             };
         };
     };
+    getAuditEvents: {
+        parameters: {
+            query: {
+                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED";
+                actor_user_id?: number;
+                target_user_id?: number;
+                role_id?: number;
+                pageable: components["schemas"]["Pageable"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedResponseAuditEventResponse"];
+                };
+            };
+        };
+    };
+    listAllKeys: {
+        parameters: {
+            query: {
+                owner_user_id?: number;
+                competition_id?: number;
+                state?: "ACTIVE" | "EXPIRED" | "REVOKED";
+                pageable: components["schemas"]["Pageable"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedResponseApiKeyResponse"];
+                };
+            };
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiKeySettingsResponse"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -2974,6 +3969,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    revokeKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    revokeOwnKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
             };
         };
     };

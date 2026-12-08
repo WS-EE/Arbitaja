@@ -11,6 +11,14 @@ public class ForbiddenException extends DomainException {
         super(message, HttpStatus.FORBIDDEN);
     }
 
+    public static ForbiddenException keyLimitedToOtherCompetition(Integer competitionId) {
+        return new ForbiddenException("This API key is limited to competition " + competitionId);
+    }
+
+    public static ForbiddenException cannotRecordIn(Integer competitionId) {
+        return new ForbiddenException("Missing permission RECORD_SCORING_RESULTS in competition " + competitionId);
+    }
+
     public static ForbiddenException scoresNotPublished() {
         return new ForbiddenException("Scores are not published yet");
     }

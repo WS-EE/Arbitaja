@@ -34,7 +34,7 @@ Skills in `.ai/skills/`: `markdown-standards`, `mermaid-diagrams`, `tasklist-man
 
 ## Project
 
-Arbitaja is a scoring/marking system for the Estonian national vocational competition (WorldSkills Estonia). Admins create competitions, assign competitors and scoring criteria, and points are recorded per criterion as **scoring history**, through `POST /v2/scoring/history` with an API key, from external automation (curl/Ansible) or by hand. There is no score entry screen yet. Results are shown as score-over-time charts and per-criterion tables. Who sees what, and when (`score_showtime`, `publish_scores`), is in `docs/admin/running-a-competition.md`.
+Arbitaja is a scoring/marking system for the Estonian national vocational competition (WorldSkills Estonia). Admins create competitions, assign competitors and scoring criteria, and points are recorded per criterion as **scoring history**, through `POST /v2/scoring/history` with a personal API key (created on the user's profile), from external automation (curl/Ansible) or by hand. There is no score entry screen yet. Results are shown as score-over-time charts and per-criterion tables. Who sees what, and when (`score_showtime`, `publish_scores`), is in `docs/admin/running-a-competition.md`.
 
 The backend (`com.arbitaja.backend`) is built as **hexagonal (ports & adapters)** modules. New backend code follows the same layout; see `.ai/rules/backend-hexagonal.md`.
 
@@ -109,7 +109,7 @@ Dev URLs: app `http://localhost/`, API `http://localhost/api/...`, Swagger UI `h
 1. nginx sends `/api/*` to the backend **with the `/api` prefix stripped**, so controllers map `/v2/...`, `/health`, `/login-user` at the root. In dev, `/swagger` and `/api-docs` are also proxied.
 2. The frontend's axios instance uses `baseURL = VITE_APP_BASE_URL + VITE_APP_API_ENDPOINT` (`http://localhost/` + `api/`) with `withCredentials: true`. All calls go through `apiClient` in `src/services/api.ts`.
 3. Auth is a Spring Security **session cookie** from form login at `POST /login-user`. Requests are public only if their path is listed in `app.public-apis` in `application.yaml`; everything else needs a session.
-4. Authorization uses **permission keys** (`ADMIN`, `VIEW_USERS`, `MANAGE_SCORING_CRITERIA`, …, from the `PermissionCode` enum). Controllers check them with `@RequiresPermission`-style annotations and AOP aspects, and the frontend checks the same keys from the current user's `permissions[]`.
+4. Authorization uses **permission keys** (`ACCESS_ADMIN_PANEL`, `VIEW_USERS`, `MANAGE_SCORING_CRITERIA`, …, from the `PermissionCode` enum; each is one operation on one object type) and the single CheckAccess function (spec `0005.*`). Controllers check them with `@RequiresPermission`-style annotations and AOP aspects, and the frontend checks the same keys from the current user's `permissions[]`.
 5. Liquibase builds the schema and inserts seed data (permissions, roles, admin user) on startup. Hibernate `ddl-auto` is `none`.
 
 ## When changing an API

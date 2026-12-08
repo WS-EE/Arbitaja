@@ -37,7 +37,7 @@ Keep this list in step with the files.
 | 0002 | Reject bad and anonymous requests with 400 and 401, not 500 | draft |
 | 0003 | Move the agent docs to `.ai/` and adapt the skills | done |
 | 0004 | reCAPTCHA on login and signup (issue #3) | draft |
-| 0005 | Full role-based access control (RBAC) (issue #7) | in-progress |
+| 0005 | Full role-based access control (RBAC) (issue #7) | done |
 | 0006 | Swagger shows only what the API needs (issue #18) | done |
 | 0007 | Admins add users, including admins (issue #23) | done |
 | 0008 | Open the competition chart or table full screen (issue #26) | draft |

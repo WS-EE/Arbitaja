@@ -30,6 +30,11 @@ public interface RoleRepositoryPort {
     Optional<Role> findByName(@NonNull String name);
 
     /**
+     * The system role every new user gets ({@link Role#DEFAULT_ROLE_NAME} with {@code is_system}).
+     */
+    Optional<Role> findDefaultRole();
+
+    /**
      * Find all roles
      *
      * @return List of all roles

@@ -7,8 +7,10 @@ same hexagonal style as PAM and Competition.
 
 ## Structure
 
-- `adapter/in/web` - REST controllers, request/response DTOs, AOP guard, exception handler,
-  and `security/ApiKeyFilter` (the `X-API-KEY` check on `POST /v2/scoring/history`)
+- `adapter/in/web` - REST controllers, request/response DTOs, AOP guard, exception handler.
+  `POST /v2/scoring/history` is authenticated by a personal API key in `common/security`
+  (`ApiKeyAuthenticationFilter`, keys belong to PAM); the controller reads the key's user from
+  the `ApiKeyAuthenticationToken`
 - `core/port/in` - use-case interfaces (criterion, history, dashboard, security)
 - `core/application` - use-case implementations
 - `core/domain` - domain models and domain exceptions
@@ -33,8 +35,8 @@ same hexagonal style as PAM and Competition.
 ### Recording results — `/v2/scoring/history`
 
 - `POST /v2/scoring/history`: JSON body `{competition_id, competitor_id, criteria_id, points}`.
-  Needs no session; it is public in `app.public-apis` but needs the `X-API-KEY` header instead.
-  See `docs/app/add_history.md`.
+  Needs a personal API key in `X-API-KEY` (not a session); the score is recorded as the key's
+  user (`added_by_user_id`), who needs `RECORD_SCORING_RESULTS`. See `docs/app/add_history.md`.
 
 ### Dashboard — `/v2/scoring/dashboard`
 

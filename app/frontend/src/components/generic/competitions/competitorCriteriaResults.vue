@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue'
 import { apiClient, type CriterionResultResponse } from '@/services/api'
 import { formatScore } from './formatScore'
@@ -15,6 +15,9 @@ const props = defineProps<{
 const criteria = ref<CriterionResultResponse[]>([])
 const isLoading = ref(true)
 const error = ref('')
+// The backend fills recorded_by only for viewers with VIEW_UNPUBLISHED_RESULTS (admins), so the
+// column appears exactly for them.
+const showRecordedBy = computed(() => criteria.value.some((c) => c.recorded_by))
 
 let request = 0
 const load = async () => {
@@ -43,6 +46,7 @@ watch(() => props.refreshKey, load, { immediate: true })
             <tr>
                 <th scope="col">Criterion</th>
                 <th scope="col" class="text-end">Points</th>
+                <th v-if="showRecordedBy" scope="col">Recorded by</th>
             </tr>
         </thead>
         <tbody>
@@ -51,6 +55,7 @@ watch(() => props.refreshKey, load, { immediate: true })
                 <td class="text-end">
                     {{ formatScore(criterion.points) }}<span v-if="criterion.total_points != null" class="text-muted"> / {{ formatScore(criterion.total_points) }}</span>
                 </td>
+                <td v-if="showRecordedBy" class="text-muted">{{ criterion.recorded_by ?? '' }}</td>
             </tr>
         </tbody>
     </table>

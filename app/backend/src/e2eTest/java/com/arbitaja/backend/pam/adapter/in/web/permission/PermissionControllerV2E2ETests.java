@@ -2,7 +2,6 @@ package com.arbitaja.backend.pam.adapter.in.web.permission;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
-import com.arbitaja.backend.pam.adapter.in.web.permission.dto.request.CreatePermissionRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,51 +41,39 @@ class PermissionControllerV2E2ETests extends PamWebE2EBase {
 
     @Test
     @WithMockUser(username = "admin")
-    void getPermissionsByUserIdEndpointSuccess() throws Exception {
+    void getEffectivePermissionsOfAdminIncludesViewUsers() throws Exception {
         Integer adminId = userJpaRepository.findByUsername("admin").orElseThrow().getId();
 
-        mockMvc.perform(get("/v2/permissions/user/{userId}", adminId))
+        mockMvc.perform(get("/v2/user/{userId}/permissions", adminId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[?(@.key=='VIEW_USERS')]").isNotEmpty());
     }
 
     @Test
     @WithMockUser(username = "admin")
-    void createPermissionEndpointSuccess() throws Exception {
-        CreatePermissionRequest request = new CreatePermissionRequest("E2E Permission", uniquePermissionKey("E2E_PERM"));
-
+    void permissionsCannotBeCreatedOrChangedThroughTheApi() throws Exception {
         mockMvc.perform(post("/v2/permissions/create")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").isNumber())
-            .andExpect(jsonPath("$.name").value(request.name()))
-            .andExpect(jsonPath("$.key").value(request.key()));
+                .content("{\"name\":\"x\",\"key\":\"X\"}"))
+            .andExpect(status().is4xxClientError());
+        mockMvc.perform(put("/v2/permissions/update/{id}", permissionIdByKey("VIEW_USERS"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"x\",\"key\":\"X\"}"))
+            .andExpect(status().is4xxClientError());
     }
 
     @Test
     @WithMockUser(username = "admin")
-    void updatePermissionEndpointSuccess() throws Exception {
-        CreatePermissionRequest createRequest = new CreatePermissionRequest("Initial Permission", uniquePermissionKey("E2E_UPDATE"));
-
-        String createResponse = mockMvc.perform(post("/v2/permissions/create")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(createRequest)))
+    void everyPermissionIsOneOperationOnOneObjectType() throws Exception {
+        mockMvc.perform(get("/v2/permissions"))
             .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-
-        Integer permissionId = objectMapper.readTree(createResponse).get("id").asInt();
-        CreatePermissionRequest updateRequest = new CreatePermissionRequest("Updated Permission", uniquePermissionKey("E2E_UPDATED"));
-
-        mockMvc.perform(put("/v2/permissions/update/{id}", permissionId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(updateRequest)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(permissionId))
-            .andExpect(jsonPath("$.name").value(updateRequest.name()))
-            .andExpect(jsonPath("$.key").value(updateRequest.key()));
+            .andExpect(jsonPath("$[?(@.key=='MANAGE_USERS')].operation").value("manage"))
+            .andExpect(jsonPath("$[?(@.key=='MANAGE_USERS')].object_type").value("user"))
+            .andExpect(jsonPath("$[?(@.key=='RECORD_SCORING_RESULTS')].scopable").value(true))
+            .andExpect(jsonPath("$[?(@.key=='ACCESS_ADMIN_PANEL')]").isNotEmpty())
+            .andExpect(jsonPath("$[?(@.key=='VIEW_UNPUBLISHED_RESULTS')]").isNotEmpty())
+            .andExpect(jsonPath("$[?(@.key=='ADMIN')]").isEmpty())
+            .andExpect(jsonPath("$[?(@.key=='BASIC')]").isEmpty())
+            .andExpect(jsonPath("$[?(@.key=='EDIT_USERS')]").isEmpty());
     }
 }
-

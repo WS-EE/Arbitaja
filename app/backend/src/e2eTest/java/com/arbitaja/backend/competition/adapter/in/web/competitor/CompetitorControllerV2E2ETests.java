@@ -23,7 +23,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
     void getAllCompetitorsEndpointSuccess() throws Exception {
         mockMvc.perform(get("/v2/competitor"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$").isArray());
+            .andExpect(jsonPath("$.content").isArray());
     }
 
     @Test

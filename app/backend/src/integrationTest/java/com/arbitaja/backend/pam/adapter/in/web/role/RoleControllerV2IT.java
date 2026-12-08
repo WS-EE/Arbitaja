@@ -7,6 +7,10 @@ import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
 import com.arbitaja.backend.pam.core.domain.model.Role;
 import com.arbitaja.backend.pam.core.domain.model.RolePermission;
+import com.arbitaja.backend.pam.adapter.in.web.permission.dto.response.PermissionResponse;
+import com.arbitaja.backend.pam.adapter.util.PermissionMapper;
+import com.arbitaja.backend.pam.core.domain.model.RoleAssignment;
+import com.arbitaja.backend.pam.core.port.in.review.ReviewAccessUseCase;
 import com.arbitaja.backend.pam.core.port.in.role.CreateRoleUseCase;
 import com.arbitaja.backend.pam.core.port.in.role.GetRoleUseCase;
 import com.arbitaja.backend.pam.core.port.in.role.ManageRolePermissionsUseCase;
@@ -24,6 +28,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,12 +53,22 @@ class RoleControllerV2IT {
     @Mock
     private ManageRolePermissionsUseCase manageRolePermissionsUseCase;
 
+    @Mock
+    private ReviewAccessUseCase reviewAccessUseCase;
+
+    @Mock
+    private PermissionMapper permissionMapper;
+
+    @Mock
+    private com.arbitaja.backend.pam.core.port.in.role.ManageRoleHierarchyUseCase manageRoleHierarchyUseCase;
+
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() {
-        RoleControllerV2 controller = new RoleControllerV2(getRoleUseCase, createRoleUseCase, manageRolePermissionsUseCase);
+        RoleControllerV2 controller = new RoleControllerV2(getRoleUseCase, createRoleUseCase, manageRolePermissionsUseCase,
+            reviewAccessUseCase, manageRoleHierarchyUseCase, permissionMapper);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
             .setControllerAdvice(new PamExceptionHandler())
@@ -88,6 +103,30 @@ class RoleControllerV2IT {
     }
 
     @Test
+    void getAssignedUsersListsAssignmentsWithGrantor() throws Exception {
+        when(reviewAccessUseCase.assignedUsers(4, false)).thenReturn(List.of(
+            new RoleAssignment(7, 3, "alice", 4, "judge", 1, "admin", Instant.parse("2026-12-07T10:00:00Z"), null, null)));
+
+        mockMvc.perform(get("/v2/roles/4/users"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].username").value("alice"))
+            .andExpect(jsonPath("$[0].role_name").value("judge"))
+            .andExpect(jsonPath("$[0].granted_by_username").value("admin"));
+    }
+
+    @Test
+    void getRolePermissionsPassesObjectTypeFilter() throws Exception {
+        Permission permission = Permission.builder().id(5).name("View users").key("VIEW_USERS").build();
+        when(reviewAccessUseCase.rolePermissions(4, "user", false)).thenReturn(List.of(permission));
+        when(permissionMapper.toPermissionResponse(permission)).thenReturn(
+            new PermissionResponse(5, "View users", "VIEW_USERS", "view", "user", false, null));
+
+        mockMvc.perform(get("/v2/roles/4/permissions").param("object_type", "user"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].key").value("VIEW_USERS"));
+    }
+
+    @Test
     void getRoleByIdReturns404WhenMissing() throws Exception {
         when(getRoleUseCase.getRoleById(99)).thenReturn(Optional.empty());
 
@@ -97,30 +136,21 @@ class RoleControllerV2IT {
 
     @Test
     void getRoleByNameReturnsMappedResponse() throws Exception {
-        when(getRoleUseCase.getRoleByName("admin")).thenReturn(Optional.of(role(4, "admin", "VIEW_USERS", "EDIT_USERS")));
+        when(getRoleUseCase.getRoleByName("admin")).thenReturn(Optional.of(role(4, "admin", "VIEW_USERS", "MANAGE_USERS")));
 
         mockMvc.perform(get("/v2/roles/name/admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(4))
             // permissions come from a Set, so their order is not fixed
-            .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder("VIEW_USERS", "EDIT_USERS")));
-    }
-
-    @Test
-    void getRolesByUserIdReturnsMappedCollection() throws Exception {
-        when(getRoleUseCase.getRolesByUserId(5)).thenReturn(List.of(role(3, "teacher", "VIEW_USERS")));
-
-        mockMvc.perform(get("/v2/roles/user/5"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].name").value("teacher"));
+            .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder("VIEW_USERS", "MANAGE_USERS")));
     }
 
     @Test
     void createRoleReturnsCreatedStatusAndBody() throws Exception {
-        CreateRoleRequest request = new CreateRoleRequest("judge", List.of(1, 2));
+        CreateRoleRequest request = new CreateRoleRequest("judge", null, List.of(1, 2));
         Role created = role(10, "judge", "VIEW_USERS");
 
-        when(createRoleUseCase.createRole(new CreateRoleUseCase.RoleCommand("judge", List.of(1, 2))))
+        when(createRoleUseCase.createRole(new CreateRoleUseCase.RoleCommand("judge", null, List.of(1, 2))))
             .thenReturn(created);
 
         mockMvc.perform(post("/v2/roles/create")
@@ -133,9 +163,9 @@ class RoleControllerV2IT {
 
     @Test
     void updateRoleMapsEntityNotFoundTo404() throws Exception {
-        CreateRoleRequest request = new CreateRoleRequest("missing", List.of());
+        CreateRoleRequest request = new CreateRoleRequest("missing", null, List.of());
 
-        when(createRoleUseCase.updateRole(77, new CreateRoleUseCase.RoleCommand("missing", List.of())))
+        when(createRoleUseCase.updateRole(77, new CreateRoleUseCase.RoleCommand("missing", null, List.of())))
             .thenThrow(new EntityNotFoundException("Role not found with id: 77"));
 
         mockMvc.perform(put("/v2/roles/77")

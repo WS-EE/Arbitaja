@@ -49,14 +49,18 @@ logging:
       core.Authentication: WARN
 
 app:
-  API_KEY: ${API_KEY:default_api_key}
+  # Personal API keys (spec 0005); checked at start-up, see docs/operations/configuration.md
+  api-keys:
+    default-lifetime-days: ${API_KEY_DEFAULT_LIFETIME_DAYS:90}
+    max-lifetime-days: ${API_KEY_MAX_LIFETIME_DAYS:365}
+    expiry-warning-days: ${API_KEY_EXPIRY_WARNING_DAYS:14}
+    max-active-per-user: ${API_KEY_MAX_ACTIVE_PER_USER:10}
   VITE_APP_BASE_URL: ${VITE_APP_BASE_URL:http://localhost:3000}
   BASE_URL: ${VITE_APP_BASE_URL:http://localhost:8080}
   BASE_PATH: ${VITE_APP_API_ENDPOINT:/}
   public-apis:
     "/login-user,
     /v2/signup,
-    /v2/scoring/history,
     /v2/scoring/dashboard/**,
     /v2/competition/**,
     /swagger-ui/**,

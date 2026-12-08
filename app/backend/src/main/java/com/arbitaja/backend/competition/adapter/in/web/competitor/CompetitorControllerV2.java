@@ -37,7 +37,7 @@ public class CompetitorControllerV2 {
     private final CompetitorWebMapper mapper;
 
     @PostMapping
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITORS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITORS)
     public ResponseEntity<CompetitorResponse> createCompetitor(@RequestBody @Valid CompetitorUpsertRequest request) {
         log.info("Creating competitor: {}", request.alias());
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -45,7 +45,7 @@ public class CompetitorControllerV2 {
     }
 
     @PutMapping("/{id}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITORS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITORS)
     public ResponseEntity<CompetitorResponse> editCompetitor(
         @PathVariable Integer id,
         @RequestBody @Valid CompetitorUpsertRequest request
@@ -85,7 +85,7 @@ public class CompetitorControllerV2 {
     }
 
     @DeleteMapping("/{id}")
-    @RequiresCompetitionPermission(CompetitionPermissionCode.CREATE_UPDATE_COMPETITORS)
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITORS)
     @Operation(summary = "Delete competitor",
         description = "Deletes a competitor and its competition memberships. Returns 409 if scores have been recorded for the competitor.")
     public ResponseEntity<GeneralMessageResponse> deleteCompetitor(@PathVariable Integer id) {

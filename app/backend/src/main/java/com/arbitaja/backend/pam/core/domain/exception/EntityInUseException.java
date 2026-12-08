@@ -13,10 +13,26 @@ public class EntityInUseException extends DomainException {
         super(message, HttpStatus.CONFLICT);
     }
 
-    public static EntityInUseException defaultRole(String roleName) {
+    public static EntityInUseException systemRoleDelete(String roleName) {
         return new EntityInUseException(
-            "Role '" + roleName + "' is given to every new user and cannot be deleted"
+            "Role '" + roleName + "' is a system role and cannot be deleted"
         );
+    }
+
+    public static EntityInUseException systemRoleRename(String roleName) {
+        return new EntityInUseException(
+            "Role '" + roleName + "' is a system role and cannot be renamed"
+        );
+    }
+
+    public static EntityInUseException roleInherited(String roleName, java.util.List<String> seniorNames) {
+        return new EntityInUseException("Role '" + roleName + "' is inherited by " + String.join(", ", seniorNames)
+            + ". Remove it from their inherited roles before deleting it.");
+    }
+
+    public static EntityInUseException roleInSodSet(String roleName, java.util.List<String> setNames) {
+        return new EntityInUseException("Role '" + roleName + "' is in separation-of-duties sets " + String.join(", ", setNames)
+            + ". Remove it from them before deleting the role.");
     }
 
     public static EntityInUseException roleAssigned(String roleName, long users) {
@@ -36,6 +52,13 @@ public class EntityInUseException extends DomainException {
     public static EntityInUseException userRecordedScores(String username) {
         return new EntityInUseException(
             "User '" + username + "' has recorded scores and cannot be deleted"
+        );
+    }
+
+    public static EntityInUseException lockOut() {
+        return new EntityInUseException(
+            "This change would leave no user who can both assign roles and manage roles (ASSIGN_ROLES and MANAGE_ROLES)."
+                + " Give another user those permissions first."
         );
     }
 }

@@ -8,7 +8,8 @@ import lombok.NonNull;
  */
 public interface ScoringPermissionGatewayPort {
 
-    boolean userHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions);
-
-    boolean userIsAdmin(@NonNull String username);
+    /**
+     * Delegates to PAM's CheckAccess ({@code competitionId} {@code null} = global scope).
+     */
+    boolean userHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions, Integer competitionId);
 }
