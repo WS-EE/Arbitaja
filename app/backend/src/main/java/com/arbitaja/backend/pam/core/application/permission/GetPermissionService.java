@@ -30,10 +30,5 @@ public class GetPermissionService implements GetPermissionUseCase {
     public Optional<Permission> getPermissionById(@NonNull Integer id) {
         return permissionRepository.findById(id);
     }
-
-    @Override
-    public List<Permission> getPermissionsByUserId(@NonNull Integer userId) {
-        return permissionRepository.findByUserId(userId);
-    }
 }
 

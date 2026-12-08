@@ -1,16 +1,16 @@
 # Recording points from external tools
 
-Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `scoring/adapter/in/web/security/ApiKeyFilter`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler` · Checked against code: 2026-12-06
+Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler` · Checked against code: 2026-12-07
 
 Outside tools such as curl, Ansible and test scripts use this endpoint, so the request and response shapes below are a contract. Changing them breaks those tools.
 
 ## The request
 
-`POST /api/v2/scoring/history` with a JSON body and the API key header. No login is needed.
+`POST /api/v2/scoring/history` with a JSON body and a personal API key in a header. The key replaces a login: the score is recorded **as the key's user**, who needs `RECORD_SCORING_RESULTS` in that competition: the global `scorer` role, or the `judge` role in that competition. Nobody may record in a competition they compete in. How to get a key is under [Getting an API key](#getting-an-api-key).
 
 Header:
 
-- `X-API-KEY`: the `API_KEY` value from the server's `.env` file.
+- `X-API-KEY`: your personal API key (it starts with `arb_`).
 - `Content-Type: application/json`
 
 Body (all fields required):
@@ -40,8 +40,10 @@ title: Checks on POST /api/v2/scoring/history, in order
 ---
 graph TB
     Request["🤖 «service»<br/>Script sends JSON + X-API-KEY"]
-    Key["🔧 X-API-KEY correct?"]
+    Key["🔧 X-API-KEY an active key?"]
     Fields["🔧 All four fields present?"]
+    Limit["🔧 Key not limited to another competition?"]
+    Allowed["🔐 Key's user may record here?"]
     Competition["🗄️ Competition exists?"]
     Criterion["🗄️ Criterion exists?"]
     Points["🔧 0 ≤ points ≤ total points?"]
@@ -49,16 +51,21 @@ graph TB
     Enrolled["🗄️ Competitor in the competition?"]
     Running["🔧 Competition running now?"]
     Created["💾 201 Created<br/>history entry added"]
-    E401["401 Authentication required"]
+    E401["401 key missing / unknown / revoked / expired"]
     E500["500 (known bug, should be 400)"]
+    E403["403 Forbidden"]
     E404["404 … not found"]
     E400["400 Points / not active"]
 
     Request --> Key
     Key -->|"yes"| Fields
     Key -->|"no"| E401
-    Fields -->|"yes"| Competition
+    Fields -->|"yes"| Limit
     Fields -->|"no"| E500
+    Limit -->|"yes"| Allowed
+    Limit -->|"no"| E403
+    Allowed -->|"yes"| Competition
+    Allowed -->|"no"| E403
     Competition -->|"yes"| Criterion
     Competition -->|"no"| E404
     Criterion -->|"yes"| Points
@@ -77,16 +84,19 @@ graph TB
     classDef err fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#111111
     classDef tool fill:#f8f9fa,stroke:#ffcc02,stroke-width:2px
 
-    class Key,Fields,Competition,Criterion,Points,Competitor,Enrolled,Running check
+    class Key,Fields,Limit,Allowed,Competition,Criterion,Points,Competitor,Enrolled,Running check
     class Created ok
-    class E401,E500,E404,E400 err
+    class E401,E500,E403,E404,E400 err
     class Request tool
 ```
 
 | Status | When | `message` |
 | :--- | :--- | :--- |
 | `201 Created` | the score was recorded | (no error) The body is the new history entry. |
-| `401 Unauthorized` | the `X-API-KEY` header is missing or wrong | `Authentication required` |
+| `401 Unauthorized` | the `X-API-KEY` header is missing. A login session doesn't count: this endpoint takes only keys. | `A personal API key is required in the X-API-KEY header` |
+| `401 Unauthorized` | the key is wrong, revoked or expired, or its user was deleted | `The API key is unknown, revoked or expired` |
+| `403 Forbidden` | the key is limited to another competition | `This API key is limited to competition <id>` |
+| `403 Forbidden` | the key's user doesn't have `RECORD_SCORING_RESULTS` (any more) | `Missing permission RECORD_SCORING_RESULTS in competition <id>` |
 | `400 Bad Request` | the points are below 0 or above the criterion's total | `Points given have to be between 0 and <total>` |
 | `400 Bad Request` | the competition isn't running (see below) | `Competition is not active` |
 | `404 Not Found` | an ID doesn't exist | `Competition not found with id: <id>`, `Scoring criterion not found with id: <id>` or `Competitor not found with id: <id>` |
@@ -108,7 +118,7 @@ The host (`arbitaja.ee` below) is the server's public address, the `VITE_APP_BAS
 
 ```bash
 curl -X POST 'https://arbitaja.ee/api/v2/scoring/history' \
-    -H 'X-API-KEY: arbitaja_generic_api_key' \
+    -H "X-API-KEY: $ARBITAJA_API_KEY" \
     -H 'Content-Type: application/json' \
     -d '{"competition_id": 35, "competitor_id": 47, "criteria_id": 30, "points": 2}'
 ```
@@ -123,7 +133,7 @@ This goes in the tasks section of the playbook:
     url: "https://arbitaja.ee/api/v2/scoring/history"
     method: POST
     headers:
-      X-API-KEY: "arbitaja_generic_api_key"
+      X-API-KEY: "{{ arbitaja_api_key }}"
     body:
       competition_id: 35
       competitor_id: 47
@@ -135,10 +145,25 @@ This goes in the tasks section of the playbook:
   delegate_to: localhost
 ```
 
-## The API key
+Keep the key out of the playbook: put `arbitaja_api_key` in Ansible Vault or pass it as an extra variable.
 
-- There is one key per server: the `API_KEY` setting ([../operations/configuration.md](../operations/configuration.md)). Anyone who has it can record scores in any running competition, so keep it out of public repositories and logs.
-- To change it, see [../operations/maintenance.md](../operations/maintenance.md).
+## Getting an API key
+
+Every key belongs to one user and records scores as that user, so the scoring history shows who recorded each score.
+
+- **Your own key:** log in, open your profile (`/userProfile`), and create a key under **API keys**. You need `RECORD_SCORING_RESULTS` (the global `scorer` role, or `judge` in a competition) to create one. A judge must limit the key to their competition.
+- **A key for a script:** an admin with `MANAGE_API_KEYS` creates a user for the script, gives it the `scorer` role, turns off **Can log in with a password** on its user page, and creates the key there. The script account can't log in, but its keys work.
+
+When you create a key:
+
+- **Copy it at once.** The full key is shown only once; Arbitaja stores only a hash. Lists show its first characters (`arb_…`).
+- **Name it** after what uses it, for example `Ansible network checks`.
+- **Optionally limit it to one competition.** A limited key gets `403` in every other competition.
+- **It expires.** The default lifetime is 90 days and the maximum 365, unless the server's settings say otherwise ([../operations/configuration.md](../operations/configuration.md)). An "expires soon" badge shows on the profile 14 days before. To rotate without downtime, create the new key, switch the script to it, then revoke the old one.
+
+A key works only on this endpoint: it can't log in or call any other API. Revoke a key that may have leaked at once, on your profile or, for admins, under **Admin → Users → API keys**. A revoked or expired key stops working at once, and so does a key whose user loses `RECORD_SCORING_RESULTS` or is deleted.
+
+Each user may have 10 active keys at once by default. The old shared `API_KEY` setting no longer exists; a server that still sets it logs a warning at start-up and ignores it.
 
 ## Removed endpoint
 

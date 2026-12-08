@@ -80,9 +80,20 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     }
 
     @Override
+    public long countRoleAssignments(@NonNull Integer id) {
+        return competitionRepository.countRoleAssignments(id);
+    }
+
+    @Override
+    public long countActiveApiKeys(@NonNull Integer id) {
+        return competitionRepository.countActiveApiKeys(id);
+    }
+
+    @Override
     public void deleteById(@NonNull Integer id) {
         // competitor_competition rows are removed by the entity's orphan cascade
         competitionRepository.deleteCriterionLinks(id);
+        competitionRepository.deleteApiKeys(id);
         competitionRepository.deleteById(id);
     }
 

@@ -42,38 +42,43 @@ public class ScoringDashboardControllerV2 {
     @GetMapping("/competition/{competitionId}/history")
     public ResponseEntity<ScoringDashboardResponse> getDashboard(@PathVariable Integer competitionId) {
         log.info("Getting scoring dashboard for competition {}", competitionId);
-        boolean isAdmin = currentViewerIsAdmin();
-        return ResponseEntity.ok(mapper.toResponse(getScoringDashboardUseCase.getDashboard(competitionId, isAdmin)));
+        boolean seesUnpublished = viewerSeesUnpublishedResults(competitionId);
+        return ResponseEntity.ok(mapper.toResponse(getScoringDashboardUseCase.getDashboard(competitionId, seesUnpublished)));
     }
 
     @GetMapping("/competition/{competitionId}/criteria")
-    @RequiresScoringPermission(ScoringPermissionCode.VIEW_SCORING_DASHBOARD)
+    @RequiresScoringPermission(value = ScoringPermissionCode.VIEW_SCORING_RESULTS, competitionParam = "competitionId")
     public ResponseEntity<CompetitionScoringCriteriaResultsResponse> getCriteriaResults(@PathVariable Integer competitionId) {
         log.info("Getting scoring criteria dashboard for competition {}", competitionId);
-        boolean isAdmin = currentViewerIsAdmin();
+        boolean seesUnpublished = viewerSeesUnpublishedResults(competitionId);
         return ResponseEntity.ok(mapper.toResponse(
-            getScoringDashboardUseCase.getCriteriaResultsForCompetition(competitionId, isAdmin)
+            getScoringDashboardUseCase.getCriteriaResultsForCompetition(competitionId, seesUnpublished)
         ));
     }
 
     @GetMapping("/competition/{competitionId}/criteria/competitor/{competitorId}")
-    @RequiresScoringPermission(ScoringPermissionCode.VIEW_SCORING_DASHBOARD)
+    @RequiresScoringPermission(value = ScoringPermissionCode.VIEW_SCORING_RESULTS, competitionParam = "competitionId")
     public ResponseEntity<CompetitorCriteriaResultsResponse> getCriteriaResultsForCompetitor(
         @PathVariable Integer competitionId,
         @PathVariable Integer competitorId
     ) {
         log.info("Getting scoring criteria for competition {} competitor {}", competitionId, competitorId);
-        boolean isAdmin = currentViewerIsAdmin();
+        boolean seesUnpublished = viewerSeesUnpublishedResults(competitionId);
         return ResponseEntity.ok(mapper.toResponse(
-            getScoringDashboardUseCase.getCriteriaResultsForCompetitor(competitionId, competitorId, isAdmin)
+            getScoringDashboardUseCase.getCriteriaResultsForCompetitor(competitionId, competitorId, seesUnpublished)
         ));
     }
 
-    private boolean currentViewerIsAdmin() {
+    /** VIEW_UNPUBLISHED_RESULTS for the competition: the whole history, and results before publishing. */
+    private boolean viewerSeesUnpublishedResults(Integer competitionId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || auth.getName() == null) {
             return false;
         }
-        return checkScoringPermissionUseCase.userIsAdmin(auth.getName());
+        return checkScoringPermissionUseCase.assertUserHasPermissions(
+            auth.getName(),
+            new ScoringPermissionCode[]{ScoringPermissionCode.VIEW_UNPUBLISHED_RESULTS},
+            competitionId
+        );
     }
 }

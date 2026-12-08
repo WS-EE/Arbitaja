@@ -18,12 +18,15 @@ class ScoringHistoryWebMapperTest {
     void toCommandCopiesAllFields() {
         AddScoringHistoryRequest request = new AddScoringHistoryRequest(1, 2, 3, 4.5);
 
-        RecordScoringHistoryUseCase.RecordScoringCommand command = mapper.toCommand(request);
+        RecordScoringHistoryUseCase.RecordScoringCommand command = mapper.toCommand(request, 7, "scorer", 1);
 
         assertEquals(1, command.getCompetitionId());
         assertEquals(2, command.getCompetitorId());
         assertEquals(3, command.getScoringCriterionId());
         assertEquals(4.5, command.getPoints());
+        assertEquals(7, command.getRecordedByUserId());
+        assertEquals("scorer", command.getRecordedByUsername());
+        assertEquals(1, command.getCompetitionLimit());
     }
 
     @Test

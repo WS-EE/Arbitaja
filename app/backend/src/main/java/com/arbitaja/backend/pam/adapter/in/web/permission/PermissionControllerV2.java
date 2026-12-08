@@ -1,12 +1,10 @@
 package com.arbitaja.backend.pam.adapter.in.web.permission;
 
 import com.arbitaja.backend.pam.adapter.in.web.annotations.RequiresPermission;
-import com.arbitaja.backend.pam.adapter.in.web.permission.dto.request.CreatePermissionRequest;
 import com.arbitaja.backend.pam.adapter.in.web.permission.dto.response.PermissionResponse;
 import com.arbitaja.backend.pam.adapter.util.PermissionMapper;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
-import com.arbitaja.backend.pam.core.port.in.permission.CreatePermissionUseCase;
 import com.arbitaja.backend.pam.core.port.in.permission.GetPermissionUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,7 +23,8 @@ import java.util.List;
 import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.*;
 
 /**
- * Web adapter (REST Controller) for Permission operations.
+ * Web adapter (REST Controller) for Permission operations. Read-only: permissions are defined
+ * by the code and inserted by Liquibase (decisions/0011.*).
  */
 @RestController
 @RequestMapping("/v2/permissions")
@@ -35,7 +34,6 @@ import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.*;
 public class PermissionControllerV2 {
 
     private final GetPermissionUseCase getPermissionUseCase;
-    private final CreatePermissionUseCase createPermissionUseCase;
     private final PermissionMapper permissionMapper;
 
     @Operation(summary = "Get all permissions", description = "Retrieve all permissions in the system")
@@ -74,43 +72,4 @@ public class PermissionControllerV2 {
             .map(ResponseEntity::ok)
             .orElse(ResponseEntity.notFound().build());
     }
-
-    @Operation(summary = "Get user permissions", description = "Retrieve permissions for a specific user")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved permissions")
-    })
-    @SecurityRequirement(name = "basicAuth")
-    @GetMapping("/user/{userId}")
-    @RequiresPermission({VIEW_PERMISSIONS, VIEW_USERS})
-    public ResponseEntity<List<PermissionResponse>> getPermissionsByUserId(@PathVariable Integer userId) {
-        log.info("Getting permissions for user: {}", userId);
-        return ResponseEntity.ok(getPermissionUseCase.getPermissionsByUserId(userId)
-            .stream()
-            .map(permissionMapper::toPermissionResponse)
-            .toList());
-    }
-
-
-    @Operation(summary = "Create new permission")
-    @PostMapping("/create")
-    @RequiresPermission(CREATE_UPDATE_PERMISSIONS)
-    public ResponseEntity<PermissionResponse> createPermission(@RequestBody CreatePermissionRequest request) {
-        return ResponseEntity.ok(
-            permissionMapper.toPermissionResponse(
-                createPermissionUseCase.createPermission(
-                    permissionMapper.toPermissionCommand(request)
-                )
-            )
-        );
-    }
-
-    @PutMapping("/update/{id}")
-    @RequiresPermission(CREATE_UPDATE_PERMISSIONS)
-    public ResponseEntity<PermissionResponse> updatePermission(@PathVariable Integer id, @RequestBody CreatePermissionRequest request) {
-        return ResponseEntity.ok(permissionMapper.toPermissionResponse(
-            createPermissionUseCase.updatePermission(id, permissionMapper.toPermissionCommand(request))
-        ));
-    }
 }
-
-

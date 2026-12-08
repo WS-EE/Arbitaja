@@ -1,8 +1,10 @@
 package com.arbitaja.backend.competition.adapter.in.web.aop;
 
 import com.arbitaja.backend.competition.adapter.in.web.annotations.RequiresCompetitionPermission;
+import com.arbitaja.backend.competition.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.competition.core.port.in.security.CheckCompetitionPermissionUseCase;
+import com.arbitaja.backend.common.web.RequestPathVariables;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -27,7 +29,12 @@ public class CompetitionPermissionAspect {
 		RequiresCompetitionPermission requiresCompetitionPermission
 	) throws Throwable {
 		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-		boolean hasPermissions = checkPermissionUseCase.assertUserHasPermissions(auth.getName(), requiresCompetitionPermission.value());
+		if (auth == null) {
+			throw new AuthenticationRequiredException();
+		}
+		boolean hasPermissions = checkPermissionUseCase.assertUserHasPermissions(
+			auth.getName(), requiresCompetitionPermission.value(),
+			RequestPathVariables.integer(requiresCompetitionPermission.competitionParam()));
 		if (!hasPermissions) {
 			throw new ForbiddenException("Missing required competition permissions");
 		}

@@ -1,18 +1,17 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
-import com.arbitaja.backend.pam.adapter.out.persistence.entity.PermissionJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.mapper.PersistenceMapper;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PermissionJpaRepository;
-import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
 import com.arbitaja.backend.pam.core.port.out.permission.PermissionRepositoryPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -24,6 +23,7 @@ public class PermissionPersistenceAdapter implements PermissionRepositoryPort {
 
     private final PermissionJpaRepository permissionJpaRepository;
     private final PersistenceMapper mapper;
+    private final EffectivePermissionsRequestCache requestCache;
 
     @Override
     public Optional<Permission> findById(@NonNull Integer id) {
@@ -38,31 +38,60 @@ public class PermissionPersistenceAdapter implements PermissionRepositoryPort {
             .collect(Collectors.toList());
     }
 
+
     @Override
-    public List<Permission> findByUserId(@NonNull Integer userId) {
-        return permissionJpaRepository.findByUserId(userId).stream()
-            .map(mapper::toDomain)
-            .collect(Collectors.toList());
+    public Set<String> findEffectivePermissionKeys(@NonNull Integer userId, Integer competitionId) {
+        return requestCache.get(userId, competitionId,
+            () -> new HashSet<>(permissionJpaRepository.findEffectivePermissionKeys(userId, competitionId)));
     }
 
     @Override
-    public Permission save(@NonNull Permission permission) {
-        var entity = mapper.toEntity(permission);
-        var savedEntity = permissionJpaRepository.save(entity);
-        return mapper.toDomain(savedEntity);
+    public java.util.Map<Integer, Set<String>> findGlobalPermissionKeysOfUsers(@NonNull java.util.Collection<Integer> userIds) {
+        if (userIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Integer, Set<String>> keys = new java.util.HashMap<>();
+        for (Object[] row : permissionJpaRepository.findGlobalPermissionKeysOfUsers(userIds)) {
+            keys.computeIfAbsent(((Number) row[0]).intValue(), id -> new HashSet<>()).add((String) row[1]);
+        }
+        return keys;
     }
 
     @Override
-    public void delete(@NonNull Permission permission) {
-        permissionJpaRepository.deleteById(permission.getId());
+    public Set<String> findActivePermissionKeys(@NonNull Integer userId, Integer competitionId,
+                                                @NonNull Set<Integer> activeRoleIds) {
+        if (activeRoleIds.isEmpty()) {
+            return Set.of();
+        }
+        String activeKey = new java.util.TreeSet<>(activeRoleIds).toString();
+        return requestCache.get(userId, competitionId + ":active" + activeKey,
+            () -> new HashSet<>(permissionJpaRepository.findActivePermissionKeys(userId, competitionId, activeRoleIds)));
     }
 
     @Override
-    public boolean userHasPermissions(@NonNull Integer userId, @NonNull PermissionCode[] requiredPermissions) {
-        List<PermissionJpaEntity> permissions = permissionJpaRepository.findByUserId(userId);
-        return Arrays.stream(requiredPermissions)
-            .allMatch(required -> permissions.stream()
-                .anyMatch(p -> p.getKey().equals(required.name())));
+    public Set<String> findScopableKeysOfRole(@NonNull Integer roleId) {
+        return new HashSet<>(permissionJpaRepository.findScopableKeysOfRole(roleId));
+    }
+
+    @Override
+    public Set<String> findNonScopableKeysOfRole(@NonNull Integer roleId) {
+        return new HashSet<>(permissionJpaRepository.findNonScopableKeysOfRole(roleId));
+    }
+
+    @Override
+    public Set<String> findKeysOfRole(@NonNull Integer roleId) {
+        return new HashSet<>(permissionJpaRepository.findKeysOfRole(roleId));
+    }
+
+    @Override
+    public Set<String> findEffectiveKeysOfRole(@NonNull Integer roleId) {
+        return new HashSet<>(permissionJpaRepository.findEffectiveKeysOfRole(roleId));
+    }
+
+    @Override
+    public long countUsersHoldingAll(@NonNull Set<String> keys) {
+        // A native query: write pending changes of this transaction first, so it counts them.
+        permissionJpaRepository.flush();
+        return permissionJpaRepository.countUsersHoldingAll(keys, keys.size());
     }
 }
-

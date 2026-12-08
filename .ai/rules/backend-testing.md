@@ -15,7 +15,7 @@ paths:
 
 | Source set | What's in it | Typical setup | Suffix → runner |
 | :--- | :--- | :--- | :--- |
-| `src/unitTest/java` | services, mappers, aspects, persistence adapters, domain models, security adapters (`PamUserDetailsService`, `ApiKeyFilter`) | `@ExtendWith(MockitoExtension.class)`, `@Mock` ports; servlet filters use `MockHttpServletRequest` / `MockFilterChain` | `*Test.java` → surefire (`mvn test`) |
+| `src/unitTest/java` | services, mappers, aspects, persistence adapters, domain models, security adapters and filters (`PamUserDetailsService`, `common/security/ApiKeyAuthenticationFilter`) | `@ExtendWith(MockitoExtension.class)`, `@Mock` ports; servlet filters use `MockHttpServletRequest` / `MockFilterChain` | `*Test.java` → surefire (`mvn test`) |
 | `src/architectureTest/java` | ArchUnit `HexagonalArchitectureTest` per module, plus `CommonArchitectureTest` | plain JUnit + ArchUnit | `*Test.java` → surefire |
 | `src/integrationTest/java` | controllers in isolation | Mockito + `MockMvcBuilders.standaloneSetup(...)` with mocked use cases, **no Spring context, no DB** | `*IT.java` → failsafe (`mvn verify`) |
 | `src/e2eTest/java` | full-stack controller tests | `@SpringBootTest(classes = ArbitajaBackendApplication.class)`, `@AutoConfigureMockMvc`, `@Transactional`, module `*WebE2EBase` with autowired JPA repositories; **needs PostgreSQL** | `*E2ETests.java` / `*E2EIT.java` → failsafe |
@@ -37,7 +37,7 @@ All unit, architecture and controller IT tests pass. The only expected failures 
 
 E2E tests connect to the datasource from `application.yaml` (default `localhost:5432/arbitaja`, user `postgres`, password `admin`; override with `POSTGRES_*` env vars). Liquibase creates and seeds the schema when the context starts. Because the tests are `@Transactional`, their changes are rolled back, but some `@BeforeEach` methods `deleteAll()` scoring history. Don't point them at a database whose data you need. The compose `db` service does not publish port 5432 to the host, so either run Postgres yourself or add a port mapping locally. (`SchoolControllerV2E2EIT` ends in `IT`, so the `*IT` run above also picks it up and fails without a DB.)
 
-E2E tests that need the API key set it in `@SpringBootTest(properties = "app.API_KEY=...")` and send it as the `X-API-KEY` header.
+E2E tests that record scores create a personal key with `ScoringWebE2EBase.createPersonalApiKey(competitionLimit)` (it posts to `/v2/user/me/api-keys` as the current mock user, so call it inside a `@WithMockUser(username = "admin")` test) and send it as the `X-API-KEY` header. Controller ITs (standalone MockMvc) pass an `ApiKeyAuthenticationToken` with `.principal(...)` instead.
 
 ## Coverage and mutation testing
 

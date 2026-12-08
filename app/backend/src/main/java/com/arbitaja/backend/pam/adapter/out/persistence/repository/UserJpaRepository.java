@@ -17,6 +17,9 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, Integer>
 
     boolean existsByUsername(String username);
 
+    @Query("SELECT u.id FROM UserJpaEntity u WHERE u.username = :username")
+    Optional<Integer> findIdByUsername(@Param("username") String username);
+
     @Query("SELECT u FROM UserJpaEntity u LEFT JOIN u.personalData pd " +
            "WHERE (:search IS NULL OR :search = '' " +
            "OR LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%')) " +

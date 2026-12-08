@@ -24,6 +24,21 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
         nativeQuery = true)
     boolean existsScoringHistoryForCompetition(@Param("competitionId") Integer competitionId);
 
+    // PAM owns user_role and api_key; this module only counts and clears what points at a competition.
+    @Query(value = "SELECT COUNT(*) FROM user_role WHERE competition_id = :competitionId", nativeQuery = true)
+    long countRoleAssignments(@Param("competitionId") Integer competitionId);
+
+    @Query(value = """
+        SELECT COUNT(*) FROM api_key
+        WHERE competition_id = :competitionId AND revoked_at IS NULL AND expires_at > now()
+        """, nativeQuery = true)
+    long countActiveApiKeys(@Param("competitionId") Integer competitionId);
+
+    /** Revoked and expired keys limited to the competition: dead credentials, not history. */
+    @Modifying
+    @Query(value = "DELETE FROM api_key WHERE competition_id = :competitionId", nativeQuery = true)
+    void deleteApiKeys(@Param("competitionId") Integer competitionId);
+
     // The scoring module owns competition_scoring_criteria; this module does not map it.
     @Modifying
     @Query(value = "DELETE FROM competition_scoring_criteria WHERE competition_id = :competitionId", nativeQuery = true)

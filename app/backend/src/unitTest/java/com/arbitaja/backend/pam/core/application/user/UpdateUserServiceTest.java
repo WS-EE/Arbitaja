@@ -6,6 +6,9 @@ import com.arbitaja.backend.pam.core.domain.model.PersonalData;
 import com.arbitaja.backend.pam.core.domain.model.School;
 import com.arbitaja.backend.pam.core.domain.model.User;
 import com.arbitaja.backend.pam.core.port.in.user.UpdateUserUseCase;
+import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRules;
+import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.school.SchoolRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.security.PasswordEncoderPort;
@@ -37,6 +40,18 @@ class UpdateUserServiceTest {
 
     @Mock
     private PasswordEncoderPort passwordEncoder;
+
+    @Mock
+    private UserRoleRepositoryPort userRoleRepository;
+
+    @Mock
+    private com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort apiKeyRepository;
+
+    @Mock
+    private AccessAdministrationRules rules;
+
+    @Mock
+    private AuditTrail auditTrail;
 
     @InjectMocks
     private UpdateUserService updateUserService;
@@ -137,7 +152,23 @@ class UpdateUserServiceTest {
 
         updateUserService.deleteUser(7);
 
+        verify(userRoleRepository).clearGrantor(7);
+        verify(apiKeyRepository).deleteKeysOfUser(7);
         verify(userRepository).delete(user);
+        verify(rules).assertNotLockedOut();
+    }
+
+    @Test
+    void deleteUserRefusesWhenNobodyCouldAssignAndManageRolesAfterwards() {
+        User user = User.builder().id(7).username("bob").saltedPassword("hash").build();
+        when(userRepository.findById(7)).thenReturn(Optional.of(user));
+        when(userRepository.findOrganizedCompetitionNames(7)).thenReturn(java.util.List.of());
+        when(userRepository.hasRecordedScores(7)).thenReturn(false);
+        org.mockito.Mockito.doThrow(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.lockOut())
+            .when(rules).assertNotLockedOut();
+
+        assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> updateUserService.deleteUser(7));
     }
 
     @Test

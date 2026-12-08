@@ -20,6 +20,7 @@ public class RolePermissionPersistenceAdapter implements RolePermissionRepositor
 
     private final RolePermissionJpaRepository rolePermissionJpaRepository;
     private final PersistenceMapper mapper;
+    private final EffectivePermissionsRequestCache requestCache;
 
     @Override
     public Optional<RolePermission> findById(@NonNull Integer id) {
@@ -43,6 +44,7 @@ public class RolePermissionPersistenceAdapter implements RolePermissionRepositor
 
     @Override
     public RolePermission save(@NonNull RolePermission rolePermission) {
+        requestCache.clear();
         var entity = mapper.toEntity(rolePermission);
         var savedEntity = rolePermissionJpaRepository.save(entity);
         return mapper.toDomain(savedEntity);
@@ -50,6 +52,7 @@ public class RolePermissionPersistenceAdapter implements RolePermissionRepositor
 
     @Override
     public void delete(@NonNull RolePermission rolePermission) {
+        requestCache.clear();
         if (rolePermission.getId() != null) {
             rolePermissionJpaRepository.deleteById(rolePermission.getId());
             return;
@@ -59,12 +62,14 @@ public class RolePermissionPersistenceAdapter implements RolePermissionRepositor
 
     @Override
     public void deleteById(@NonNull Integer id) {
+        requestCache.clear();
         rolePermissionJpaRepository.deleteById(id);
     }
 
     @Override
     public void deleteByIds(@NonNull List<Integer> ids) {
         if (!ids.isEmpty()) {
+            requestCache.clear();
             rolePermissionJpaRepository.deleteByIdIn(ids);
         }
     }

@@ -17,7 +17,7 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(of = "id")
-@ToString
+@ToString(exclude = "rolePermissions")
 public class PermissionJpaEntity {
 
     @Id
@@ -33,11 +33,19 @@ public class PermissionJpaEntity {
     @NonNull
     private String key;
 
-    @Column(name = "key_object")
-    private String keyObject;
+    @Column(name = "operation", nullable = false)
+    private String operation;
+
+    @Column(name = "object_type", nullable = false)
+    private String objectType;
+
+    @Column(name = "scopable", nullable = false)
+    private boolean scopable;
+
+    @Column(name = "description")
+    private String description;
 
     @Builder.Default
-    @OneToMany(mappedBy = "permission", orphanRemoval = true, cascade = CascadeType.PERSIST, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "permission", fetch = FetchType.LAZY)
     private Set<RolePermissionJpaEntity> rolePermissions = new LinkedHashSet<>();
 }
-

@@ -60,7 +60,7 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
     void getAllUsersEndpointSuccess() throws Exception {
         mockMvc.perform(get("/v2/user"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[?(@.username=='admin')]").isNotEmpty());
+            .andExpect(jsonPath("$.content[?(@.username=='admin')]").isNotEmpty());
     }
 
     @Test

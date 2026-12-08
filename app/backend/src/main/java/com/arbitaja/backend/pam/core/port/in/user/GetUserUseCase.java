@@ -38,5 +38,11 @@ public interface GetUserUseCase {
     User getUserProfile(@NonNull Integer userId);
 
     Page<User> getUsersPaged(String search, Pageable pageable);
+
+    /**
+     * The global permission keys of each user (every global assignment and the roles below it in
+     * the hierarchy; competition assignments don't count). Users without keys map to an empty set.
+     */
+    java.util.Map<Integer, java.util.Set<String>> globalPermissionKeys(@NonNull java.util.Collection<Integer> userIds);
 }
 

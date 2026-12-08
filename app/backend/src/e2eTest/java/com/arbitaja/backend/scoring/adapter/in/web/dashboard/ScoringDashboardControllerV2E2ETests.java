@@ -17,9 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(classes = ArbitajaBackendApplication.class, properties = {
-    "app.API_KEY=test-e2e-api-key"
-})
+@SpringBootTest(classes = ArbitajaBackendApplication.class)
 @AutoConfigureMockMvc
 @Transactional
 class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
@@ -29,12 +27,17 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
         scoringHistoryJpaRepository.deleteAll();
     }
 
+    private String apiKey;
+
     private void recordScore(Integer criterionId, double points) throws Exception {
+        if (apiKey == null) {
+            apiKey = createPersonalApiKey(null);
+        }
         AddScoringHistoryRequest request = new AddScoringHistoryRequest(
             firstCompetitionId(), firstCompetitorId(), criterionId, points
         );
         mockMvc.perform(post("/v2/scoring/history")
-                .header("X-API-KEY", "test-e2e-api-key")
+                .header("X-API-KEY", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
             .andExpect(status().isCreated());
@@ -87,6 +90,7 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
                 firstCompetitionId(), firstCompetitorId()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.criteria[?(@.criterion_id==" + criterionA + ")].points").value(10.0))
+            .andExpect(jsonPath("$.criteria[?(@.criterion_id==" + criterionA + ")].recorded_by").value("admin"))
             .andExpect(jsonPath("$.criteria[?(@.criterion_id==" + criterionB + ")].points").value(0.0));
     }
 

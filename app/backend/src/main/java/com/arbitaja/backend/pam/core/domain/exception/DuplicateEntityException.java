@@ -11,6 +11,10 @@ public class DuplicateEntityException extends DomainException {
         super(message, HttpStatus.CONFLICT);
     }
 
+    public static DuplicateEntityException roleWithName(String name) {
+        return new DuplicateEntityException("A role named '" + name + "' already exists");
+    }
+
     public static DuplicateEntityException userWithUsername(String username) {
         return new DuplicateEntityException("User with username already exists: " + username);
     }

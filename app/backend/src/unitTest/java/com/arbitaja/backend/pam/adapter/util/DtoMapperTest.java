@@ -19,7 +19,7 @@ class DtoMapperTest {
 
     @Test
     void toUserProfileResponseReturnsNullForNullUser() {
-        assertNull(DtoMapper.toUserProfileResponse(null));
+        assertNull(DtoMapper.toUserProfileResponse(null, java.util.Set.of()));
     }
 
     @Test
@@ -47,15 +47,24 @@ class DtoMapperTest {
             .build());
         user.getUserRoles().add(UserRole.builder().user(user).role(role).build());
 
-        UserProfileResponse response = DtoMapper.toUserProfileResponse(user);
+        // The keys come from the caller (the user's global effective keys), not from the roles.
+        UserProfileResponse response = DtoMapper.toUserProfileResponse(user,
+            java.util.Set.of("VIEW_USERS", "VIEW_ROLES", "NOT_A_PERMISSION"));
+        assertEquals(1, DtoMapper.toUserProfileResponse(withSecondAssignment(user, role), java.util.Set.of()).getRoles().size());
 
         assertEquals(7, response.getId());
         assertEquals("alice", response.getUsername());
         assertEquals("Alice", response.getPersonalData().getFullName());
         assertEquals(3, response.getPersonalData().getSchool().getId());
         assertEquals(1, response.getRoles().size());
-        assertTrue(response.getPermissions().contains(PermissionCode.VIEW_USERS));
-        assertEquals(1, response.getPermissions().size());
+        assertEquals(java.util.Set.of(PermissionCode.VIEW_USERS, PermissionCode.VIEW_ROLES), response.getPermissions());
+    }
+
+    /** A second assignment of the same role (another competition) must not list the role twice. */
+    private static User withSecondAssignment(User user, Role role) {
+        User copy = User.builder().id(user.getId()).username(user.getUsername()).saltedPassword("hash").build();
+        copy.getUserRoles().add(UserRole.builder().id(1).user(copy).role(role).build());
+        copy.getUserRoles().add(UserRole.builder().id(2).user(copy).role(Role.builder().id(10).name("manager").build()).build());
+        return copy;
     }
 }
-

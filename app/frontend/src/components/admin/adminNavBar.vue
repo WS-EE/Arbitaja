@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // active link handler
 import { RouterLink, useRoute } from 'vue-router';
+import { useUserStore } from '@/stores/userStore';
+
+const store = useUserStore();
 
 // check the active link
 const route = useRoute();
@@ -52,9 +55,18 @@ import logo from '@/assets/media/logo.svg'
                             <ul class="dropdown-menu">
                                 <li><RouterLink class="dropdown-item" to="/admin/users/user">Users</RouterLink></li>
                                 <li><RouterLink class="dropdown-item" to="/admin/users/role">Roles</RouterLink></li>
+                                <li v-if="store.hasPrivilege('VIEW_ROLES')"><RouterLink class="dropdown-item" to="/admin/separation-of-duties">Separation of duties</RouterLink></li>
                                 <li><RouterLink class="dropdown-item" to="/admin/schools">Schools</RouterLink></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><RouterLink class="dropdown-item" to="/admin/users/signup">Signup Approve</RouterLink></li>
+                                <template v-if="store.hasPrivilege('MANAGE_API_KEYS')">
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><RouterLink class="dropdown-item" to="/admin/api-keys">API keys</RouterLink></li>
+                                </template>
+                                <template v-if="store.hasPrivilege('VIEW_AUDIT_LOG')">
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><RouterLink class="dropdown-item" to="/admin/audit">Audit log</RouterLink></li>
+                                </template>
                             </ul>
                         </li>
                     </ul>

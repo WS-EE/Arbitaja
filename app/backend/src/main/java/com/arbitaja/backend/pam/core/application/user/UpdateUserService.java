@@ -1,6 +1,10 @@
 package com.arbitaja.backend.pam.core.application.user;
 
+import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRules;
+import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
+import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.pam.core.domain.model.PersonalData;
@@ -8,6 +12,8 @@ import com.arbitaja.backend.pam.core.domain.model.School;
 import com.arbitaja.backend.pam.core.domain.model.User;
 import com.arbitaja.backend.pam.core.port.in.user.UpdateUserUseCase;
 import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.school.SchoolRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.security.PasswordEncoderPort;
 import com.arbitaja.backend.pam.core.port.out.user.UserRepositoryPort;
@@ -32,6 +38,10 @@ public class UpdateUserService implements UpdateUserUseCase {
     private final SchoolRepositoryPort schoolRepository;
     private final PersonalDataRepositoryPort personalDataRepository;
     private final PasswordEncoderPort passwordEncoder;
+    private final UserRoleRepositoryPort userRoleRepository;
+    private final ApiKeyRepositoryPort apiKeyRepository;
+    private final AccessAdministrationRules rules;
+    private final AuditTrail auditTrail;
 
     @Override
     @Transactional
@@ -77,8 +87,25 @@ public class UpdateUserService implements UpdateUserUseCase {
         PersonalData savedPersonalData = personalDataRepository.save(personalData);
         user.setPersonalData(savedPersonalData);
 
+        boolean loginDisabled = false;
+        if (command.getLoginEnabled() != null && command.getLoginEnabled() != user.isLoginEnabled()) {
+            if (!isAdmin) {
+                throw ForbiddenException.notAuthorizedToModifyUser();
+            }
+            user.setLoginEnabled(command.getLoginEnabled());
+            loginDisabled = !command.getLoginEnabled();
+            auditTrail.record(AuditEvent.builder()
+                .action(command.getLoginEnabled() ? AuditAction.USER_LOGIN_ENABLED : AuditAction.USER_LOGIN_DISABLED)
+                .targetUserId(user.getId())
+                .details(AuditEvent.details("username", user.getUsername())));
+        }
+
         // Save user
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        if (loginDisabled) {
+            rules.assertNotLockedOut();
+        }
+        return saved;
     }
 
     @Override
@@ -119,7 +146,15 @@ public class UpdateUserService implements UpdateUserUseCase {
         if (userRepository.hasRecordedScores(userId)) {
             throw EntityInUseException.userRecordedScores(user.getUsername());
         }
+        // Assignments this user granted stay; the audit trail keeps who granted them.
+        userRoleRepository.clearGrantor(userId);
+        apiKeyRepository.deleteKeysOfUser(userId);
         userRepository.delete(user);
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.USER_DELETED)
+            .targetUserId(userId)
+            .details(AuditEvent.details("username", user.getUsername())));
+        rules.assertNotLockedOut();
         log.info("User deleted successfully: {}", userId);
     }
 }

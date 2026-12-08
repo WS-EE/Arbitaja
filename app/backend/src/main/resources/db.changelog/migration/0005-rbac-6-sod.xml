@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0005, phase 6: separation of duties.
+    Static (SSD) and dynamic (DSD) sets of roles with a cardinality, and the permission to manage
+    them. No sets are seeded: they come from real conflicts, and the built-in conflict-of-interest
+    rule already covers competitors in their own competition.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="rbac-6-01-sod-tables" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+            <not><tableExists tableName="sod_constraint"/></not>
+        </preConditions>
+        <sql>
+            CREATE TABLE sod_constraint (
+              id serial PRIMARY KEY,
+              name varchar(255) NOT NULL CONSTRAINT sod_constraint_name_key UNIQUE,
+              kind varchar(8) NOT NULL CONSTRAINT sod_constraint_kind_check CHECK (kind IN ('static', 'dynamic')),
+              cardinality integer NOT NULL CONSTRAINT sod_constraint_cardinality_check CHECK (cardinality &gt;= 2),
+              created_at timestamptz NOT NULL DEFAULT now(),
+              changed_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE TABLE sod_constraint_role (
+              sod_constraint_id integer NOT NULL REFERENCES sod_constraint (id),
+              role_id integer NOT NULL REFERENCES role (id),
+              PRIMARY KEY (sod_constraint_id, role_id)
+            );
+            CREATE INDEX sod_constraint_role_role_id_idx ON sod_constraint_role (role_id);
+        </sql>
+        <rollback>
+            <sql>
+                DROP TABLE sod_constraint_role;
+                DROP TABLE sod_constraint;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="rbac-6-02-manage-sod-permission" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('MANAGE_SOD_CONSTRAINTS', 'Manage separation of duties', 'manage', 'sod_constraint', false,
+               'Create, change and delete static and dynamic separation-of-duties sets')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, (SELECT id FROM permission WHERE key = 'MANAGE_SOD_CONSTRAINTS')
+              FROM role r WHERE r.name = 'admin' AND r.is_system
+            ON CONFLICT DO NOTHING;
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM role_permission WHERE permission_id = (SELECT id FROM permission WHERE key = 'MANAGE_SOD_CONSTRAINTS');
+                DELETE FROM permission WHERE key = 'MANAGE_SOD_CONSTRAINTS';
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

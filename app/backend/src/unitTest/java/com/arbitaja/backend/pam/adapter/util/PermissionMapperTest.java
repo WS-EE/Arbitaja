@@ -1,13 +1,12 @@
 package com.arbitaja.backend.pam.adapter.util;
 
-import com.arbitaja.backend.pam.adapter.in.web.permission.dto.request.CreatePermissionRequest;
 import com.arbitaja.backend.pam.adapter.in.web.permission.dto.response.PermissionResponse;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
-import com.arbitaja.backend.pam.core.port.in.permission.CreatePermissionUseCase;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class PermissionMapperTest {
 
@@ -15,23 +14,17 @@ class PermissionMapperTest {
 
     @Test
     void toPermissionResponseMapsAllFields() {
-        Permission permission = Permission.builder().id(9).name("View users").key("VIEW_USERS").build();
+        Permission permission = Permission.builder().id(9).name("View users").key("VIEW_USERS")
+            .operation("view").objectType("user").scopable(false).description("List users").build();
 
         PermissionResponse response = mapper.toPermissionResponse(permission);
 
         assertEquals(9, response.id());
         assertEquals("View users", response.name());
         assertEquals("VIEW_USERS", response.key());
-    }
-
-    @Test
-    void toPermissionCommandMapsAllFields() {
-        CreatePermissionRequest request = new CreatePermissionRequest("Edit users", "EDIT_USERS");
-
-        CreatePermissionUseCase.PermissionCommand command = mapper.toPermissionCommand(request);
-
-        assertEquals("Edit users", command.name());
-        assertEquals("EDIT_USERS", command.key());
+        assertEquals("view", response.operation());
+        assertEquals("user", response.objectType());
+        assertFalse(response.scopable());
+        assertEquals("List users", response.description());
     }
 }
-

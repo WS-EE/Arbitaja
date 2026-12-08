@@ -2,11 +2,9 @@ package com.arbitaja.backend.pam.core.domain.model;
 
 import lombok.*;
 
-import java.util.HashSet;
-import java.util.Set;
-
 /**
- * Domain entity representing a Permission.
+ * A permission: one operation on one object type, identified by a stable {@code key}
+ * ({@code OPERATION_OBJECT}). Permissions are defined by the code and inserted by Liquibase.
  */
 @Getter
 @Setter
@@ -14,7 +12,7 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(of = "id")
-@ToString(exclude = {"rolePermissions"})
+@ToString
 public class Permission {
 
     private Integer id;
@@ -25,16 +23,14 @@ public class Permission {
     @NonNull
     private String key;
 
-    @Builder.Default
-    private Set<RolePermission> rolePermissions = new HashSet<>();
+    /** The operation, e.g. {@code view}, {@code manage}, {@code record}. */
+    private String operation;
 
-    /**
-     * Factory method to create new Permission
-     */
-    public static Permission createNew(@NonNull String name, @NonNull String key) {
-        return Permission.builder()
-            .name(name)
-            .key(key)
-            .build();
-    }
+    /** The object type, e.g. {@code user}, {@code competition}, {@code scoring_result}. */
+    private String objectType;
+
+    /** Whether a role assigned within one competition may grant it. */
+    private boolean scopable;
+
+    private String description;
 }

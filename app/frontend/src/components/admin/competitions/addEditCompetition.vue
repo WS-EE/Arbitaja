@@ -9,6 +9,7 @@ import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter();
 import { apiClient, CompetitionResponse, CompetitionUpsertRequest, CompetitorResponse, ScoringCriterionResponse, UserProfileResponse } from '@/services/api';
+import { useUserStore } from '@/stores/userStore';
 
 import CriteriaTabel from './EditCriterias/CriteriaTabel.vue';
 import competitorTable from './EditCompetitors/competitorTable.vue';
@@ -33,6 +34,35 @@ const end_time = ref<string | null>('');
 const score_showtime = ref<string | null>('');
 const criterias = ref<ScoringCriterionResponse[]>([]);
 const adminUsers = ref<UserProfileResponse[]>([])
+
+// organizer_id is only a display and contact field; rights come from an `organiser` role
+// assignment in this competition, which the admin opts into here (spec 0005, phase 4).
+const userStore = useUserStore()
+const canAssignOrganiser = computed(() => userStore.hasPrivilege('ASSIGN_ROLES') && userStore.hasPrivilege('VIEW_ROLES'))
+const organiserRoleId = ref<number | null>(null)
+const makeOrganiser = ref(false)
+
+const loadOrganiserRole = async () => {
+    if (!canAssignOrganiser.value) return
+    const response = await apiClient.roles.list({ search: 'organiser', size: 20 })
+    if (response.success) {
+        organiserRoleId.value = response.data.content.find(role => role.name === 'organiser')?.id ?? null
+    }
+}
+
+// After a successful save: give the organizer the organiser role in this competition.
+const assignOrganiserRole = async (competitionId: number, organizerId: number) => {
+    if (!makeOrganiser.value || organiserRoleId.value === null) return
+    const response = await apiClient.users.addRoleAssignment(organizerId, {
+        role_id: organiserRoleId.value,
+        competition_id: competitionId,
+    })
+    if (!response.success) {
+        showAlert('The competition was saved, but the organiser role wasn\'t given.\n' + response.error.message, 'warning', 9000)
+        return
+    }
+    makeOrganiser.value = false
+}
 
 // Get id of the competition
 const competition_id: number = Number(route.params.id);
@@ -107,9 +137,9 @@ const getCompetitionById = async(id?: number) => {
         if (!response.success) {
             throw new Error(response.error.message || 'Unknown error');
         }
-        // Organizers are users with the ADMIN permission. Replace the list (not push) so
-        // that Discard, which reloads, does not duplicate it.
-        adminUsers.value = response.data.content.filter(user => user.permissions?.includes('ADMIN'))
+        // Anyone can be named organizer: the field grants nothing. Replace the list (not push)
+        // so that Discard, which reloads, does not duplicate it.
+        adminUsers.value = response.data.content
 
     } catch(error) {
         // Throw error if fail
@@ -148,6 +178,7 @@ const getCompetitorsByCompetition = async(competitionId?: number) => {
 // actions on mount
 onMounted(async () => {
     await getCompetitionById(competition_id);
+    await loadOrganiserRole();
 })
 
 // Change organizer
@@ -214,12 +245,14 @@ const saveComp = async() => {
             if (!response.success) {
                 throw new Error(response.error.message || 'Unknown error');
             }
+            await assignOrganiserRole(competition.value.id, payload.organizer_id)
       } else {
           const response = await apiClient.competitions.create(payload)
           if (!response.success) {
               throw new Error(response.error.message || 'Unknown error');
           }
           showAlert('Competition created', 'success')
+          await assignOrganiserRole(response.data.id, payload.organizer_id)
           // Continue on the new competition's edit page, so saving again updates it
           // instead of creating a duplicate.
           await router.replace('/admin/competition/edit/' + response.data.id)
@@ -357,6 +390,14 @@ const saveComp = async() => {
                             </button>
                         </li>
                     </ul>
+                </div>
+                <div v-if="canAssignOrganiser && organiserRoleId !== null" class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="makeOrganiser" v-model="makeOrganiser" />
+                    <label class="form-check-label" for="makeOrganiser">Make this person the organiser</label>
+                    <div class="form-text">
+                        Gives them the <code>organiser</code> role in this competition when you save: they can then edit it
+                        and its competitors, see unpublished results and record points. The name alone grants nothing.
+                    </div>
                 </div>
             </div>
         </div>

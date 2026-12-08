@@ -58,9 +58,11 @@ import org.hibernate.proxy.HibernateProxy;
                 sh.scoring_criteria_id AS scoringCriterionId,
                 sc.name                AS scoringCriterionName,
                 sh.points_given        AS pointsGiven,
-                sh.created_at          AS createdAt
+                sh.created_at          AS createdAt,
+                u.username             AS addedByUsername
             FROM scoring_history sh
             LEFT JOIN scoring_criteria sc ON sc.id = sh.scoring_criteria_id
+            LEFT JOIN "user" u ON u.id = sh.added_by_user_id
             WHERE sh.competition_id = :competitionId
               AND sh.competitor_id IS NOT NULL
             ORDER BY sh.competitor_id, sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
@@ -77,9 +79,11 @@ import org.hibernate.proxy.HibernateProxy;
                 sh.scoring_criteria_id AS scoringCriterionId,
                 sc.name                AS scoringCriterionName,
                 sh.points_given        AS pointsGiven,
-                sh.created_at          AS createdAt
+                sh.created_at          AS createdAt,
+                u.username             AS addedByUsername
             FROM scoring_history sh
             LEFT JOIN scoring_criteria sc ON sc.id = sh.scoring_criteria_id
+            LEFT JOIN "user" u ON u.id = sh.added_by_user_id
             WHERE sh.competition_id = :competitionId
               AND sh.competitor_id = :competitorId
             ORDER BY sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
@@ -110,7 +114,8 @@ import org.hibernate.proxy.HibernateProxy;
                 @ColumnResult(name = "scoringCriterionId", type = Integer.class),
                 @ColumnResult(name = "scoringCriterionName", type = String.class),
                 @ColumnResult(name = "pointsGiven", type = Double.class),
-                @ColumnResult(name = "createdAt", type = Timestamp.class)
+                @ColumnResult(name = "createdAt", type = Timestamp.class),
+                @ColumnResult(name = "addedByUsername", type = String.class)
             }
         )
     )
@@ -146,6 +151,10 @@ public class ScoringHistoryJpaEntity {
 
     @Column(name = "deleted_at")
     private Timestamp deletedAt;
+
+    /** The user whose personal API key recorded the row (spec 0005); null for older rows. */
+    @Column(name = "added_by_user_id")
+    private Integer addedByUserId;
 
     @Override
     public final boolean equals(Object o) {

@@ -1,6 +1,8 @@
 package com.arbitaja.backend.scoring.core.application.history;
 
+import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.scoring.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.scoring.core.domain.exception.ValidationException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
@@ -11,6 +13,7 @@ import com.arbitaja.backend.scoring.core.port.out.criterion.ScoringCriterionRepo
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitorLookupPort;
+import com.arbitaja.backend.scoring.core.port.out.security.ScoringPermissionGatewayPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +30,8 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,6 +51,9 @@ class RecordScoringHistoryServiceTest {
     @Mock
     private ScoringHistoryRepositoryPort scoringHistoryRepository;
 
+    @Mock
+    private ScoringPermissionGatewayPort permissionGateway;
+
     private RecordScoringHistoryService service;
 
     private final Instant fixedNow = Instant.parse("2026-04-06T12:00:00Z");
@@ -54,7 +62,10 @@ class RecordScoringHistoryServiceTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
         service = new RecordScoringHistoryService(
-            competitionLookup, competitorLookup, scoringCriterionRepository, scoringHistoryRepository, fixedClock);
+            competitionLookup, competitorLookup, scoringCriterionRepository, scoringHistoryRepository,
+            permissionGateway, fixedClock);
+        lenient().when(permissionGateway.userHasPermissions(eq("scorer"),
+            eq(new ScoringPermissionCode[]{ScoringPermissionCode.RECORD_SCORING_RESULTS}), eq(1))).thenReturn(true);
     }
 
     private RecordScoringHistoryUseCase.RecordScoringCommand command(double points) {
@@ -63,7 +74,27 @@ class RecordScoringHistoryServiceTest {
             .competitorId(2)
             .scoringCriterionId(3)
             .points(points)
+            .recordedByUserId(7)
+            .recordedByUsername("scorer")
             .build();
+    }
+
+    @Test
+    void refusesKeyLimitedToAnotherCompetition() {
+        RecordScoringHistoryUseCase.RecordScoringCommand command = command(5);
+        command.setCompetitionLimit(2);
+
+        assertThrows(ForbiddenException.class, () -> service.recordScore(command));
+        verify(scoringHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void refusesUserWithoutRecordPermissionInTheCompetition() {
+        RecordScoringHistoryUseCase.RecordScoringCommand command = command(5);
+        command.setRecordedByUsername("viewer");
+
+        assertThrows(ForbiddenException.class, () -> service.recordScore(command));
+        verify(competitionLookup, never()).findById(any());
     }
 
     private ScoringCompetition activeCompetition() {

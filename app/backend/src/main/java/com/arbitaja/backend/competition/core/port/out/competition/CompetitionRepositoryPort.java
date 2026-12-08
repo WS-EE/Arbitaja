@@ -30,8 +30,15 @@ public interface CompetitionRepositoryPort {
      */
     boolean hasScoringHistory(@NonNull Integer id);
 
+    /** Role assignments (user_role) limited to the competition. */
+    long countRoleAssignments(@NonNull Integer id);
+
+    /** API keys limited to the competition that still work (not revoked, not expired). */
+    long countActiveApiKeys(@NonNull Integer id);
+
     /**
-     * Deletes the competition with its competitor memberships and criterion links.
+     * Deletes the competition with its competitor memberships, criterion links and the revoked or
+     * expired API keys limited to it.
      */
     void deleteById(@NonNull Integer id);
 

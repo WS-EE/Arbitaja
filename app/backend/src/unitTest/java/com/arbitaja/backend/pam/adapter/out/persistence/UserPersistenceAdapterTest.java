@@ -2,6 +2,7 @@ package com.arbitaja.backend.pam.adapter.out.persistence;
 
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.PersonalDataJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserJpaEntity;
+import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserRoleJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.mapper.PersistenceMapper;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PersonalDataJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.UserJpaRepository;
@@ -32,6 +33,9 @@ class UserPersistenceAdapterTest {
 
     @Mock
     private PersistenceMapper mapper;
+
+    @Mock
+    private com.arbitaja.backend.pam.adapter.out.persistence.repository.UserRoleJpaRepository userRoleJpaRepository;
 
     @InjectMocks
     private UserPersistenceAdapter adapter;
@@ -82,11 +86,34 @@ class UserPersistenceAdapterTest {
     }
 
     @Test
+    void saveOfAnExistingUserChangesOnlyItsOwnColumnsAndKeepsTheAssignments() {
+        UserJpaEntity managed = UserJpaEntity.builder().id(30).username("old").saltedPassword("oldHash").build();
+        UserRoleJpaEntity assignment = UserRoleJpaEntity.builder().id(3).user(managed)
+            .role(com.arbitaja.backend.pam.adapter.out.persistence.entity.RoleJpaEntity.builder().id(4).name("judge").build()).build();
+        managed.getUserRoles().add(assignment);
+        User user = User.builder().id(30).username("new").saltedPassword("newHash").loginEnabled(false).build();
+        User savedDomain = User.builder().id(30).username("new").saltedPassword("newHash").build();
+
+        when(userJpaRepository.findById(30)).thenReturn(java.util.Optional.of(managed));
+        when(userJpaRepository.save(managed)).thenReturn(managed);
+        when(mapper.toDomain(managed)).thenReturn(savedDomain);
+
+        adapter.save(user);
+
+        assertEquals("new", managed.getUsername());
+        assertEquals("newHash", managed.getSaltedPassword());
+        assertEquals(false, managed.isLoginEnabled());
+        assertEquals(java.util.Set.of(assignment), managed.getUserRoles());
+        verify(mapper, never()).toEntity(user);
+    }
+
+    @Test
     void deleteDelegatesToDeleteById() {
         User user = User.builder().id(6).username("alice").saltedPassword("hash").build();
 
         adapter.delete(user);
 
+        verify(userRoleJpaRepository).deleteAssignmentsOfUser(6);
         verify(userJpaRepository).deleteById(6);
     }
 

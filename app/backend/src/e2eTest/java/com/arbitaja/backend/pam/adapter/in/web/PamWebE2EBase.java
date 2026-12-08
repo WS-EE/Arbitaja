@@ -108,12 +108,6 @@ public abstract class PamWebE2EBase {
         return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
     }
 
-    protected String uniquePermissionKey(String prefix) {
-        String letters = UUID.randomUUID().toString().replaceAll("[^A-Za-z]", "").toUpperCase();
-        String suffix = letters.length() >= 8 ? letters.substring(0, 8) : (letters + "PERMKEYX").substring(0, 8);
-        return (prefix + "_" + suffix).toUpperCase();
-    }
-
     protected String signupPayloadJson(String username, String password, String fullName, String email, Integer schoolId){
         return objectMapper.createObjectNode()
             .put("username", username)

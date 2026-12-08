@@ -27,7 +27,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     void getAllScoringCriteriaSuccess() throws Exception {
         mockMvc.perform(get("/v2/scoring/criteria"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$").isArray());
+            .andExpect(jsonPath("$.content").isArray());
     }
 
     @Test

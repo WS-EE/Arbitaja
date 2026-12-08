@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class UserTest {
@@ -21,7 +22,7 @@ class UserTest {
         assertEquals("alice", user.getUsername());
         assertEquals("hash", user.getSaltedPassword());
         assertEquals(personalData, user.getPersonalData());
-        assertNotNull(user.getApiTokens());
+        assertTrue(user.isLoginEnabled());
         assertNotNull(user.getUserRoles());
     }
 

@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0005, phase 1: core RBAC.
+    Permissions become one operation on one object type, the tables get the integrity
+    constraints of the NIST model, and roles get is_system and assignable_scope.
+    Runs after seed-basic-data.xml, because the seed changesets write the old column and
+    table names (key_object, role_permissions, role_relation) on a fresh database.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="rbac-1-01-users-and-roles-unique" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 1: some users have no username or share one with another user. Give every user a unique username, then restart.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT username FROM "user" GROUP BY username HAVING COUNT(*) > 1 OR username IS NULL
+                ) bad
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE "user" ALTER COLUMN username SET NOT NULL,
+              ADD CONSTRAINT user_username_key UNIQUE (username);
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE "user" DROP CONSTRAINT user_username_key,
+                  ALTER COLUMN username DROP NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="rbac-1-02-role-columns" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 1: some roles have no name or share one with another role. Rename them so every role name is unique, then restart.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT name FROM role GROUP BY name HAVING COUNT(*) > 1 OR name IS NULL
+                ) bad
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE role ALTER COLUMN name SET NOT NULL,
+              ADD CONSTRAINT role_name_key UNIQUE (name),
+              ADD COLUMN description varchar(500),
+              ADD COLUMN is_system boolean NOT NULL DEFAULT false,
+              ADD COLUMN assignable_scope varchar(16) NOT NULL DEFAULT 'global',
+              ADD CONSTRAINT role_assignable_scope_check
+                CHECK (assignable_scope IN ('global', 'competition', 'any'));
+
+            UPDATE role SET is_system = true, description = 'Given to every new user: view competitions and their results.'
+              WHERE name = 'user';
+            UPDATE role SET is_system = true, description = 'Runs the system: every administrative permission.'
+              WHERE name = 'admin';
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE role DROP CONSTRAINT role_assignable_scope_check,
+                  DROP COLUMN assignable_scope, DROP COLUMN is_system, DROP COLUMN description,
+                  DROP CONSTRAINT role_name_key, ALTER COLUMN name DROP NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        Permissions: drop rows that gate nothing (unknown or NULL keys, BASIC, VIEW_DASHBOARD,
+        CREATE_UPDATE_PERMISSIONS), merge duplicate keys, then map every old key to its
+        operation, object type and new key. A role that had ADMIN also gets
+        VIEW_UNPUBLISHED_RESULTS, so every role keeps what it could do.
+    -->
+    <changeSet id="rbac-1-03-permission-operations-and-objects" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql splitStatements="false">
+            ALTER TABLE permission RENAME COLUMN key_object TO object_type;
+            ALTER TABLE permission
+              ADD COLUMN operation varchar(32),
+              ADD COLUMN scopable boolean NOT NULL DEFAULT false,
+              ADD COLUMN description varchar(500);
+
+            CREATE TEMPORARY TABLE rbac_permission_map (
+              old_key varchar(255), new_key varchar(255) NOT NULL, operation varchar(32) NOT NULL,
+              object_type varchar(255) NOT NULL, scopable boolean NOT NULL,
+              name varchar(255) NOT NULL, description varchar(500) NOT NULL
+            ) ON COMMIT DROP;
+            INSERT INTO rbac_permission_map VALUES
+              ('ADMIN', 'ACCESS_ADMIN_PANEL', 'access', 'admin_panel', false, 'Open the admin panel', 'Open the admin pages of the web app.'),
+              (NULL, 'VIEW_UNPUBLISHED_RESULTS', 'view_unpublished', 'scoring_result', true, 'View unpublished results', 'See per-criterion results before they are published, and the score chart after score_showtime.'),
+              ('VIEW_USERS', 'VIEW_USERS', 'view', 'user', false, 'View users', 'List users and see their profiles.'),
+              ('EDIT_USERS', 'MANAGE_USERS', 'manage', 'user', false, 'Manage users', 'Create, edit and delete users and set their passwords.'),
+              ('VIEW_SIGNUPS', 'VIEW_SIGNUPS', 'view', 'signup', false, 'View signups', 'List pending signups.'),
+              ('ACCEPT_SIGNUPS', 'APPROVE_SIGNUPS', 'approve', 'signup', false, 'Approve signups', 'Approve or decline signups, which creates users.'),
+              ('VIEW_ROLES', 'VIEW_ROLES', 'view', 'role', false, 'View roles', 'List roles and their permissions.'),
+              ('CREATE_UPDATE_ROLES', 'MANAGE_ROLES', 'manage', 'role', false, 'Manage roles', 'Create, rename and delete roles and change their permissions.'),
+              ('VIEW_PERMISSIONS', 'VIEW_PERMISSIONS', 'view', 'permission', false, 'View permissions', 'List permissions and the permissions of a user.'),
+              ('VIEW_COMPETITIONS', 'VIEW_COMPETITIONS', 'view', 'competition', true, 'View competitions', 'List competitions and see their details.'),
+              ('CREATE_UPDATE_COMPETITIONS', 'MANAGE_COMPETITIONS', 'manage', 'competition', true, 'Manage competitions', 'Create, edit and delete competitions and change their competitors and criteria.'),
+              ('VIEW_COMPETITORS', 'VIEW_COMPETITORS', 'view', 'competitor', false, 'View competitors', 'List competitors.'),
+              ('CREATE_UPDATE_COMPETITORS', 'MANAGE_COMPETITORS', 'manage', 'competitor', false, 'Manage competitors', 'Create, edit and delete competitors.'),
+              ('VIEW_SCHOOLS', 'VIEW_SCHOOLS', 'view', 'school', false, 'View schools', 'List schools.'),
+              ('CREATE_UPDATE_SCHOOLS', 'MANAGE_SCHOOLS', 'manage', 'school', false, 'Manage schools', 'Create, rename and delete schools.'),
+              ('VIEW_SCORING_DASHBOARD', 'VIEW_SCORING_RESULTS', 'view', 'scoring_result', true, 'View scoring results', 'See per-criterion results of a competition once they are published.'),
+              ('MANAGE_SCORING_CRITERIA', 'MANAGE_SCORING_CRITERIA', 'manage', 'scoring_criterion', false, 'Manage scoring criteria', 'Create, edit and delete scoring criteria.'),
+              ('RECORD_SCORING_RESULTS', 'RECORD_SCORING_RESULTS', 'record', 'scoring_result', true, 'Record scoring results', 'Record points for competitors.');
+
+            -- 1. Remove permissions that gate nothing, and their grants.
+            DELETE FROM role_permissions WHERE permission_id IS NULL OR role_id IS NULL
+              OR permission_id IN (SELECT id FROM permission
+                                   WHERE key IS NULL OR key NOT IN (SELECT old_key FROM rbac_permission_map WHERE old_key IS NOT NULL));
+            DELETE FROM permission
+              WHERE key IS NULL OR key NOT IN (SELECT old_key FROM rbac_permission_map WHERE old_key IS NOT NULL);
+
+            -- 2. Merge permissions that share a key into the oldest row.
+            UPDATE role_permissions rp SET permission_id = k.keep_id
+              FROM permission p, (SELECT key, MIN(id) AS keep_id FROM permission GROUP BY key) k
+              WHERE rp.permission_id = p.id AND p.key = k.key AND p.id &lt;&gt; k.keep_id;
+            DELETE FROM permission p USING (SELECT key, MIN(id) AS keep_id FROM permission GROUP BY key) k
+              WHERE p.key = k.key AND p.id &lt;&gt; k.keep_id;
+
+            -- 3. ADMIN is split in two: roles that had it also get VIEW_UNPUBLISHED_RESULTS.
+            INSERT INTO permission (key, name, operation, object_type, scopable, description)
+              SELECT new_key, name, operation, object_type, scopable, description
+              FROM rbac_permission_map WHERE new_key = 'VIEW_UNPUBLISHED_RESULTS';
+            INSERT INTO role_permissions (role_id, permission_id)
+              SELECT rp.role_id, (SELECT id FROM permission WHERE key = 'VIEW_UNPUBLISHED_RESULTS')
+              FROM role_permissions rp JOIN permission p ON p.id = rp.permission_id
+              WHERE p.key = 'ADMIN';
+
+            -- 4. Map the remaining old keys.
+            UPDATE permission p
+              SET key = m.new_key, operation = m.operation, object_type = m.object_type,
+                  scopable = m.scopable, name = m.name, description = m.description
+              FROM rbac_permission_map m
+              WHERE m.old_key IS NOT NULL AND p.key = m.old_key;
+
+            -- 5. A database that lost a seeded permission gets it back (granted to nobody).
+            INSERT INTO permission (key, name, operation, object_type, scopable, description)
+              SELECT m.new_key, m.name, m.operation, m.object_type, m.scopable, m.description
+              FROM rbac_permission_map m
+              WHERE NOT EXISTS (SELECT 1 FROM permission p WHERE p.key = m.new_key);
+
+            ALTER TABLE permission
+              ALTER COLUMN key SET NOT NULL,
+              ALTER COLUMN name SET NOT NULL,
+              ALTER COLUMN object_type SET NOT NULL,
+              ALTER COLUMN operation SET NOT NULL,
+              ADD CONSTRAINT permission_key_key UNIQUE (key),
+              ADD CONSTRAINT permission_operation_object_key UNIQUE (operation, object_type);
+        </sql>
+    </changeSet>
+
+    <!-- PA: role_permissions becomes role_permission; duplicate grants collapse into one. -->
+    <changeSet id="rbac-1-04-role-permission" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            DELETE FROM role_permissions a USING role_permissions b
+              WHERE a.role_id = b.role_id AND a.permission_id = b.permission_id AND a.id > b.id;
+            ALTER TABLE role_permissions RENAME TO role_permission;
+            ALTER TABLE role_permission RENAME CONSTRAINT role_permissions_pkey TO role_permission_pkey;
+            ALTER TABLE role_permission
+              DROP COLUMN key_object_acl,
+              ADD COLUMN created_at timestamptz NOT NULL DEFAULT now(),
+              ADD CONSTRAINT role_permission_role_permission_key UNIQUE (role_id, permission_id);
+        </sql>
+    </changeSet>
+
+    <!--
+        RH: role_relation becomes role_hierarchy (senior inherits junior). The checks don't
+        follow it until phase 5; the constraints are added now. Rows with a missing side,
+        self-links and duplicates carry no information and are removed.
+    -->
+    <changeSet id="rbac-1-05-role-hierarchy" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            DELETE FROM role_relation
+              WHERE parent_role_id IS NULL OR child_role_id IS NULL OR parent_role_id = child_role_id;
+            DELETE FROM role_relation a USING role_relation b
+              WHERE a.parent_role_id = b.parent_role_id AND a.child_role_id = b.child_role_id AND a.id > b.id;
+            ALTER TABLE role_relation RENAME TO role_hierarchy;
+            ALTER TABLE role_hierarchy RENAME CONSTRAINT role_relation_pkey TO role_hierarchy_pkey;
+            ALTER TABLE role_hierarchy RENAME COLUMN parent_role_id TO senior_role_id;
+            ALTER TABLE role_hierarchy RENAME COLUMN child_role_id TO junior_role_id;
+            ALTER TABLE role_hierarchy
+              ALTER COLUMN senior_role_id SET NOT NULL,
+              ALTER COLUMN junior_role_id SET NOT NULL,
+              ADD CONSTRAINT role_hierarchy_pair_key UNIQUE (senior_role_id, junior_role_id),
+              ADD CONSTRAINT role_hierarchy_not_self CHECK (senior_role_id &lt;&gt; junior_role_id);
+        </sql>
+    </changeSet>
+
+    <!-- UA: one row per user and role. -->
+    <changeSet id="rbac-1-06-user-role-unique" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            DELETE FROM user_role a USING user_role b
+              WHERE a.user_id = b.user_id AND a.role_id = b.role_id AND a.id > b.id;
+            ALTER TABLE user_role ADD CONSTRAINT user_role_user_role_key UNIQUE (user_id, role_id);
+        </sql>
+    </changeSet>
+</databaseChangeLog>

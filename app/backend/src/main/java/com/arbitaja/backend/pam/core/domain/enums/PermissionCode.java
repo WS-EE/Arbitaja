@@ -1,34 +1,32 @@
 package com.arbitaja.backend.pam.core.domain.enums;
 
-import lombok.Getter;
-
-@Getter
+/**
+ * Every permission key the code checks. A permission is one operation on one object type,
+ * named {@code OPERATION_OBJECT}; the {@code permission} table holds one row per key, inserted
+ * by Liquibase only (spec 0005, decisions/0011.*). The module enums
+ * ({@code CompetitionPermissionCode}, {@code ScoringPermissionCode}) use the same names.
+ */
 public enum PermissionCode {
-    ADMIN("ADMIN"),
-    BASIC("BASIC"),
-    VIEW_DASHBOARD("VIEW_DASHBOARD"),
-    VIEW_USERS("VIEW_USERS"),
-    EDIT_USERS("EDIT_USERS"),
-    VIEW_SIGNUPS("VIEW_SIGNUPS"),
-    ACCEPT_SIGNUPS("ACCEPT_SIGNUPS"),
-    VIEW_ROLES("VIEW_ROLES"),
-    CREATE_UPDATE_ROLES("CREATE_UPDATE_ROLES"),
-    VIEW_PERMISSIONS("VIEW_PERMISSIONS"),
-    CREATE_UPDATE_PERMISSIONS("CREATE_UPDATE_PERMISSIONS"),
-    VIEW_COMPETITIONS("VIEW_COMPETITIONS"),
-    CREATE_UPDATE_COMPETITIONS("CREATE_UPDATE_COMPETITIONS"),
-    VIEW_COMPETITORS("VIEW_COMPETITORS"),
-    CREATE_UPDATE_COMPETITORS("CREATE_UPDATE_COMPETITORS"),
-    VIEW_SCHOOLS("VIEW_SCHOOLS"),
-    CREATE_UPDATE_SCHOOLS("CREATE_UPDATE_SCHOOLS"),
-    VIEW_SCORING_DASHBOARD("VIEW_SCORING_DASHBOARD"),
-    MANAGE_SCORING_CRITERIA("MANAGE_SCORING_CRITERIA"),
-    RECORD_SCORING_RESULTS("RECORD_SCORING_RESULTS");
-
-
-    private final String code;
-
-    PermissionCode(String code) {
-        this.code = code;
-    }
+    ACCESS_ADMIN_PANEL,
+    VIEW_USERS,
+    MANAGE_USERS,
+    ASSIGN_ROLES,
+    MANAGE_API_KEYS,
+    VIEW_SIGNUPS,
+    APPROVE_SIGNUPS,
+    VIEW_ROLES,
+    MANAGE_ROLES,
+    VIEW_PERMISSIONS,
+    MANAGE_SOD_CONSTRAINTS,
+    VIEW_AUDIT_LOG,
+    VIEW_COMPETITIONS,
+    MANAGE_COMPETITIONS,
+    VIEW_COMPETITORS,
+    MANAGE_COMPETITORS,
+    VIEW_SCHOOLS,
+    MANAGE_SCHOOLS,
+    VIEW_SCORING_RESULTS,
+    VIEW_UNPUBLISHED_RESULTS,
+    MANAGE_SCORING_CRITERIA,
+    RECORD_SCORING_RESULTS
 }

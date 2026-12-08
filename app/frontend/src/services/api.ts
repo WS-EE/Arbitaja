@@ -79,9 +79,33 @@ export type ScoringCriterionUpsertRequest = components['schemas']['ScoringCriter
 export type RoleRequest = components['schemas']['CreateRoleRequest'];
 export type CreateRoleRequest = components['schemas']['CreateRoleRequest'];
 export type RoleResponse = components['schemas']['RoleResponse'];
+export type RoleHierarchyResponse = components['schemas']['RoleHierarchyResponse'];
+export type RoleRefResponse = components['schemas']['RoleRefResponse'];
 export type OverWriteRolePermissionsRequest = components["schemas"]["AddPermissionToRoleRequest"]
 
 export type PermissionResponse = components['schemas']["PermissionResponse"]
+export type RoleAssignmentResponse = components['schemas']['RoleAssignmentResponse'];
+export type RoleAssignmentRequest = components['schemas']['RoleAssignmentRequest'];
+export type SessionResponse = components['schemas']['SessionResponse'];
+export type SodConstraintResponse = components['schemas']['SodConstraintResponse'];
+export type SodConstraintRequest = components['schemas']['SodConstraintRequest'];
+export type AuditEventResponse = components['schemas']['AuditEventResponse'];
+export type AuditEventFilter = {
+  action?: AuditEventResponse['action'];
+  actor_user_id?: number;
+  target_user_id?: number;
+  role_id?: number;
+};
+
+export type ApiKeyResponse = components['schemas']['ApiKeyResponse'];
+export type CreatedApiKeyResponse = components['schemas']['CreatedApiKeyResponse'];
+export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest'];
+export type ApiKeySettingsResponse = components['schemas']['ApiKeySettingsResponse'];
+export type ApiKeyFilter = {
+  owner_user_id?: number;
+  competition_id?: number;
+  state?: ApiKeyResponse['state'];
+};
 
 export type GeneralMessageResponse = components['schemas']['GeneralMessageResponse'];
 export type ErrorResponse = components['schemas']['ErrorResponse']
@@ -108,6 +132,9 @@ export const apiClient = {
   health: (): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.get('/health')),
   auth: {
     currentUser: (): Promise<ApiResponse<UserProfileResponse>> => unwrap(api.get('/v2/user/auth')),
+    session: (): Promise<ApiResponse<SessionResponse>> => unwrap(api.get('/v2/user/me/session')),
+    setActiveRoles: (roleIds: number[]): Promise<ApiResponse<SessionResponse>> =>
+      unwrap(api.put('/v2/user/me/session/active-roles', { role_ids: roleIds })),
     login: ({ username, password, rememberMe }: { username: string, password: string, rememberMe: boolean }): Promise<ApiResponse<UserProfileResponse>> => {
       const formData = buildFormLoginPayload({ username, password, rememberMe });
       return unwrap(api.post('/login-user', formData, {
@@ -122,7 +149,11 @@ export const apiClient = {
     update: (id: number, payload: UpdateUserRequest): Promise<ApiResponse<UserProfileResponse>> => unwrap(api.put(`/v2/user/${id}`, payload)),
     delete: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/user/${id}`)),
     changePassword: (id: number, payload: ChangePasswordRequest): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.put(`/v2/user/change-password/${id}`, payload)),
-    overwriteUserRoles: (id: number, roleIds: number[]): Promise<ApiResponse<UserProfileResponse>> => unwrap(api.put(`/v2/user/${id}/roles`, { roleIds })),
+    roles: (id: number): Promise<ApiResponse<RoleAssignmentResponse[]>> => unwrap(api.get(`/v2/user/${id}/roles`)),
+    permissions: (id: number, competitionId?: number): Promise<ApiResponse<PermissionResponse[]>> =>
+      unwrap(api.get(`/v2/user/${id}/permissions${competitionId !== undefined ? `?competition_id=${competitionId}` : ''}`)),
+    overwriteUserRoles: (id: number, assignments: RoleAssignmentRequest[]): Promise<ApiResponse<UserProfileResponse>> => unwrap(api.put(`/v2/user/${id}/roles`, { assignments })),
+    addRoleAssignment: (id: number, assignment: RoleAssignmentRequest): Promise<ApiResponse<UserProfileResponse>> => unwrap(api.post(`/v2/user/${id}/roles`, assignment)),
     adminCreate: (payload: SignupRequest): Promise<ApiResponse<UserProfileResponse>> => unwrap(api.post('/v2/user/admin-create', payload)),
     signup: (payload: SignupRequest): Promise<ApiResponse<SignupResponse>> => unwrap(api.post('/v2/signup', payload)),
     signupList: (params: PageParams = {}): Promise<ApiResponse<PagedResponse<SignupResponse>>> => unwrap(api.get(`/v2/signup/signup${toQueryString(params)}`)),
@@ -170,6 +201,12 @@ export const apiClient = {
       removeFromCompetition: (criterionId: number, competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/criteria/${criterionId}/competitions/${competitionId}`)),
     },
   },
+  sodConstraints: {
+    list: (): Promise<ApiResponse<SodConstraintResponse[]>> => unwrap(api.get('/v2/sod-constraints')),
+    create: (payload: SodConstraintRequest): Promise<ApiResponse<SodConstraintResponse>> => unwrap(api.post('/v2/sod-constraints', payload)),
+    update: (id: number, payload: SodConstraintRequest): Promise<ApiResponse<SodConstraintResponse>> => unwrap(api.put(`/v2/sod-constraints/${id}`, payload)),
+    delete: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/sod-constraints/${id}`)),
+  },
   roles: {
     list: (params: PageParams = {}): Promise<ApiResponse<PagedResponse<RoleResponse>>> => unwrap(api.get(`/v2/roles${toQueryString(params)}`)),
     byId: (id: number): Promise<ApiResponse<RoleResponse>> => unwrap(api.get(`/v2/roles/${id}`)),
@@ -177,6 +214,40 @@ export const apiClient = {
     update: (id: number, payload: RoleRequest): Promise<ApiResponse<RoleResponse>> => unwrap(api.put(`/v2/roles/${id}`, payload)),
     delete: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/roles/${id}`)),
     overwriteRolePermissions: (roleId: number, payload: OverWriteRolePermissionsRequest): Promise<ApiResponse<RoleResponse>> => unwrap(api.put(`/v2/roles/${roleId}/permissions`, payload)),
+    users: (id: number, inherited = false): Promise<ApiResponse<RoleAssignmentResponse[]>> =>
+      unwrap(api.get(`/v2/roles/${id}/users${inherited ? '?inherited=true' : ''}`)),
+    permissions: (id: number, inherited = false): Promise<ApiResponse<PermissionResponse[]>> =>
+      unwrap(api.get(`/v2/roles/${id}/permissions${inherited ? '?inherited=true' : ''}`)),
+    hierarchy: (id: number): Promise<ApiResponse<RoleHierarchyResponse>> => unwrap(api.get(`/v2/roles/${id}/hierarchy`)),
+    setJuniors: (id: number, juniorRoleIds: number[]): Promise<ApiResponse<RoleHierarchyResponse>> =>
+      unwrap(api.put(`/v2/roles/${id}/juniors`, { junior_role_ids: juniorRoleIds })),
+  },
+  audit: {
+    list: (params: PageParams & AuditEventFilter = {}): Promise<ApiResponse<PagedResponse<AuditEventResponse>>> => {
+      const filters = (['action', 'actor_user_id', 'target_user_id', 'role_id'] as const)
+        .filter((key) => params[key] !== undefined && params[key] !== null)
+        .map((key) => `${key}=${encodeURIComponent(String(params[key]))}`);
+      const base = toQueryString(params);
+      const query = filters.length ? (base ? `${base}&` : '?') + filters.join('&') : base;
+      return unwrap(api.get(`/v2/audit-events${query}`));
+    },
+  },
+  apiKeys: {
+    settings: (): Promise<ApiResponse<ApiKeySettingsResponse>> => unwrap(api.get('/v2/api-keys/settings')),
+    listOwn: (): Promise<ApiResponse<ApiKeyResponse[]>> => unwrap(api.get('/v2/user/me/api-keys')),
+    createOwn: (payload: CreateApiKeyRequest): Promise<ApiResponse<CreatedApiKeyResponse>> => unwrap(api.post('/v2/user/me/api-keys', payload)),
+    revokeOwn: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/user/me/api-keys/${id}`)),
+    listForUser: (userId: number): Promise<ApiResponse<ApiKeyResponse[]>> => unwrap(api.get(`/v2/user/${userId}/api-keys`)),
+    createForUser: (userId: number, payload: CreateApiKeyRequest): Promise<ApiResponse<CreatedApiKeyResponse>> => unwrap(api.post(`/v2/user/${userId}/api-keys`, payload)),
+    revokeForUser: (userId: number, id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/user/${userId}/api-keys/${id}`)),
+    list: (params: PageParams & ApiKeyFilter = {}): Promise<ApiResponse<PagedResponse<ApiKeyResponse>>> => {
+      const filters = (['owner_user_id', 'competition_id', 'state'] as const)
+        .filter((key) => params[key] !== undefined && params[key] !== null)
+        .map((key) => `${key}=${encodeURIComponent(String(params[key]))}`);
+      const base = toQueryString(params);
+      const query = filters.length ? (base ? `${base}&` : '?') + filters.join('&') : base;
+      return unwrap(api.get(`/v2/api-keys${query}`));
+    },
   },
   permissions: {
     list: (): Promise<ApiResponse<PermissionResponse[]>> => unwrap(api.get('/v2/permissions')),

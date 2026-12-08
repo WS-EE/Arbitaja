@@ -8,6 +8,9 @@ import lombok.NonNull;
  */
 public interface CompetitionPermissionGatewayPort {
 
-    boolean userHasPermissions(@NonNull String username, @NonNull CompetitionPermissionCode[] permissions);
+    /**
+     * Delegates to PAM's CheckAccess ({@code competitionId} {@code null} = global scope).
+     */
+    boolean userHasPermissions(@NonNull String username, @NonNull CompetitionPermissionCode[] permissions, Integer competitionId);
 }
 

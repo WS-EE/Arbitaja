@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import logo from '@/assets/media/logo.svg'
 import { useUserStore } from '@/stores/userStore'
+import RoleSwitcher from '@/components/generic/roleSwitcher.vue'
 import { apiClient } from '@/services/api'
 import { COPYRIGHT_HEADER } from '@/config'
 
@@ -13,7 +14,7 @@ const router = useRouter()
 const isLinkActive = (routePath: string) => route.path === routePath
 
 const isLoggedIn = computed(() => userStore.isAuthenticated)
-const isUserAdmin = computed(() => userStore.hasPrivilege('ADMIN'))
+const isUserAdmin = computed(() => userStore.hasPrivilege('ACCESS_ADMIN_PANEL'))
 
 const userLogout = async () => {
     try {
@@ -130,25 +131,28 @@ const userLogout = async () => {
                         </li>
                     </ul>
                     <div class="row ms-auto flex-row-reverse">
-                        <div class="col-4 col-sm-4 d-flex justify-content-center align-items-center m-1"
-                            :class="[
-                                (isLoggedIn) ? 'col-4 col-sm-4' : 'col-6 col-sm-6'
+                        <div class="col-2 d-flex justify-content-center align-items-center m-1 me-4"
+                        :class="[
+                                (isLoggedIn) ? 'col-2' : 'col-4'
                             ]"
                         >
                             <button v-if="isLoggedIn" type="button" class="btn btn-outline-dark" @click="userLogout">Logout</button>
                             <RouterLink  v-if="!isLoggedIn" class="btn btn-outline-dark align-content-center" to="/login">Login</RouterLink>
                         </div>
-                        <div class="col-2 col-sm-2 d-flex justify-content-center nav-item rounded align-items-center m-1">
+                        <div v-if="isLoggedIn && userStore.switchableRoles.length" class="col-auto d-flex justify-content-center align-items-center m-1">
+                            <RoleSwitcher />
+                        </div>
+                        <div class="col-auto d-flex justify-content-center nav-item rounded align-items-center m-1">
                             <button type="button" class="btn github align-content-center nav-link rounded" data-bs-toggle="modal" data-bs-target="#LicenseBackdrop">
                                 <i class="bi bi-pen"></i>
                             </button>
                         </div>
-                        <div class="col-2 col-sm-2 d-flex justify-content-center nav-item rounded align-items-center m-1">
+                        <div class="col-auto d-flex justify-content-center nav-item rounded align-items-center m-1">
                             <button type="button" class="btn rounded nav-link align-content-center github" data-bs-toggle="modal" data-bs-target="#github-modal">
                                 <i class="bi bi-github"></i>
                             </button>
                         </div>
-                        <div class="col-2 col-sm-2 d-flex rounded justify-content-center align-items-center m-1"
+                        <div class="col-auto d-flex rounded justify-content-center align-items-center m-1"
                             v-if="isLoggedIn"
                             :class="[
                                 (isLoggedIn) ? 'nav-item' : '',

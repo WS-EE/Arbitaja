@@ -29,6 +29,10 @@ public class UpdateUserRequest {
 
     @JsonProperty("school_id")
     private Integer schoolId;
+
+    /** Only users with MANAGE_USERS may change it; leave it out to keep the current value. */
+    @JsonProperty("login_enabled")
+    private Boolean loginEnabled;
 }
 
 

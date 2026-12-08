@@ -30,6 +30,9 @@ public interface UserRepositoryPort {
      */
     Optional<User> findByUsername(@NonNull String username);
 
+    /** The user's id, without loading the user. */
+    Optional<Integer> findIdByUsername(@NonNull String username);
+
     /**
      * Find all users
      *

@@ -1,5 +1,6 @@
 package com.arbitaja.backend.scoring.adapter.in.web.dashboard;
 
+import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringExceptionHandler;
 import com.arbitaja.backend.scoring.adapter.in.web.dashboard.dto.response.CompetitionScoringCriteriaResultsResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.dashboard.dto.response.CompetitorCriteriaResultsResponse;
@@ -25,6 +26,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.LinkedHashSet;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -87,7 +89,7 @@ class ScoringDashboardControllerV2IT {
 
     @Test
     void getCriteriaResultsReturnsForbiddenWhenScoresUnpublished() throws Exception {
-        when(checkScoringPermissionUseCase.userIsAdmin("alice")).thenReturn(false);
+        when(checkScoringPermissionUseCase.assertUserHasPermissions(eq("alice"), any(ScoringPermissionCode[].class), eq(1))).thenReturn(false);
         when(getScoringDashboardUseCase.getCriteriaResultsForCompetition(eq(1), eq(false)))
             .thenThrow(ForbiddenException.scoresNotPublished());
 
@@ -103,7 +105,7 @@ class ScoringDashboardControllerV2IT {
         CompetitionScoringCriteriaResultsResponse response =
             new CompetitionScoringCriteriaResultsResponse(1, "Final", new LinkedHashSet<>());
 
-        when(checkScoringPermissionUseCase.userIsAdmin("alice")).thenReturn(true);
+        when(checkScoringPermissionUseCase.assertUserHasPermissions(eq("alice"), any(ScoringPermissionCode[].class), eq(1))).thenReturn(true);
         when(getScoringDashboardUseCase.getCriteriaResultsForCompetition(1, true)).thenReturn(domain);
         when(mapper.toResponse(domain)).thenReturn(response);
 
@@ -119,7 +121,7 @@ class ScoringDashboardControllerV2IT {
         CompetitorCriteriaResultsResponse response =
             new CompetitorCriteriaResultsResponse(10, "alice", new LinkedHashSet<>());
 
-        when(checkScoringPermissionUseCase.userIsAdmin("alice")).thenReturn(true);
+        when(checkScoringPermissionUseCase.assertUserHasPermissions(eq("alice"), any(ScoringPermissionCode[].class), eq(1))).thenReturn(true);
         when(getScoringDashboardUseCase.getCriteriaResultsForCompetitor(1, 10, true)).thenReturn(domain);
         when(mapper.toResponse(domain)).thenReturn(response);
 

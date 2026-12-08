@@ -1,6 +1,5 @@
 package com.arbitaja.backend.pam.adapter.out.persistence.entity;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -19,7 +18,7 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(of = "id")
-@ToString
+@ToString(exclude = {"rolePermissions", "userRoles"})
 public class RoleJpaEntity {
 
     @Id
@@ -30,28 +29,28 @@ public class RoleJpaEntity {
     @NonNull
     private String name;
 
-    @Schema(hidden = true)
+    @Column(name = "description")
+    private String description;
+
+    @Column(name = "is_system", nullable = false)
+    private boolean system;
+
+    /** {@code global}, {@code competition} or {@code any}. */
+    @Builder.Default
+    @Column(name = "assignable_scope", nullable = false)
+    private String assignableScope = "global";
+
     @Column(name = "created_at")
     private Timestamp createdAt;
 
-    @Schema(hidden = true)
     @Column(name = "changed_at")
     private Timestamp changedAt;
 
     @Builder.Default
-    @OneToMany(mappedBy = "parentRole", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    private Set<RoleRelationJpaEntity> parentRoleRelations = new LinkedHashSet<>();
-
-    @Builder.Default
-    @OneToMany(mappedBy = "childRole", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    private Set<RoleRelationJpaEntity> childRoleRelations = new LinkedHashSet<>();
-
-    @Builder.Default
-    @OneToMany(mappedBy = "role", cascade = CascadeType.PERSIST, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "role", fetch = FetchType.EAGER)
     private Set<RolePermissionJpaEntity> rolePermissions = new LinkedHashSet<>();
 
     @Builder.Default
-    @OneToMany(mappedBy = "role", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "role", fetch = FetchType.LAZY)
     private Set<UserRoleJpaEntity> userRoles = new LinkedHashSet<>();
 }
-

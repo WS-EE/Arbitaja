@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0005, phase 3: personal API keys replace the shared API_KEY.
+    api_key becomes the one credential table (api_token was never used and is dropped),
+    script accounts can be kept from logging in with a password (login_enabled), and the
+    scorer role and MANAGE_API_KEYS permission are added.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="rbac-3-01-user-login-enabled" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE "user" ADD COLUMN login_enabled boolean NOT NULL DEFAULT true;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE "user" DROP COLUMN login_enabled;</sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        api_key replaces api_token. No endpoint ever wrote api_token, so the precondition only
+        stops if someone filled it by hand: those rows would be lost.
+    -->
+    <changeSet id="rbac-3-02-api-key" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 3: the unused api_token table has rows. Personal API keys replace it, and those rows can't be converted. Empty api_token (and clear user.default_token_id, scoring_agent.token_id and agent_proxy.token_id), then restart.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM api_token</sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE TABLE api_key (
+              id serial PRIMARY KEY,
+              user_id integer NOT NULL REFERENCES "user" (id),
+              name varchar(255) NOT NULL,
+              key_hash char(64) NOT NULL UNIQUE,
+              key_prefix varchar(16) NOT NULL,
+              competition_id integer REFERENCES competition (id),
+              created_by_user_id integer REFERENCES "user" (id),
+              created_at timestamptz NOT NULL DEFAULT now(),
+              expires_at timestamptz NOT NULL,
+              last_used_at timestamptz,
+              revoked_at timestamptz,
+              CONSTRAINT api_key_expires_after_created CHECK (expires_at &gt; created_at)
+            );
+            CREATE INDEX api_key_user_id_idx ON api_key (user_id);
+
+            ALTER TABLE scoring_agent DROP CONSTRAINT fkeqdigjfiu2353hfq1ywcijhvg,
+              ADD CONSTRAINT scoring_agent_api_key_fk FOREIGN KEY (token_id) REFERENCES api_key (id);
+            ALTER TABLE agent_proxy DROP CONSTRAINT fkohelybcm1rhc904atew1muyr,
+              ADD CONSTRAINT agent_proxy_api_key_fk FOREIGN KEY (token_id) REFERENCES api_key (id);
+            ALTER TABLE "user" DROP COLUMN default_token_id;
+            DROP TABLE api_token;
+        </sql>
+    </changeSet>
+
+    <!--
+        MANAGE_API_KEYS goes to every role that manages users (the old EDIT_USERS); the scorer
+        system role holds only RECORD_SCORING_RESULTS, for script accounts and people who
+        record points with a key.
+    -->
+    <changeSet id="rbac-3-03-api-key-permission-and-scorer" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 3: a role named 'scorer' already exists. Rename it, then restart; the system adds its own scorer role.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM role WHERE name = 'scorer'</sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('MANAGE_API_KEYS', 'Manage API keys', 'manage', 'api_key', false,
+               'Create and revoke other users'' API keys, and see every key')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT DISTINCT rp.role_id, (SELECT id FROM permission WHERE key = 'MANAGE_API_KEYS')
+              FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
+              WHERE p.key = 'MANAGE_USERS'
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+            INSERT INTO role (name, description, is_system, assignable_scope, created_at, changed_at)
+              VALUES ('scorer', 'Records points with a personal API key.', true, 'any', now(), now());
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name = 'scorer' AND p.key = 'RECORD_SCORING_RESULTS';
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -1,12 +1,13 @@
 # Security
 
-Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.API_KEY`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `scoring/adapter/in/web/security/ApiKeyFilter`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-06
+Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-07
 
 ## How requests are let in
 
 1. **Public paths** (below) need no login.
-2. **Every other path** needs a login session. A request without one gets `401 {"error":"Unauthorized","message":"Authentication required"}`. It is never redirected to a login page; see `.ai/decisions/0005.*`.
-3. **Permission keys.** Most endpoints then check the user's permission keys and answer `403` if they lack them; see [admin/users-roles-permissions.md](admin/users-roles-permissions.md).
+2. **`POST /v2/scoring/history`** needs a personal API key in the `X-API-KEY` header instead of a login (see [The API keys](#the-api-keys)).
+3. **Every other path** needs a login session. A request without one gets `401 {"error":"Unauthorized","message":"Authentication required"}`. It is never redirected to a login page; see `.ai/decisions/0005.*`.
+4. **Permission keys.** Most endpoints then check the user's permission keys and answer `403` if they lack them; see [admin/users-roles-permissions.md](admin/users-roles-permissions.md).
 
 ## Public paths (`app.public-apis`)
 
@@ -14,9 +15,8 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 | :--- | :--- |
 | `/login-user` | logging in |
 | `/v2/signup` | anyone can ask for an account. Listing and approving signups needs a login and permission keys. |
-| `/v2/scoring/history` | external tools record scores. Protected by the `X-API-KEY` header instead of a login. |
-| `/v2/scoring/dashboard/**` | the public score chart. The per-criterion results under it still need a login and `VIEW_SCORING_DASHBOARD`. |
-| `/v2/competition/**` | anyone can list and open competitions. Changing them needs a login and `CREATE_UPDATE_COMPETITIONS`. |
+| `/v2/scoring/dashboard/**` | the public score chart. The per-criterion results under it still need a login and `VIEW_SCORING_RESULTS`. |
+| `/v2/competition/**` | anyone can list and open competitions. Changing them needs a login and `MANAGE_COMPETITIONS`. |
 | `/swagger`, `/swagger-ui/**`, `/api-docs/**` | API documentation. The prod nginx doesn't forward these paths, so they can't be reached in production. |
 | `/health` | the health check |
 
@@ -34,12 +34,18 @@ The request is refused either way. The wrong status codes are a known bug; see `
 - **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. If `APP_REMEMBER_ME_KEY` is unset, the backend uses a built-in default, so **always set it**.
 - Passwords are stored as bcrypt hashes.
 - The backend logs each login attempt's username, never the password.
+- A user whose **Can log in with a password** is off (`login_enabled = false`, for script accounts) gets `401` on login. Their API keys still work.
 
-## The API key
+## The API keys
 
-- **One key per server.** `X-API-KEY` must equal `API_KEY` on every request under `/v2/scoring/history`.
-- **What it allows.** The key allows only recording scores, but in any competition that is running.
-- **Keep it secret.** Treat it like a password and change it if it leaks ([operations/maintenance.md](operations/maintenance.md)).
+Scores are recorded with **personal API keys** ([app/add_history.md](app/add_history.md)). There is no shared server key.
+
+- **Each key belongs to one user** and records scores as that user, within that user's permissions: the user needs `RECORD_SCORING_RESULTS`, checked on every request. The scoring history records who added each score.
+- **Only one endpoint.** `common/security/ApiKeyAuthenticationFilter` reads `X-API-KEY` only on `POST /v2/scoring/history`. It authenticates that one request and creates no session. On every other path the header is ignored, so a key can't log in or call anything else. That endpoint, in turn, accepts only a key: a request without one gets `401`, even with a login session.
+- **Stored as a hash.** The server keeps the SHA-256 hash of each key and its first 12 characters for display. The full key is shown once, when it is created.
+- **Bounded.** Every key expires: 90 days by default, at most 365, and each user may have 10 active keys ([operations/configuration.md](operations/configuration.md)). A key can also be limited to one competition.
+- **Who manages them.** Users with `RECORD_SCORING_RESULTS` create keys for themselves and revoke their own. Admins with `MANAGE_API_KEYS` create and revoke anyone's keys and see every key under **Admin → Users → API keys**. Creating and revoking keys is in the audit log.
+- **It stops at once** when the key is revoked or expires, when its user loses `RECORD_SCORING_RESULTS`, or when the user is deleted (their keys are deleted with them).
 
 ## CORS
 
@@ -52,7 +58,7 @@ The production site is same-origin (the frontend and `/api` are served from one 
 
 ## Before going live
 
-- [ ] Set strong values for `POSTGRES_PASSWORD`, `ADMIN_PASSWORD`, `API_KEY` and `APP_REMEMBER_ME_KEY` **before the first start** ([operations/configuration.md](operations/configuration.md)).
+- [ ] Set strong values for `POSTGRES_PASSWORD`, `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` **before the first start** ([operations/configuration.md](operations/configuration.md)).
 - [ ] Delete or re-password the seeded test accounts, `competitor` (password `123`) and `noRolesTestUser` (password `123`). The seed data is applied in every environment, production included.
 - [ ] Serve the site only over HTTPS through the reverse proxy ([operations/deployment.md](operations/deployment.md)), and keep port 8080 closed to the outside.
 - [ ] Use the `prod` profile. The `dev` profile exposes Swagger and the Vite dev server.

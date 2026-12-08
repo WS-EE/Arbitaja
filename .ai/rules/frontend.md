@@ -29,7 +29,7 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 - `src/services/api.ts`:
   - re-exports the schema types under friendly names (`export type CompetitionResponse = components['schemas']['CompetitionResponse']`)
   - defines `PagedResponse<T>` / `PageParams` (`search`, `page`, `size`, `sort`, `status`)
-  - exposes `apiClient`, which is grouped by area: `auth`, `users`, `schools`, `competitions`, `competitors`, `scoring.dashboard`, `scoring.criteria`, `roles`, `permissions`, `health`
+  - exposes `apiClient`, which is grouped by area: `auth`, `users`, `schools`, `competitions`, `competitors`, `scoring.dashboard`, `scoring.criteria`, `roles`, `sodConstraints`, `audit`, `apiKeys`, `permissions`, `health`
   - every method returns `Promise<ApiResponse<T>>`, a discriminated union `{ success: true, data } | { success: false, error: ApiError }`. Methods **never throw** on HTTP errors, and `unwrap` always fills `error.error` and `error.message` (also for network errors and non-JSON bodies such as nginx's 502 page).
   - **Always check `response.success`** before showing success; ignoring the result shows "success" on a 403/409.
 - Calling pattern in components:
@@ -44,10 +44,13 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 
 ## Auth and permissions
 
-- The backend session cookie is the source of truth. The client keeps a copy of the user in the **Pinia store** `src/stores/userStore.ts` (`id`, `username`, `roles`, `permissions`, `personal_data`). `id === 0` means "not logged in".
+- The backend session cookie is the source of truth. The client keeps a copy of the user in the **Pinia store** `src/stores/userStore.ts` (`id`, `username`, `roles`, `permissions`, `personal_data`, `competitionPermissions`). `id === 0` means "not logged in".
   - `isAuthenticated` is true when `id !== 0`.
-  - `hasPrivilege(key)` returns true if `permissions` contains that **permission key** (`'ADMIN'`, `'VIEW_USERS'`, …; the same names as the backend `PermissionCode`).
-- `src/composables/useAuthRehydrate.ts`: `ensureAuthRehydrated({ force? })` calls `GET /v2/user/auth` once, de-duplicates concurrent calls, and fills or clears the store. `main.ts` awaits it **before mounting the app**.
+  - `hasPrivilege(key, competitionId?)` returns true if the user holds that **permission key** (`'ACCESS_ADMIN_PANEL'`, `'VIEW_USERS'`, …; the same names as the backend `PermissionCode`). Pass the competition id for anything that belongs to one competition: then `competitionPermissions[id]` is used when present (a competition role such as `judge`, or the conflict-of-interest rule), else the global `permissions`.
+  - The store's `permissions` and `competitionPermissions` come from `GET /v2/user/me/session` (`applySession`). The profile's `permissions` (`/v2/user/auth`, `/v2/user/{id}`) are the user's global keys from every role they hold: they miss competition keys and count roles switched off in the session, so never overwrite the store's with them (see `userProfileView`).
+  - `switchableRoles` / `activeRoleIds`: roles from dynamic separation-of-duties sets; `components/generic/roleSwitcher.vue` in `navBar` switches them (`apiClient.auth.setActiveRoles`) and applies the returned session.
+  - `hasPrivilegeInAnyScope(key)` is true if the key is held globally or in any competition (e.g. whether a judge may create an API key at all).
+- `src/composables/useAuthRehydrate.ts`: `ensureAuthRehydrated({ force? })` calls `GET /v2/user/auth`, then `GET /v2/user/me/session` for the keys, once, de-duplicates concurrent calls, and fills or clears the store. `main.ts` awaits it **before mounting the app**.
 - Login (`components/login/LoginPage.vue`) calls `apiClient.auth.login`, which posts form-urlencoded data to `/login-user`, then re-hydrates. Logout calls `apiClient.auth.logout()` and clears the store.
 - `App.vue` polls `apiClient.health()` every 2 s and shows "Loading backend" until it gets a response. If it never stops, check `VITE_APP_API_ENDPOINT` is `api/` (see deployment.md).
 
@@ -56,8 +59,8 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 - Typed route meta (declared with `declare module 'vue-router'`): `requiresAuth?: boolean` and `requiresPrivilege?: string`.
 - Only the login and home pages are imported eagerly; every other route uses `component: () => import(...)` so ECharts and admin pages are separate chunks. Add new routes the same way.
 - Login returns to `?redirect=` only when it is an internal path (starts with `/`, not `//`).
-- The global `beforeEach` guard re-hydrates auth if needed. Unauthenticated users go to `/login?redirect=<path>`; users missing `requiresPrivilege` go to `/?forbidden=1`.
-- The `/admin/` tree has `meta: { requiresPrivilege: 'ADMIN' }`, and its children inherit it. To gate a page or button on a finer permission, use `requiresPrivilege: 'VIEW_USERS'` on the route or `userStore.hasPrivilege('...')` in the template. The backend enforces the same keys anyway. What each key allows is in `docs/admin/users-roles-permissions.md`. Screen names and flows that admins follow are described in `docs/admin/running-a-competition.md`; update it when you rename or move admin screens or fields.
+- The global `beforeEach` guard re-hydrates auth if needed. Unauthenticated users go to `/login?redirect=<path>`; users missing the `requiresPrivilege` of **any matched route** (parent or child) go to `/?forbidden=1`. It checks `to.matched`, not `to.meta`, because a child's meta replaces its parent's key in `to.meta`.
+- The `/admin/` tree has `meta: { requiresPrivilege: 'ACCESS_ADMIN_PANEL' }`, and its children inherit it. To gate a page or button on a finer permission, use `requiresPrivilege: 'VIEW_USERS'` on the route or `userStore.hasPrivilege('...')` in the template. The backend enforces the same keys anyway. What each key allows is in `docs/admin/users-roles-permissions.md`. Screen names and flows that admins follow are described in `docs/admin/running-a-competition.md`; update it when you rename or move admin screens or fields.
 - Layout trees:
   - `/login` → `/login/1` login, `/login/2` signup
   - `/` (user layout, `navBar`) → `/home` (competition dashboard), `/userProfile`, `/competition/:id`
@@ -66,11 +69,17 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
     - `schools`
     - `criteria/` (list, `new`, `edit/:id`)
     - `users/`: `user`, `user_new`, `user_edit/:id`, `role`, `role_new`, `role_edit/:id`, `signup`
+    - `audit` (audit log, `VIEW_AUDIT_LOG`)
+    - `separation-of-duties` (static and dynamic sets, `VIEW_ROLES`; changing them `MANAGE_SOD_CONSTRAINTS`; `views/adminViews/roles/sodConstraintsView.vue`)
+    - `api-keys` (every API key, `MANAGE_API_KEYS`; `views/adminViews/apiKeys/adminApiKeysView.vue`)
   - any other path → `notFoundView`
 
 ## Structure and UI conventions
 
 - `views/` holds route shells and whole pages (newer admin pages like `adminCriteriasView`, `editRolesView` and `adminCompetitionsView` contain their logic directly). `components/admin/…` and `components/generic/…` hold reusable pieces. `components/generic/competitions/competitionShow.vue` is shared by the user and admin competition routes.
+- The role editors (`addRoleView`, `editRolesView`) group permissions by object type with `src/utils/permissions.ts`, and set where the role may be assigned (`assignable_scope`, `roleScopeOptions`); in competition scope, non-scopable permissions are dimmed and can't be added (`allowedInScope`). `editRolesView` also edits the roles it **Inherits** (`apiClient.roles.setJuniors`), lists the roles that inherit it, and badges permissions the role has only through inheritance (`roles.permissions(id, true)`). System roles (`is_system`) show a badge, have no Delete button and can't be renamed. `editRolesView` lists the role's users (with `VIEW_USERS`).
+- The user editor (`components/generic/userEdit/userProfile.vue`) edits roles with `ASSIGN_ROLES`, `VIEW_ROLES` and `VIEW_USERS` (saving replaces every assignment, so it must load the current ones, competition assignments included, first): checkboxes for roles assignable globally, and a list plus a role-and-competition picker for competition assignments. It shows who granted each role. The backend's escalation, self-assignment and lock-out refusals arrive as the alert message. With `MANAGE_USERS` it shows the **Can log in with a password** checkbox (`login_enabled`, sent only when the loaded user has the field, i.e. on the admin page).
+- **API keys:** `components/generic/apiKeys/apiKeysCard.vue` lists, creates and revokes one user's keys. `userProfile.vue` renders it for your own profile (no `userId`: the `/v2/user/me/api-keys` endpoints; creating needs `RECORD_SCORING_RESULTS`) and, with `MANAGE_API_KEYS`, for another user. The secret is shown once after creating, in a copy box; never store it in the Pinia store or anywhere else.
 - **Paged tables** use `src/composables/usePagedList.ts`: pass it an `apiClient.<x>.list` function and it gives you `items`, `search` + `onSearchInput` (300 ms debounce), `page` / `goToPage`, `pageSize`, `sortField` / `sortDir` / `setSort`, `isLoading`, `error`, `load`. Render the pager with `components/generic/PaginationControls.vue`. Call `load()` in `onMounted`.
 - **Live refresh** (dashboard and chart) uses `useAutoRefresh(callback, intervalRef, enabledRef)`.
 - **Alerts:** there is one app-wide alert, `components/generic/globalAlert.vue`, rendered in `App.vue`. Components call it with `import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'` and `showAlert(message, type, timeout = 3000)`. Because the alert doesn't live inside the calling component, it stays visible when that component is unmounted right after (a list reloading behind `v-if="isLoading"`, a route change). A per-component alert lost those messages. The alert renders **plain text** (`white-space: pre-line`): use `\n` for line breaks, never HTML. Messages often contain user data (usernames, names, server errors), so rendering them as HTML was a stored-XSS hole (see `decisions/0006.*`). Errors usually use `'danger', 9000`. Timeout `0` keeps the alert on screen.
@@ -81,6 +90,8 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `
 - Use `useRouter()` / `useRoute()` in components (once, in setup), not `import router from '@/router'`.
 - The competition page (`components/generic/competitions/competitionShow.vue`) fetches the dashboard history once and passes `results` to the chart and table, which only render. Auto refresh uses `useAutoRefresh`, which starts immediately when enabled.
   - The table's expandable rows (`competitorCriteriaResults.vue`) are the one exception: each open row loads `GET …/criteria/competitor/{id}` itself, and reloads when `competitionShow` bumps `refreshKey` after a successful history load.
-  - `competitionShow` offers the rows only when the call will succeed (`VIEW_SCORING_DASHBOARD`, and `publish_scores` or `ADMIN`), so viewers never see a 403.
+  - The rows show a **Recorded by** column only when the backend filled `recorded_by` (viewers with `VIEW_UNPUBLISHED_RESULTS`); the frontend has no permission logic for it.
+  - `competitionShow` offers the rows only when the call will succeed (`VIEW_SCORING_RESULTS`, and `publish_scores` or `VIEW_UNPUBLISHED_RESULTS`, both checked **in that competition**), so viewers never see a 403.
+- The competition form (`components/admin/competitions/addEditCompetition.vue`) lists every user as organizer (the field grants nothing) and, with `ASSIGN_ROLES` and `VIEW_ROLES`, offers **Make this person the organiser**, which posts an `organiser` assignment for the competition after a successful save.
 - App constants (`APP_VERSION = 'devel-build'`, `COPYRIGHT_HEADER`) live in `src/config.ts`.
 - File names are mostly camelCase, with some PascalCase and some odd but existing spellings (`CriteriaTabel.vue`, `EditCriterias/`, `singupApproveView.vue`). Keep names as they are unless the task is renaming.

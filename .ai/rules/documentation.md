@@ -40,7 +40,7 @@ A rule that needs a reference fact links to the `docs/` page instead of copying 
 | deletes, or an `EntityInUseException` message | `docs/admin/deleting-things.md` |
 | `PermissionCode`, a `@Requires*Permission` annotation, seeded roles, the admin route guard | `docs/admin/users-roles-permissions.md` |
 | competition fields, `score_showtime` or `publish_scores` handling, the dashboard, admin competition screens | `docs/admin/running-a-competition.md`, `docs/judge/recording-points.md` |
-| `POST /v2/scoring/history` (controller, DTOs, `ApiKeyFilter`, `RecordScoringHistoryService`). Outside scripts depend on it. | `docs/app/add_history.md` |
+| `POST /v2/scoring/history` (controller, DTOs, `ApiKeyAuthenticationFilter`, `RecordScoringHistoryService`), or the API key endpoints and settings. Outside scripts depend on them. | `docs/app/add_history.md`, `docs/security.md` |
 | `app.public-apis`, `SecurityConfig`, the permission aspects, cookies, CORS | `docs/security.md` |
 | `.env-example`, `application.yaml`, `dev.env` | `docs/operations/configuration.md` |
 | `docker-compose.yaml`, `docker-build/**`, `/health` | `docs/operations/deployment.md`, `docs/operations/maintenance.md` |

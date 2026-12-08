@@ -1,6 +1,8 @@
 package com.arbitaja.backend.scoring.core.application.history;
 
+import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.scoring.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.scoring.core.domain.exception.ValidationException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
@@ -10,6 +12,7 @@ import com.arbitaja.backend.scoring.core.port.out.criterion.ScoringCriterionRepo
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitorLookupPort;
+import com.arbitaja.backend.scoring.core.port.out.security.ScoringPermissionGatewayPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,7 +25,8 @@ import java.time.Instant;
 /**
  * Application service for recording new scoring history entries.
  *
- * <p>Validates that the competition exists and is active, that the criterion exists, the points are within the criterion's bounds, and that the
+ * <p>Checks the key first: its competition limit, and RECORD_SCORING_RESULTS for its user in the
+ * competition (CheckAccess). Then validates that the competition exists and is active, that the criterion exists, the points are within the criterion's bounds, and that the
  * competitor is enrolled in the competition.</p>
  */
 @Service
@@ -33,11 +37,21 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
     private final ScoringCompetitorLookupPort competitorLookup;
     private final ScoringCriterionRepositoryPort scoringCriterionRepository;
     private final ScoringHistoryRepositoryPort scoringHistoryRepository;
+    private final ScoringPermissionGatewayPort permissionGateway;
     private final Clock clock;
 
     @Override
     @Transactional
     public ScoringHistoryEntry recordScore(@NonNull RecordScoringCommand command) {
+        // RBAC first (spec 0005): the key's competition limit, then CheckAccess for its user.
+        if (command.getCompetitionLimit() != null && !command.getCompetitionLimit().equals(command.getCompetitionId())) {
+            throw ForbiddenException.keyLimitedToOtherCompetition(command.getCompetitionLimit());
+        }
+        if (!permissionGateway.userHasPermissions(command.getRecordedByUsername(),
+            new ScoringPermissionCode[]{ScoringPermissionCode.RECORD_SCORING_RESULTS}, command.getCompetitionId())) {
+            throw ForbiddenException.cannotRecordIn(command.getCompetitionId());
+        }
+
         ScoringCompetition competition = competitionLookup.findById(command.getCompetitionId())
             .orElseThrow(() -> EntityNotFoundException.competition(command.getCompetitionId()));
         ScoringCriterion criterion = scoringCriterionRepository.findById(command.getScoringCriterionId())
@@ -68,6 +82,7 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
             .scoringCriterionName(criterion.getName())
             .pointsGiven(command.getPoints())
             .createdAt(Timestamp.from(now))
+            .addedByUserId(command.getRecordedByUserId())
             .build();
 
         return scoringHistoryRepository.save(entry);

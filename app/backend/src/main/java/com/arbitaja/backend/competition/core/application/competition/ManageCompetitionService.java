@@ -128,6 +128,14 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
         if (competitionRepository.hasScoringHistory(id)) {
             throw EntityInUseException.competitionHasScores(competition.getName());
         }
+        long assignments = competitionRepository.countRoleAssignments(id);
+        if (assignments > 0) {
+            throw EntityInUseException.competitionHasRoleAssignments(competition.getName(), assignments);
+        }
+        long activeKeys = competitionRepository.countActiveApiKeys(id);
+        if (activeKeys > 0) {
+            throw EntityInUseException.competitionHasActiveApiKeys(competition.getName(), activeKeys);
+        }
         competitionRepository.deleteById(id);
     }
 

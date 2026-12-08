@@ -9,12 +9,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class ScoringHistoryWebMapper {
 
-    public RecordScoringHistoryUseCase.RecordScoringCommand toCommand(AddScoringHistoryRequest request) {
+    public RecordScoringHistoryUseCase.RecordScoringCommand toCommand(AddScoringHistoryRequest request,
+                                                                     Integer recordedByUserId,
+                                                                     String recordedByUsername,
+                                                                     Integer competitionLimit) {
         return RecordScoringHistoryUseCase.RecordScoringCommand.builder()
             .competitionId(request.competitionId())
             .competitorId(request.competitorId())
             .scoringCriterionId(request.criteriaId())
             .points(request.points())
+            .recordedByUserId(recordedByUserId)
+            .recordedByUsername(recordedByUsername)
+            .competitionLimit(competitionLimit)
             .build();
     }
 

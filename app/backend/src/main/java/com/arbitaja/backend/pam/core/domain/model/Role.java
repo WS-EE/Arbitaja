@@ -1,5 +1,6 @@
 package com.arbitaja.backend.pam.core.domain.model;
 
+import com.arbitaja.backend.pam.core.domain.enums.RoleScope;
 import lombok.*;
 
 import java.sql.Timestamp;
@@ -15,10 +16,13 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(of = "id")
-@ToString(exclude = {"userRoles", "rolePermissions", "parentRoleRelations", "childRoleRelations"})
+@ToString(exclude = {"userRoles", "rolePermissions"})
 public class Role {
 
-    /** Role every new user gets; it must always exist. */
+    /**
+     * The system role every new user gets. System roles can't be renamed or deleted
+     * (decisions/0010.*), so the name identifies it reliably.
+     */
     public static final String DEFAULT_ROLE_NAME = "user";
 
     private Integer id;
@@ -26,15 +30,17 @@ public class Role {
     @NonNull
     private String name;
 
+    private String description;
+
+    /** A role the system relies on: it can't be deleted or renamed. */
+    private boolean system;
+
+    @Builder.Default
+    private RoleScope assignableScope = RoleScope.GLOBAL;
+
     private Timestamp createdAt;
 
     private Timestamp changedAt;
-
-    @Builder.Default
-    private Set<RoleRelation> parentRoleRelations = new HashSet<>();
-
-    @Builder.Default
-    private Set<RoleRelation> childRoleRelations = new HashSet<>();
 
     @Builder.Default
     private Set<RolePermission> rolePermissions = new HashSet<>();

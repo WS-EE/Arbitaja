@@ -1,7 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.out.security;
 
 import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
-import com.arbitaja.backend.pam.core.port.in.permission.CheckPermissionUseCase;
+import com.arbitaja.backend.pam.core.port.in.permission.CheckAccessUseCase;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
 import com.arbitaja.backend.scoring.core.port.out.security.ScoringPermissionGatewayPort;
 import lombok.NonNull;
@@ -17,18 +17,13 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public class PamScoringPermissionGatewayAdapter implements ScoringPermissionGatewayPort {
 
-    private final CheckPermissionUseCase checkPermissionUseCase;
+    private final CheckAccessUseCase checkAccessUseCase;
 
     @Override
-    public boolean userHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions) {
+    public boolean userHasPermissions(@NonNull String username, @NonNull ScoringPermissionCode[] permissions, Integer competitionId) {
         PermissionCode[] pamPermissions = Arrays.stream(permissions)
             .map(permission -> PermissionCode.valueOf(permission.name()))
             .toArray(PermissionCode[]::new);
-        return checkPermissionUseCase.assertUserHasPermissions(username, pamPermissions);
-    }
-
-    @Override
-    public boolean userIsAdmin(@NonNull String username) {
-        return checkPermissionUseCase.assertUserHasPermissions(username, new PermissionCode[]{PermissionCode.ADMIN});
+        return checkAccessUseCase.checkAccess(username, pamPermissions, competitionId);
     }
 }

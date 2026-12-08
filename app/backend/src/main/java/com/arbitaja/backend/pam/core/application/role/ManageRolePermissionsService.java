@@ -1,11 +1,11 @@
 package com.arbitaja.backend.pam.core.application.role;
 
+import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRules;
+import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
-import com.arbitaja.backend.pam.core.domain.model.Permission;
 import com.arbitaja.backend.pam.core.domain.model.Role;
 import com.arbitaja.backend.pam.core.domain.model.RolePermission;
 import com.arbitaja.backend.pam.core.port.in.role.ManageRolePermissionsUseCase;
-import com.arbitaja.backend.pam.core.port.out.permission.PermissionRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.RolePermissionRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.RoleRepositoryPort;
 import lombok.RequiredArgsConstructor;
@@ -13,10 +13,13 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Application service implementing role permission management use cases.
+ * GrantPermission and RevokePermission: sets a role's permissions, under the escalation and
+ * lock-out rules, and records each change in the audit trail.
  */
 @Service
 @RequiredArgsConstructor
@@ -25,8 +28,9 @@ import java.util.List;
 public class ManageRolePermissionsService implements ManageRolePermissionsUseCase {
 
     private final RoleRepositoryPort roleRepository;
-    private final PermissionRepositoryPort permissionRepository;
     private final RolePermissionRepositoryPort rolePermissionRepository;
+    private final RoleGrants grants;
+    private final AccessAdministrationRules rules;
 
     @Override
     public Role overwriteRolePermissions(Integer roleId, List<Integer> permissionIds) {
@@ -35,34 +39,28 @@ public class ManageRolePermissionsService implements ManageRolePermissionsUseCas
         Role role = roleRepository.findById(roleId)
             .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + roleId));
 
-        // Use only direct permissions (not inherited from child roles) as the baseline
-        List<RolePermission> directPermissions = rolePermissionRepository.findByRoleId(roleId);
-        List<Integer> uniquePermissionIds = permissionIds.stream().distinct().toList();
+        List<RolePermission> current = rolePermissionRepository.findByRoleId(roleId);
+        Set<Integer> wanted = new LinkedHashSet<>(permissionIds);
 
-        List<RolePermission> rolePermissionsToRemove = directPermissions.stream()
-            .filter(rp -> !uniquePermissionIds.contains(rp.getPermission().getId()))
+        List<RolePermission> toRevoke = current.stream()
+            .filter(rp -> !wanted.contains(rp.getPermission().getId()))
+            .toList();
+        List<Integer> toGrant = wanted.stream()
+            .filter(pid -> current.stream().noneMatch(rp -> rp.getPermission().getId().equals(pid)))
             .toList();
 
-        List<Integer> rolesToAdd = uniquePermissionIds.stream()
-            .filter(pid -> directPermissions.stream().noneMatch(rp -> rp.getPermission().getId().equals(pid)))
-            .toList();
+        grants.grant(role, toGrant);
 
-        log.info("Permissions to remove: {}", rolePermissionsToRemove);
-
-        List<Integer> idsToRemove = rolePermissionsToRemove.stream()
-            .map(RolePermission::getId)
-            .toList();
-        rolePermissionRepository.deleteByIds(idsToRemove);
-
-        for (Integer permissionId : rolesToAdd) {
-            Permission permission = permissionRepository.findById(permissionId)
-                .orElseThrow(() -> new EntityNotFoundException("Permission not found with id: " + permissionId));
-
-            RolePermission rolePermission = RolePermission.createNew(permission, role);
-            rolePermissionRepository.save(rolePermission);
+        rolePermissionRepository.deleteByIds(toRevoke.stream().map(RolePermission::getId).toList());
+        for (RolePermission revoked : toRevoke) {
+            grants.recordPermissionChange(AuditAction.PERMISSION_REVOKED, role, revoked.getPermission());
+        }
+        if (!toRevoke.isEmpty()) {
+            rules.assertNotLockedOut();
         }
 
         return roleRepository.findById(roleId)
             .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + roleId));
     }
+
 }

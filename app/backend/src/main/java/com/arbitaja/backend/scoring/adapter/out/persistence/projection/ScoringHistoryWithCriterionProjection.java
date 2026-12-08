@@ -9,5 +9,6 @@ public record ScoringHistoryWithCriterionProjection(
     Integer scoringCriterionId,
     String scoringCriterionName,
     Double pointsGiven,
-    Timestamp createdAt
+    Timestamp createdAt,
+    String addedByUsername
 ) {}

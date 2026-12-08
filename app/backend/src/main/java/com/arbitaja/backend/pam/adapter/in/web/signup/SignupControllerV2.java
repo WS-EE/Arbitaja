@@ -29,7 +29,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.ACCEPT_SIGNUPS;
+import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.APPROVE_SIGNUPS;
 
 @RestController
 @RequestMapping("/v2/signup")
@@ -67,7 +67,7 @@ public class SignupControllerV2 {
     })
     @SecurityRequirement(name = "basicAuth")
     @PostMapping("/signup/{id}/approve")
-    @RequiresPermission(ACCEPT_SIGNUPS)
+    @RequiresPermission(APPROVE_SIGNUPS)
     public ResponseEntity<GeneralMessageResponse> approveSignup(@PathVariable Integer id, @RequestBody @Valid ApproveSignupRequest request) {
         log.info("Approving signup: {}", id);
 
@@ -84,7 +84,7 @@ public class SignupControllerV2 {
     })
     @SecurityRequirement(name = "basicAuth")
     @DeleteMapping("/signup/{id}")
-    @RequiresPermission(ACCEPT_SIGNUPS)
+    @RequiresPermission(APPROVE_SIGNUPS)
     public ResponseEntity<GeneralMessageResponse> declineSignup(@PathVariable Integer id) {
         log.info("Declining signup: {}", id);
         createUserUseCase.declineSignupUser(id);

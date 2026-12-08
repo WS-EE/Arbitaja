@@ -15,7 +15,7 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(of = "id")
-@ToString(exclude = {"saltedPassword", "apiTokens", "userRoles"})
+@ToString(exclude = {"saltedPassword", "userRoles"})
 public class User {
 
     private Integer id;
@@ -28,10 +28,9 @@ public class User {
 
     private PersonalData personalData;
 
-    private ApiToken defaultToken;
-
+    /** false: no password login (script accounts); personal API keys still work. */
     @Builder.Default
-    private Set<ApiToken> apiTokens = new HashSet<>();
+    private boolean loginEnabled = true;
 
     @Builder.Default
     private Set<UserRole> userRoles = new HashSet<>();
