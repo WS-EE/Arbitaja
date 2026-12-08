@@ -26,11 +26,11 @@ The variables are listed in `docs/operations/configuration.md`. Pitfalls when ch
 
 ### dev profile
 
-`--profile dev`, served on port 80:
+`--profile dev`, served on host port 3000 (port 80 would need admin rights on Linux):
 
 - `backend-dev`: `maven:3.9.9-eclipse-temurin-23`. Dependencies are downloaded at image build time (`mvn dependency:copy-dependencies`) and the container runs `mvn spring-boot:run`. `backend/src` and `backend/target` are mounted, so code changes need only a container restart or devtools reload. Maven never deletes files from the mounted `target/` whose source is gone. An old `target/classes/application.properties` there overrides `application.yaml`, and the datasource then fails with `Driver ... claims to not accept jdbcUrl, db:5432`. Clear `backend/target` (it is root-owned, so delete it from a container or with sudo) when the backend fails at startup after a big change. A `pom.xml` change needs `docker compose --profile dev build backend-dev`.
 - `frontend-dev`: `node:lts-alpine` running `npm run dev` on :3000. `frontend/src` and `frontend/public` are mounted for HMR. A `package.json` change needs a rebuild. `vite.config.ts` allows the host `frontend-dev` so the proxy can reach it, plus the host name of `VITE_APP_BASE_URL` (Vite answers 403 "Blocked request" to any other `Host`). `vite.config.ts` and `.env` are copied into the image, so changing either needs `docker compose --profile dev build frontend-dev`.
-- `proxy`: nginx (`docker-build/dev/nginx.conf`, copied into the image by `dev-proxy.dockerfile`, so changes need `docker compose --profile dev build proxy`) on :80:
+- `proxy`: nginx (`docker-build/dev/nginx.conf`, copied into the image by `dev-proxy.dockerfile`, so changes need `docker compose --profile dev build proxy`), listening on :80 in the container and published as host port 3000. Only the proxy is published; `frontend-dev` isn't, as its :3000 would clash:
   - `/` → `frontend-dev:3000`, with WebSocket upgrade headers so Vite's HMR socket works through the proxy
   - `/api/` → `backend-dev:8080/` (prefix stripped)
   - `/swagger` → backend Swagger UI

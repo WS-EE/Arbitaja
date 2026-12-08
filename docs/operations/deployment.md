@@ -79,12 +79,12 @@ docker compose --profile dev build
 docker compose --profile dev up -d
 ```
 
-This serves the site on **port 80** at `http://localhost/`, with live reload. It uses more resources than production.
+This serves the site on **port 3000** at `http://localhost:3000/`, with live reload. Port 3000 needs no admin rights, unlike port 80 on Linux. It uses more resources than production.
 
 | Container | What it is |
 | :--- | :--- |
-| `dev_proxy` | nginx on port 80. It forwards `/` to the frontend (with WebSocket support for live reload), `/api/` to the backend, and `/swagger` and `/api-docs` to the backend's API docs. |
-| `dev_frontend` | Vite dev server on port 3000, with `frontend/src` mounted |
+| `dev_proxy` | nginx, published on host port 3000. It forwards `/` to the frontend (with WebSocket support for live reload), `/api/` to the backend, and `/swagger` and `/api-docs` to the backend's API docs. |
+| `dev_frontend` | Vite dev server on port 3000 inside the compose network (not published), with `frontend/src` mounted |
 | `dev_backend` | Maven running the backend, with `backend/src` mounted. Restart the container to pick up Java changes. |
 | `postgresql` | the same database as in production |
 

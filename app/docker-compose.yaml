@@ -8,8 +8,6 @@ services:
     build:
       context: .
       dockerfile: ./docker-build/dev/dev-frontend.dockerfile
-    ports:
-      - 3000:3000
     volumes:
       - ./frontend/public:/opt/arbitaja-frontend/public:z
       - ./frontend/src:/opt/arbitaja-frontend/src:z
@@ -43,7 +41,7 @@ services:
       context: docker-build/dev
       dockerfile: dev-proxy.dockerfile
     ports:
-      - 80:80
+      - 3000:80
 
   # Prod docker compose
   frontend:

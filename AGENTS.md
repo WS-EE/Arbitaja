@@ -74,7 +74,7 @@ Three modules (`pam`: users, signups, roles, permissions; `competition`: competi
 Full stack (from `app/`, needs `app/.env`):
 
 ```bash
-docker compose --profile dev build && docker compose --profile dev up -d    # http://localhost
+docker compose --profile dev build && docker compose --profile dev up -d    # http://localhost:3000
 docker compose --profile dev logs -f backend-dev
 docker compose --profile prod build && docker compose --profile prod up -d  # :8080
 ```
@@ -102,12 +102,12 @@ npm run generate:api     # regenerate src/services/api-types.d.ts from a running
 
 There is no linter or frontend test suite.
 
-Dev URLs: app `http://localhost/`, API `http://localhost/api/...`, Swagger UI `http://localhost/swagger`, OpenAPI JSON `http://localhost/api-docs`.
+Dev URLs: app `http://localhost:3000/`, API `http://localhost:3000/api/...`, Swagger UI `http://localhost:3000/swagger`, OpenAPI JSON `http://localhost:3000/api-docs`.
 
 ## How the pieces connect
 
 1. nginx sends `/api/*` to the backend **with the `/api` prefix stripped**, so controllers map `/v2/...`, `/health`, `/login-user` at the root. In dev, `/swagger` and `/api-docs` are also proxied.
-2. The frontend's axios instance uses `baseURL = VITE_APP_BASE_URL + VITE_APP_API_ENDPOINT` (`http://localhost/` + `api/`) with `withCredentials: true`. All calls go through `apiClient` in `src/services/api.ts`.
+2. The frontend's axios instance uses `baseURL = VITE_APP_BASE_URL + VITE_APP_API_ENDPOINT` (`http://localhost:3000/` + `api/`) with `withCredentials: true`. All calls go through `apiClient` in `src/services/api.ts`.
 3. Auth is a Spring Security **session cookie** from form login at `POST /login-user`. Requests are public only if their path is listed in `app.public-apis` in `application.yaml`; everything else needs a session.
 4. Authorization uses **permission keys** (`ACCESS_ADMIN_PANEL`, `VIEW_USERS`, `MANAGE_SCORING_CRITERIA`, …, from the `PermissionCode` enum; each is one operation on one object type) and the single CheckAccess function (spec `0005.*`). Controllers check them with `@RequiresPermission`-style annotations and AOP aspects, and the frontend checks the same keys from the current user's `permissions[]`.
 5. Liquibase builds the schema and inserts seed data (permissions, roles, admin user) on startup. Hibernate `ddl-auto` is `none`.
@@ -133,6 +133,6 @@ The `quality-check` skill runs these. Run the ones that match what changed:
 | frontend | type-check and build | `cd app/frontend && npm run build` |
 | any Markdown | markdownlint (`markdown-standards` skill) | `docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2` |
 | a Mermaid diagram | render it (`mermaid-diagrams` skill) | `docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/<file>.md -o /tmp/check.md` |
-| a running feature | try it in the dev stack | `cd app && docker compose --profile dev up -d`, then `http://localhost/` |
+| a running feature | try it in the dev stack | `cd app && docker compose --profile dev up -d`, then `http://localhost:3000/` |
 
 There is no frontend linter or test suite.

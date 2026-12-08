@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-06
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-08
 
 ## How the code is organised
 
@@ -52,7 +52,7 @@ The detailed rules for each area are in [`AGENTS.md`](../AGENTS.md) and `.ai/rul
 
 ## Running it
 
-See [operations/deployment.md](operations/deployment.md). The usual setup is the `dev` Docker profile at `http://localhost/`, with Swagger UI at `http://localhost/swagger`.
+See [operations/deployment.md](operations/deployment.md). The usual setup is the `dev` Docker profile at `http://localhost:3000/`, with Swagger UI at `http://localhost:3000/swagger`.
 
 ## Tests and checks
 

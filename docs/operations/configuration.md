@@ -1,6 +1,6 @@
 # Configuration
 
-Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `pam/adapter/config/ApiKeySettingsConfig` · Checked against code: 2026-12-07
+Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `pam/adapter/config/ApiKeySettingsConfig` · Checked against code: 2026-12-08
 
 All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.env` and edit it. Docker Compose passes the file to the backend and the database. The frontend build reads the `VITE_*` values at build time. `app/.env` is gitignored; never commit it.
 
@@ -12,7 +12,7 @@ All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.en
 | `POSTGRES_USERNAME` | backend | database user the backend logs in as | `postgres` | **Leave as `postgres`** (see below) |
 | `POSTGRES_PASSWORD` | database, backend | password for that user, set when the database is first created | `VeryTrickyPassword` | **yes** |
 | `POSTGRES_URL` | backend | database `host:port`. It is **not** a JDBC URL. | `db:5432` | no, inside Docker |
-| `VITE_APP_BASE_URL` | frontend build, backend CORS, OpenAPI | the public address of the site, ending in `/` | `http://localhost/` | **yes**: `https://yourdomain.ee/` |
+| `VITE_APP_BASE_URL` | frontend build, backend CORS, OpenAPI | the public address of the site, ending in `/` | `http://localhost:3000/` | **yes**: `https://yourdomain.ee/` |
 | `VITE_APP_API_ENDPOINT` | frontend build, OpenAPI | API path prefix. Must be exactly `api/`, matching the nginx `location /api/`. | `api/` | no |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | database seed | the first admin account | `admin` / `arbitaja` | **yes**, before the first start |
 | `APP_REMEMBER_ME_KEY` | backend | the secret that signs the "remember me" login cookie | `ChangeMeToARandomSecret` | **yes**: a long random string |

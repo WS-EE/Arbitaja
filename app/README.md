@@ -13,7 +13,7 @@ Before going live, read [docs/security.md](../docs/security.md).
 ```bash
 cd app
 cp .env-example .env        # then edit .env; see configuration.md
-docker compose --profile dev build && docker compose --profile dev up -d     # development: http://localhost/
+docker compose --profile dev build && docker compose --profile dev up -d     # development: http://localhost:3000/
 docker compose --profile prod build && docker compose --profile prod up -d   # production: port 8080, put an SSL proxy in front
 ```
 
