@@ -38,6 +38,8 @@ public interface ManageCompetitorUseCase {
         private String email;
         private Integer schoolId;
         private Integer competitionId;
+        /** Use the personal data of the user with {@code email} (spec 0020). */
+        private boolean linkToUser;
     }
 }
 

@@ -91,8 +91,20 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
         }
 
         if (personalData.getId() != null) {
-            return personalDataRepository.findById(personalData.getId())
+            CompetitorPersonalDataJpaEntity existing = personalDataRepository.findById(personalData.getId())
                 .orElseThrow(() -> EntityNotFoundException.personalData(personalData.getId()));
+            // Edits (spec 0020): the service passes only the fields to change, after its checks.
+            if (personalData.getFullName() != null && !personalData.getFullName().isBlank()) {
+                existing.setFullName(personalData.getFullName());
+            }
+            if (personalData.getEmail() != null && !personalData.getEmail().isBlank()) {
+                existing.setEmail(personalData.getEmail());
+            }
+            if (personalData.getSchool() != null && personalData.getSchool().getId() != null) {
+                existing.setSchool(schoolRepository.findById(personalData.getSchool().getId())
+                    .orElseThrow(() -> EntityNotFoundException.school(personalData.getSchool().getId())));
+            }
+            return personalDataRepository.save(existing);
         }
 
         if (personalData.getFullName() == null || personalData.getFullName().isBlank()

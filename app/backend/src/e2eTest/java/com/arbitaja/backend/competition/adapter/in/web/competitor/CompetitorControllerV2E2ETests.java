@@ -57,7 +57,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
             "New Competitor",
             "competitor@example.com",
             firstSchoolId(),
-            1
+            1, null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -81,7 +81,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
             "Edited Competitor",
             "edited@example.com",
             firstSchoolId(),
-            1
+            1, null
         );
 
         mockMvc.perform(put("/v2/competitor/{id}", competitorId)
@@ -112,7 +112,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
             "Unauthorized",
             "unauth@example.com",
             firstSchoolId(),
-            1
+            1, null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -135,7 +135,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
         // First create
         CompetitorUpsertRequest request1 = new CompetitorUpsertRequest(
-            alias, 1, null, "First", "first@example.com", firstSchoolId(), 1
+            alias, 1, null, "First", "first@example.com", firstSchoolId(), 1, null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -145,7 +145,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
         // Try duplicate
         CompetitorUpsertRequest request2 = new CompetitorUpsertRequest(
-            alias, 1, null, "Second", "second@example.com", firstSchoolId(), 1
+            alias, 1, null, "Second", "second@example.com", firstSchoolId(), 1, null
         );
 
         mockMvc.perform(post("/v2/competitor")

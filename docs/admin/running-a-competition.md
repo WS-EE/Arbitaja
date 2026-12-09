@@ -12,7 +12,8 @@ Choose **Admin → Schools** and add every school that competitors and users bel
 
 Competitors are added from a competition's **Edit Competitors** page (step 4). Each competitor has:
 
-- a full name, email and school
+- a full name, email and school. These can be corrected later on the **Edit Competitors** page, even after scores were recorded.
+- if the competitor is also a user (a judge, scorer or admin taking part), a **link** to that user. Use the user's email: the app refuses a user's email on an unlinked competitor and offers to link instead. Linking needs `ASSIGN_ROLES`; once linked, the [conflict-of-interest rule](users-roles-permissions.md#roles-in-one-competition) keeps that person from recording or seeing unpublished results in their own competition.
 - a **public display name type**, which decides what the public sees on the results and on the competition pages: the full name (`1`), the school name (`2`) or an alias (`3`). Only people with `VIEW_COMPETITORS` see a competitor's full name and alias regardless of this setting.
 
 Display names are not unique. Two competitors from the same school, shown by school name, look identical on the chart, but the app keeps them apart by their id.

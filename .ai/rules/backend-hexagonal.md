@@ -50,7 +50,7 @@ ArchUnit tests (`src/architectureTest`, one `HexagonalArchitectureTest` per modu
 - `core.application` must not depend on adapters.
 - `port.in` and `port.out` must not depend on application or adapters.
 - `adapter.in` must not depend on `adapter.out` or `port.out`. Controllers only call `port.in` use cases.
-- `adapter.out` must not depend on `adapter.in` or `port.in`. The one allowed exception is the `out/security` gateways, which call PAM's `CheckAccessUseCase`.
+- `adapter.out` must not depend on `adapter.in` or `port.in`. The one allowed exception is the `out/security` gateways, which call PAM's `CheckAccessUseCase` (and, in competition, `CompetitorUserLinkUseCase`).
 - There must be no cycles between `application`, `port.in` and `port.out`.
 
 ## Rules for adding code
@@ -100,6 +100,7 @@ ArchUnit tests (`src/architectureTest`, one `HexagonalArchitectureTest` per modu
 
 ## Competition module behaviour
 
+- **Competitors and users** are the same person when they share a `personal_data` row; the conflict-of-interest rule depends on it (`decisions/0017.*`). `ManageCompetitorService` refuses a user's email on an unlinked competitor (409) and checks every link (`link_to_user`, or a `personal_data_id` owned by a user) and every name, email or school change of a user's personal data through `CompetitorUserLinkGatewayPort` → `PamCompetitorUserLinkGatewayAdapter` → PAM's `CompetitorUserLinkUseCase` (refusal reasons come back as strings, so the competition module throws its own 403). `CompetitorPersistenceAdapter` writes only the fields the service passes. Any new way to create or relink competitors goes through these checks.
 - `DELETE /v2/competitor/{id}` removes the competitor, its `competitor_competition` rows and its `scoring_groups_structure` rows. It throws `EntityInUseException` (409) if any `scoring_history` exists for the competitor, so recorded scores are never deleted along with it.
 - `DELETE /v2/competition/{id}` refuses (409) if the competition has scoring history, role assignments or active API keys limited to it; otherwise it removes its competitor memberships (entity orphan cascade), `competition_scoring_criteria` links and dead API keys, then the competition.
 - `DELETE /v2/schools/{id}` refuses (409) while any `personal_data` row (competitor, user or signup) belongs to the school.

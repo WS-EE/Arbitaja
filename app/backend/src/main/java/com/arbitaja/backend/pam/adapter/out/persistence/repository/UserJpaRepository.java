@@ -26,6 +26,12 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, Integer>
            "OR LOWER(pd.fullName) LIKE LOWER(CONCAT('%', :search, '%')))")
     Page<UserJpaEntity> findBySearchTerm(@Param("search") String search, Pageable pageable);
 
+    @Query("SELECT u FROM UserJpaEntity u JOIN u.personalData pd WHERE LOWER(pd.email) = LOWER(:email) ORDER BY u.id")
+    List<UserJpaEntity> findByEmailIgnoreCase(@Param("email") String email);
+
+    @Query("SELECT u FROM UserJpaEntity u WHERE u.personalData.id = :personalDataId")
+    List<UserJpaEntity> findByPersonalDataId(@Param("personalDataId") Integer personalDataId);
+
     // competition and scoring_history are not mapped in PAM, so these are native queries.
     @Query(value = "SELECT name FROM competition WHERE organizer_id = :userId ORDER BY name", nativeQuery = true)
     List<String> findOrganizedCompetitionNames(@Param("userId") Integer userId);

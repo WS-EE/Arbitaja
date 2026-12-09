@@ -28,7 +28,7 @@ class CompetitorWebMapperTest {
             "Runner Name",
             "runner@example.com",
             5,
-            1
+            1, null
         );
 
         ManageCompetitorUseCase.UpsertCompetitorCommand command = mapper.toCommand(request);
@@ -100,7 +100,7 @@ class CompetitorWebMapperTest {
             null,
             null,
             null,
-            null
+            null, null
         );
 
         ManageCompetitorUseCase.UpsertCompetitorCommand command = mapper.toCommand(request);

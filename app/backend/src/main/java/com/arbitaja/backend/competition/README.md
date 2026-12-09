@@ -36,8 +36,7 @@ Competitors live under `/v2/competitor`:
 - `GET /v2/competitor` (paged)
 - `GET /v2/competitor/{id}`
 - `GET /v2/competitor/competition/{competitionId}`
-- `POST /v2/competitor`
-- `PUT /v2/competitor/{id}`
+- `POST /v2/competitor`, `PUT /v2/competitor/{id}`: a competitor who is also a user shares the user's personal data (spec 0020, `decisions/0017.*`). A user's email on an unlinked competitor is refused (409); `link_to_user: true` (or a user's `personal_data_id`) links them, which `ManageCompetitorService` checks through `CompetitorUserLinkGatewayPort` (PAM: `ASSIGN_ROLES` plus outranking the user) and audits as `COMPETITOR_LINKED_TO_USER`. `PUT` writes changed name, email and school to the existing personal data; for a user's personal data that needs `MANAGE_USERS` plus outranking.
 - `DELETE /v2/competitor/{id}`: also removes the competitor's competition memberships and scoring groups. Returns **409** if any scores have been recorded for the competitor.
 
 Schools live under `/v2/schools`:

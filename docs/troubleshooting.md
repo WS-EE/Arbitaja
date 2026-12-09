@@ -45,6 +45,9 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | The score chart stops updating | — | The competition's `score_showtime` has passed. This is intended. | Admins still see updates. |
 | `Competition is not active` | 400 | Scores were sent before the start time or after the end time. | Check the competition's times. Scores can't be recorded outside them. |
 | `Points given have to be between 0 and …` | 400 | The points exceed the criterion's total. | Send a value within the range. |
+| `This email belongs to user '…'. Link the competitor to that user, or use another email.` | 409 | The competitor's email is a user's, so they are probably the same person. | Confirm the link in the form (needs `ASSIGN_ROLES`), or use the competitor's own email. |
+| `You can't link a competitor to user '…': you need ASSIGN_ROLES` | 403 | Linking a competitor to a user takes rights away from that user. | Ask someone with `ASSIGN_ROLES`. |
+| `No user has the email '…'` | 400 | A link was asked for, but no user has that email. | Check the email. |
 | `Scoring criterion … is not part of competition …` | 404 | The criterion isn't linked to that competition. | Check the criterion ID, or link it on the competition's **Edit Criteria** page. |
 | `Points given can't be negative` | 400 | A negative score was sent. | Send 0 or more. |
 | `Scoring criterion '…' can't have total points …: a competitor in '…' already has …` | 409 | Lowering the total would leave a recorded score above it. | Keep the total, or record a lower score for that competitor first. |

@@ -47,7 +47,7 @@ class CompetitionPublicViewE2ETests extends CompetitionWebE2EBase {
         alias = unique("berry");
         fullName = unique("Mari Maasikas");
         CompetitorUpsertRequest competitor = new CompetitorUpsertRequest(
-            alias, ALIAS_ONLY, null, fullName, unique("mari") + "@example.com", firstSchoolId(), competitionId);
+            alias, ALIAS_ONLY, null, fullName, unique("mari") + "@example.com", firstSchoolId(), competitionId, null);
         mockMvc.perform(post("/v2/competitor").with(user("admin"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(competitor)))
