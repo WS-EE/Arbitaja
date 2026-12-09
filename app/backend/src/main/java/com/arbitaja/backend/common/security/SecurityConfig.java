@@ -111,11 +111,15 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(
         HttpSecurity http,
         AuthenticationManager authenticationManager,
-        UserDetailsService userDetailsService
+        UserDetailsService userDetailsService,
+        LoginThrottle loginThrottle
     ) throws Exception {
         return http
             .authenticationManager(authenticationManager)
             .addFilterBefore(new LoginLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new LoginThrottleFilter(loginThrottle, (response, message) ->
+                writeError(response, HttpStatus.TOO_MANY_REQUESTS, "Too many requests", message)),
+                UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
                 writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
                 UsernamePasswordAuthenticationFilter.class)
@@ -137,12 +141,16 @@ public class SecurityConfig {
                 .usernameParameter("username")
                 .passwordParameter("password")
                 .successHandler((request, response, authentication) -> {
+                    loginThrottle.recordSuccess(request.getParameter("username"), request.getRemoteAddr());
                     response.setStatus(HttpStatus.OK.value());
                     response.setContentType("application/json");
                     response.getWriter().write("{\"success\":true}");
                 })
-                .failureHandler((request, response, exception) -> writeError(response,
-                    HttpStatus.UNAUTHORIZED, "Invalid username or password", "Invalid username or password"))
+                .failureHandler((request, response, exception) -> {
+                    loginThrottle.recordFailure(request.getParameter("username"), request.getRemoteAddr());
+                    writeError(response, HttpStatus.UNAUTHORIZED, "Invalid username or password",
+                        "Invalid username or password");
+                })
             )
             // A JSON API: answer unauthenticated requests with 401 instead of redirecting to an
             // HTML login page (the browser would follow the redirect and the frontend would

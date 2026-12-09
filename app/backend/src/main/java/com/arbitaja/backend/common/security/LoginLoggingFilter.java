@@ -23,7 +23,7 @@ public class LoginLoggingFilter extends OncePerRequestFilter {
         FilterChain filterChain
     ) throws ServletException, IOException {
         if ("POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/login-user")) {
-            log.info("Login attempt with username: {}", request.getParameter("username"));
+            log.info("Login attempt with username: {} from {}", request.getParameter("username"), request.getRemoteAddr());
         }
         filterChain.doFilter(request, response);
     }
