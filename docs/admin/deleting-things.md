@@ -1,6 +1,6 @@
 # Deleting things
 
-Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-07
+Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-09
 
 Arbitaja **refuses** a delete that would remove recorded scores or leave other records pointing at nothing. Nothing is deleted along with it. The app shows a message that says what is in the way, and the API answers `409 Conflict` with that message:
 
@@ -36,7 +36,7 @@ The reason for refusing: scores are the record of a competition and can't be rec
 - **Role:** its permission grants and its hierarchy links (as senior and as junior).
 - **User:** their role assignments and their API keys. Roles they granted to others stay; those assignments just no longer name a grantor, and the audit log still shows who granted them. Keys they created for other users stay too, without a creator.
 
-**Removing from a competition is not deleting.** On a competition's **Edit Competitors** or **Edit Criteria** page, removing a competitor or criterion only unlinks it. The competitor or criterion remains, and so do its scores.
+**Removing from a competition is not deleting.** On a competition's **Edit Competitors** or **Edit Criteria** page, removing a competitor or criterion only unlinks it. The competitor or criterion remains, and so do its scores. An unlinked criterion's scores stop counting in that competition, on the chart and in the results table alike, and count again if you link it back.
 
 ## If a different conflict message appears
 

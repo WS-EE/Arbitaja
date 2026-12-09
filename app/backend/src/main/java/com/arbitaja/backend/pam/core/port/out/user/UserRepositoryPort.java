@@ -74,5 +74,11 @@ public interface UserRepositoryPort {
     boolean existsByUsername(@NonNull String username);
 
     Page<User> findPaged(String search, Pageable pageable);
+
+    /** Users whose personal data has this email, ignoring case. */
+    List<User> findByEmailIgnoreCase(@NonNull String email);
+
+    /** The user whose personal data row this is, if any. */
+    Optional<User> findByPersonalDataId(@NonNull Integer personalDataId);
 }
 

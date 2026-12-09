@@ -18,7 +18,7 @@ npm run type-check     # vue-tsc --noEmit only (currently 0 errors; keep it that
 npm run generate:api   # openapi-typescript <VITE_APP_BASE_URL or http://localhost:8080>/<API_DOCS_ENDPOINT or api-docs> -> src/services/api-types.d.ts
 ```
 
-`generate:api` needs a running backend. Against a local `spring-boot:run` the defaults work. Against the dev Docker stack, use `VITE_APP_BASE_URL=http://localhost npm run generate:api` (nginx proxies `/api-docs`).
+`generate:api` needs a running backend. Against a local `spring-boot:run` the defaults work. Against the dev Docker stack, use `VITE_APP_BASE_URL=http://localhost:3000 npm run generate:api` (nginx proxies `/api-docs`).
 
 Vite reads `.env` from `app/frontend/` (`envDir: '.'`). The Docker images copy `app/.env` there. For a standalone `npm run dev`, create `app/frontend/.env` with `VITE_APP_BASE_URL` / `VITE_APP_API_ENDPOINT` pointing at your backend. The backend's CORS already allows `http://localhost:3000`.
 

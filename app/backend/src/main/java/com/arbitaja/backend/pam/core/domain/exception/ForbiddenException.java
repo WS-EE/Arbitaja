@@ -19,6 +19,12 @@ public class ForbiddenException extends DomainException {
             + String.join(", ", missingKeys) + ")");
     }
 
+    /** Spec 0016: changing another user's account needs every permission they hold. */
+    public static ForbiddenException outranked(String what, String username, List<String> missingKeys) {
+        return new ForbiddenException("You can't " + what + " '" + username + "': they have permissions you don't hold ("
+            + String.join(", ", missingKeys) + ")");
+    }
+
     public static ForbiddenException selfAssignment() {
         return new ForbiddenException("You can't give yourself roles. Ask another user who can assign roles.");
     }

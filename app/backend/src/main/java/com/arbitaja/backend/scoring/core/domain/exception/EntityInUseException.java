@@ -11,6 +11,14 @@ public class EntityInUseException extends DomainException {
         super(message, HttpStatus.CONFLICT);
     }
 
+    public static EntityInUseException totalBelowRecordedScore(String criterionName, Double total, double points,
+                                                               String competitionName) {
+        return new EntityInUseException(
+            "Scoring criterion '" + criterionName + "' can't have total points " + total + ": a competitor in '"
+                + competitionName + "' already has " + points + " for it"
+        );
+    }
+
     public static EntityInUseException criterionHasScores(String criterionName) {
         return new EntityInUseException(
             "Scoring criterion '" + criterionName + "' has recorded scores and cannot be deleted"

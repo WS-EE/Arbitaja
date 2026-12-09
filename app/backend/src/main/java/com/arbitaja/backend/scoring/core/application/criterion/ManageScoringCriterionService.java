@@ -52,6 +52,17 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
             throw EntityNotFoundException.scoringCriterion(command.getCriteriaTemplateId());
         }
 
+        // A total below a score already recorded would leave that score out of range (spec 0017).
+        Double newTotal = command.getTotalPoints();
+        if (newTotal != null) {
+            scoringCriterionRepository.findHighestCurrentScore(id)
+                .filter(highest -> highest.points() > newTotal)
+                .ifPresent(highest -> {
+                    throw EntityInUseException.totalBelowRecordedScore(
+                        existing.getName(), newTotal, highest.points(), highest.competitionName());
+                });
+        }
+
         existing.setName(command.getName());
         existing.setDescription(command.getDescription());
         existing.setManual(command.getManual());

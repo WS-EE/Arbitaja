@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.adapter.in.web.competitor.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -18,7 +19,11 @@ public record CompetitorUpsertRequest(
     @JsonProperty("school_id")
     Integer schoolId,
     @JsonProperty("competition_id")
-    Integer competitionId
+    Integer competitionId,
+    @JsonProperty("link_to_user")
+    @Schema(description = "Make the competitor the user who has this email: share that user's personal data. "
+        + "Needs ASSIGN_ROLES and every permission the user holds.")
+    Boolean linkToUser
 ) {
 }
 

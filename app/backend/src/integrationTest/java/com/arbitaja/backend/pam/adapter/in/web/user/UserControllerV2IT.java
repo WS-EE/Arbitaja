@@ -15,7 +15,7 @@ import com.arbitaja.backend.pam.adapter.in.web.permission.dto.response.Permissio
 import com.arbitaja.backend.pam.adapter.util.PermissionMapper;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
 import com.arbitaja.backend.pam.core.domain.model.RoleAssignment;
-import com.arbitaja.backend.pam.core.port.in.permission.CheckAccessUseCase;
+import com.arbitaja.backend.pam.adapter.in.security.SessionLoginRefresher;
 import com.arbitaja.backend.pam.core.port.in.review.ReviewAccessUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.GetUserUseCase;
@@ -75,7 +75,7 @@ class UserControllerV2IT {
     private UserMapper userMapper;
 
     @Mock
-    private CheckAccessUseCase checkAccessUseCase;
+    private SessionLoginRefresher sessionLoginRefresher;
 
     @Mock
     private ReviewAccessUseCase reviewAccessUseCase;
@@ -95,9 +95,9 @@ class UserControllerV2IT {
             manageUserRolesUseCase,
             signupUserMapper,
             userMapper,
-            checkAccessUseCase,
             reviewAccessUseCase,
-            permissionMapper
+            permissionMapper,
+            sessionLoginRefresher
         );
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -218,10 +218,8 @@ class UserControllerV2IT {
             .build();
         Authentication authentication = new UsernamePasswordAuthenticationToken("admin", "n/a");
 
-        when(checkAccessUseCase.checkAccess(org.mockito.ArgumentMatchers.eq("admin"), any(PermissionCode[].class), org.mockito.ArgumentMatchers.isNull()))
-            .thenReturn(true);
         when(userMapper.toUpdateUserCommand(eq(6), any(UpdateUserRequest.class))).thenReturn(command);
-        when(updateUserUseCase.updateUserProfile(command, "admin", true)).thenReturn(user(6, "edited"));
+        when(updateUserUseCase.updateUserProfile(command)).thenReturn(user(6, "edited"));
 
         mockMvc.perform(put("/v2/user/6")
                 .principal(authentication)
@@ -247,10 +245,8 @@ class UserControllerV2IT {
             .build();
         Authentication authentication = new UsernamePasswordAuthenticationToken("viewer", "n/a");
 
-        when(checkAccessUseCase.checkAccess(org.mockito.ArgumentMatchers.eq("viewer"), any(PermissionCode[].class), org.mockito.ArgumentMatchers.isNull()))
-            .thenReturn(false);
         when(userMapper.toUpdateUserCommand(eq(3), any(UpdateUserRequest.class))).thenReturn(command);
-        when(updateUserUseCase.updateUserProfile(command, "viewer", false))
+        when(updateUserUseCase.updateUserProfile(command))
             .thenThrow(ForbiddenException.notAuthorizedToModifyUser());
 
         mockMvc.perform(put("/v2/user/3")
@@ -259,6 +255,48 @@ class UserControllerV2IT {
                 .content(objectMapper.writeValueAsString(request)))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.error").value("Forbidden"));
+    }
+
+    @Test
+    void renamingYourselfMovesTheSessionToTheNewName() throws Exception {
+        UpdateUserRequest request = UpdateUserRequest.builder()
+            .username("newname").fullName("Me").email("me@example.com").build();
+        UpdateUserUseCase.UpdateUserCommand command = UpdateUserUseCase.UpdateUserCommand.builder()
+            .userId(4).username("newname").fullName("Me").email("me@example.com").build();
+        Authentication authentication = new UsernamePasswordAuthenticationToken("oldname", "n/a");
+
+        when(getUserUseCase.getUserByUsername("oldname")).thenReturn(java.util.Optional.of(user(4, "oldname")));
+        when(userMapper.toUpdateUserCommand(eq(4), any(UpdateUserRequest.class))).thenReturn(command);
+        when(updateUserUseCase.updateUserProfile(command)).thenReturn(user(4, "newname"));
+
+        mockMvc.perform(put("/v2/user/4")
+                .principal(authentication)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(sessionLoginRefresher).switchTo(eq("newname"), any(), any());
+    }
+
+    @Test
+    void renamingSomeoneElseLeavesYourSessionAlone() throws Exception {
+        UpdateUserRequest request = UpdateUserRequest.builder()
+            .username("renamed").fullName("Other").email("o@example.com").build();
+        UpdateUserUseCase.UpdateUserCommand command = UpdateUserUseCase.UpdateUserCommand.builder()
+            .userId(8).username("renamed").fullName("Other").email("o@example.com").build();
+        Authentication authentication = new UsernamePasswordAuthenticationToken("admin", "n/a");
+
+        when(getUserUseCase.getUserByUsername("admin")).thenReturn(java.util.Optional.of(user(1, "admin")));
+        when(userMapper.toUpdateUserCommand(eq(8), any(UpdateUserRequest.class))).thenReturn(command);
+        when(updateUserUseCase.updateUserProfile(command)).thenReturn(user(8, "renamed"));
+
+        mockMvc.perform(put("/v2/user/8")
+                .principal(authentication)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk());
+
+        org.mockito.Mockito.verifyNoInteractions(sessionLoginRefresher);
     }
 
     @Test

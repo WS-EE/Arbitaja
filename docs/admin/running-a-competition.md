@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-07
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-09
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -12,8 +12,9 @@ Choose **Admin → Schools** and add every school that competitors and users bel
 
 Competitors are added from a competition's **Edit Competitors** page (step 4). Each competitor has:
 
-- a full name, email and school
-- a **public display name type**, which decides what the public sees on the results: the full name (`1`), the school name (`2`) or an alias (`3`)
+- a full name, email and school. These can be corrected later on the **Edit Competitors** page, even after scores were recorded.
+- if the competitor is also a user (a judge, scorer or admin taking part), a **link** to that user. Use the user's email: the app refuses a user's email on an unlinked competitor and offers to link instead. Linking needs `ASSIGN_ROLES`; once linked, the [conflict-of-interest rule](users-roles-permissions.md#roles-in-one-competition) keeps that person from recording or seeing unpublished results in their own competition.
+- a **public display name type**, which decides what the public sees on the results and on the competition pages: the full name (`1`), the school name (`2`) or an alias (`3`). Only people with `VIEW_COMPETITORS` see a competitor's full name and alias regardless of this setting.
 
 Display names are not unique. Two competitors from the same school, shown by school name, look identical on the chart, but the app keeps them apart by their id.
 
@@ -22,7 +23,7 @@ Display names are not unique. Two competitors from the same school, shown by sch
 Choose **Admin → Criteria** and create the criteria. The ones that matter here:
 
 - **name** and **description**: shown in results
-- **total points**: the maximum score for the criterion. Recording more than this is refused.
+- **total points**: the maximum score for the criterion. Recording more than this, or a negative score, is refused. You can't lower it below a score already recorded for the criterion in any competition (409 names the competition).
 
 The same criterion can be linked to several competitions.
 
@@ -41,7 +42,7 @@ Choose **Admin → Competitions → new** and fill in:
 Save the competition, then:
 
 - **Edit Competitors:** add the competitors who take part, or create new ones here.
-- **Edit Criteria:** link the criteria for this competition.
+- **Edit Criteria:** link the criteria for this competition. Scores are accepted only for linked criteria, and only linked criteria count towards the totals.
 
 Removing a competitor or criterion **from a competition** only removes the link. The competitor or criterion itself remains, and so do any scores already recorded.
 

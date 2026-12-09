@@ -1,7 +1,16 @@
 server:
   port: ${SERVER_PORT:8080}
+  # Behind nginx and an outer TLS proxy: trust X-Forwarded-* for the client address and scheme
+  # (spec 0021). The backend port is never published, so only nginx can send them.
+  forward-headers-strategy: framework
   servlet:
     context-path: ${SERVER_BASE_PATH:/}
+    session:
+      cookie:
+        # Secure by default; dev over plain http sets SESSION_COOKIE_SECURE=false (spec 0021).
+        secure: ${SESSION_COOKIE_SECURE:true}
+        http-only: true
+        same-site: lax
 
 spring:
   datasource:
@@ -32,9 +41,12 @@ spring:
       competitorPasswordPlain: ${COMPETITOR_PASSWORD:123}
 
 springdoc:
+  # Off unless API_DOCS_ENABLED=true (dev only): prod would otherwise serve them at /api/api-docs (spec 0021).
   api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
     path: ${API_DOCS_ENDPOINT:/api-docs}
   swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
     path: /swagger
     disable-swagger-default-url: true
 

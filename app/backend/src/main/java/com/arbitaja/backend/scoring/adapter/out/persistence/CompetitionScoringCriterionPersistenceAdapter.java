@@ -41,4 +41,9 @@ public class CompetitionScoringCriterionPersistenceAdapter implements Competitio
     public void unlinkCriterionFromCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
         repository.deleteByCompetitionIdAndCriteriaId(competitionId, criterionId);
     }
+
+    @Override
+    public boolean isLinked(@NonNull Integer competitionId, @NonNull Integer criterionId) {
+        return repository.existsByCompetitionIdAndCriteriaId(competitionId, criterionId);
+    }
 }

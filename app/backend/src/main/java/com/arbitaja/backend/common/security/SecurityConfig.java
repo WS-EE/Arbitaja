@@ -13,11 +13,14 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -49,9 +52,28 @@ public class SecurityConfig {
     @Value("${app.REMEMBER_ME_KEY:somesecret}")
     private String rememberMeKey;
 
+    /** Same setting as the session cookie (spec 0021). */
+    @Value("${server.servlet.session.cookie.secure:true}")
+    private boolean secureCookies;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(10);
+    }
+
+    /**
+     * Every login session, so PAM can end a user's sessions when an administrator resets their
+     * password, renames them or turns off their login (spec 0016).
+     */
+    @Bean
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /** Tells the registry when sessions end, so it doesn't keep them forever. */
+    @Bean
+    public HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
     }
 
     @Bean
@@ -91,7 +113,13 @@ public class SecurityConfig {
             .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
                 writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
                 UsernamePasswordAuthenticationFilter.class)
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+            .sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                // Unlimited sessions per user; registering them lets PAM end them (spec 0016).
+                .maximumSessions(-1)
+                .sessionRegistry(sessionRegistry())
+                .expiredSessionStrategy(event -> writeError(event.getResponse(), HttpStatus.UNAUTHORIZED,
+                    "Unauthorized", "Your session was ended. Log in again.")))
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(publicApis).permitAll()
@@ -127,6 +155,7 @@ public class SecurityConfig {
                 .tokenValiditySeconds(30 * 5)
                 .rememberMeCookieName("remember-me")
                 .rememberMeParameter("rememberMe")
+                .useSecureCookie(secureCookies)
                 .key(rememberMeKey)
             )
             .csrf(AbstractHttpConfigurer::disable)

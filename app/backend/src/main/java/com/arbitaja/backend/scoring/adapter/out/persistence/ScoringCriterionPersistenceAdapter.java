@@ -53,6 +53,13 @@ public class ScoringCriterionPersistenceAdapter implements ScoringCriterionRepos
     }
 
     @Override
+    public Optional<RecordedScore> findHighestCurrentScore(@NonNull Integer criterionId) {
+        return scoringCriterionRepository.findHighestCurrentScore(criterionId).stream()
+            .findFirst()
+            .map(row -> new RecordedScore(((Number) row[0]).doubleValue(), (String) row[1]));
+    }
+
+    @Override
     public Page<ScoringCriterion> findPaged(String search, Pageable pageable) {
         String s = search == null ? "" : search;
         return scoringCriterionRepository.findByNameContainingIgnoreCase(s, pageable)

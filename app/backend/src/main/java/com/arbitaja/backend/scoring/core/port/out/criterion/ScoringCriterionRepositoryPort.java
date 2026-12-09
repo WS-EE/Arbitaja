@@ -30,4 +30,13 @@ public interface ScoringCriterionRepositoryPort {
     void deleteById(@NonNull Integer id);
 
     Page<ScoringCriterion> findPaged(String search, Pageable pageable);
+
+    /**
+     * The highest current score of the criterion: the largest latest-per-competitor score, over
+     * every competition. Empty when nothing has been recorded.
+     */
+    Optional<RecordedScore> findHighestCurrentScore(@NonNull Integer criterionId);
+
+    record RecordedScore(double points, String competitionName) {
+    }
 }

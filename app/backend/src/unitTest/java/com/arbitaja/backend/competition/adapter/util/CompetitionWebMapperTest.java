@@ -5,6 +5,8 @@ import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionOrganizer;
+import com.arbitaja.backend.competition.core.domain.model.CompetitorPersonalData;
+import com.arbitaja.backend.competition.core.domain.model.School;
 import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,7 +62,7 @@ class CompetitionWebMapperTest {
             .competitors(new LinkedHashSet<>())
             .build();
 
-        CompetitionResponse response = mapper.toResponse(competition);
+        CompetitionResponse response = mapper.toResponse(competition, CompetitionWebMapper.Viewer.PUBLIC);
 
         assertEquals(1, response.id());
         assertEquals("No Organizer Competition", response.name());
@@ -87,7 +89,7 @@ class CompetitionWebMapperTest {
             .competitors(new LinkedHashSet<>())
             .build();
 
-        CompetitionResponse response = mapper.toResponse(competition);
+        CompetitionResponse response = mapper.toResponse(competition, new CompetitionWebMapper.Viewer(true, true));
 
         assertEquals(5, response.id());
         assertEquals("Organized Competition", response.name());
@@ -118,7 +120,7 @@ class CompetitionWebMapperTest {
             .competitors(competitors)
             .build();
 
-        CompetitionResponse response = mapper.toResponse(competition);
+        CompetitionResponse response = mapper.toResponse(competition, new CompetitionWebMapper.Viewer(true, true));
 
         assertNotNull(response.competitors());
         assertEquals(1, response.competitors().size());
@@ -140,9 +142,94 @@ class CompetitionWebMapperTest {
             .competitors(new LinkedHashSet<>())
             .build();
 
-        CompetitionResponse response = mapper.toResponse(competition);
+        CompetitionResponse response = mapper.toResponse(competition, CompetitionWebMapper.Viewer.PUBLIC);
 
         assertNull(response.scoreShowtime());
     }
-}
 
+    // Spec 0015: competitions are public, so the public view shows only what each competitor allows.
+
+    private static CompetitionCompetitor competitor(int displayType) {
+        return CompetitionCompetitor.builder()
+            .id(10)
+            .fullName("Mari Maasikas")
+            .alias("berry")
+            .publicDisplayNameType(displayType)
+            .personalData(CompetitorPersonalData.builder()
+                .fullName("Mari Maasikas")
+                .school(School.builder().id(3).name("Tallinn School").build())
+                .build())
+            .build();
+    }
+
+    private CompetitionResponse.CompetitorResponse publicViewOf(CompetitionCompetitor competitor) {
+        Competition competition = Competition.builder()
+            .id(7).name("Public")
+            .competitors(new LinkedHashSet<>(Set.of(competitor)))
+            .build();
+        return mapper.toResponse(competition, CompetitionWebMapper.Viewer.PUBLIC).competitors().iterator().next();
+    }
+
+    @Test
+    void publicViewShowsAliasOnlyForAliasCompetitor() {
+        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(3));
+
+        assertEquals("berry", response.displayName());
+        assertNull(response.fullName());
+        assertNull(response.alias());
+    }
+
+    @Test
+    void publicViewShowsSchoolOnlyForSchoolCompetitor() {
+        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(2));
+
+        assertEquals("Tallinn School", response.displayName());
+        assertNull(response.fullName());
+        assertNull(response.alias());
+    }
+
+    @Test
+    void publicViewShowsFullNameAsDisplayNameForFullNameCompetitor() {
+        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(1));
+
+        assertEquals("Mari Maasikas", response.displayName());
+        assertNull(response.fullName());
+        assertNull(response.alias());
+    }
+
+    @Test
+    void unknownDisplayTypeFallsBackToAlias() {
+        assertEquals("berry", publicViewOf(competitor(99)).displayName());
+        CompetitionCompetitor noType = competitor(1);
+        noType.setPublicDisplayNameType(null);
+        assertEquals("berry", publicViewOf(noType).displayName());
+    }
+
+    @Test
+    void publicViewHidesOrganizerUsername() {
+        Competition competition = Competition.builder()
+            .id(5).name("Organized")
+            .organizer(CompetitionOrganizer.builder().id(100).fullName("John Organizer").username("john_org").build())
+            .competitors(new LinkedHashSet<>())
+            .build();
+
+        CompetitionResponse response = mapper.toResponse(competition, CompetitionWebMapper.Viewer.PUBLIC);
+
+        assertEquals("John Organizer", response.organizer().fullName());
+        assertNull(response.organizer().username());
+    }
+
+    @Test
+    void competitorDetailsAndOrganizerUsernameAreSeparateRights() {
+        Competition competition = Competition.builder()
+            .id(5).name("Organized")
+            .organizer(CompetitionOrganizer.builder().id(100).fullName("John Organizer").username("john_org").build())
+            .competitors(new LinkedHashSet<>(Set.of(competitor(3))))
+            .build();
+
+        CompetitionResponse response = mapper.toResponse(competition, new CompetitionWebMapper.Viewer(true, false));
+
+        assertEquals("Mari Maasikas", response.competitors().iterator().next().fullName());
+        assertNull(response.organizer().username());
+    }
+}

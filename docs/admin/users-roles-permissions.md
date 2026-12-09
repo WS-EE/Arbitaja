@@ -1,6 +1,6 @@
 # Users, roles and permissions
 
-Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-07
+Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-09
 
 Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS 359-2012). Spec `.ai/specs/0005.*` describes the whole model and the phases it is built in; this page describes what works today.
 
@@ -10,7 +10,7 @@ Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS
 - **Creating users directly.** Someone with `MANAGE_USERS` can create users under **Admin → Users**.
 - **The `user` role.** Every new user gets the `user` role automatically.
 - **Usernames are unique.** The database refuses a second user with the same name.
-- **Profiles and passwords.** Users can change their own profile and password. Changing someone else's needs `MANAGE_USERS`.
+- **Profiles and passwords.** Users can change their own profile and password; their own password always needs the current one, even for admins. Changing someone else's profile, username, login or password, or deleting them, needs `MANAGE_USERS` **and** every permission that user holds ([no takeover](#rules-for-administrators), `.ai/decisions/0016.*`). A new password needs at least 8 characters. Resetting someone's password, renaming them or turning off their login ends their open sessions; renaming yourself keeps yours.
 - **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators).
 - **Seeded accounts.** On first start the database gets three accounts:
   - the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`
@@ -66,6 +66,7 @@ A role assignment is either **global** or **limited to one competition** (`user_
 - **Global assignments count everywhere.** An admin, whose role is global, can do everything in every competition.
 - **Which endpoints check a competition:** editing a competition and its competitors (`PUT /v2/competition/{id}`, `/v2/competition/{competitionId}/competitors…`), the per-criterion results (`/v2/scoring/dashboard/competition/{competitionId}/criteria…`) and recording points (`POST /v2/scoring/history`, the competition in the body). Creating and deleting competitions, and linking criteria to them, need the key globally.
 - **Conflict of interest.** A user whose personal data belongs to a competitor in a competition can't be given a role in that competition (409), and is denied `RECORD_SCORING_RESULTS` and `VIEW_UNPUBLISHED_RESULTS` there, **even through a global role**. They can't create an API key for it either.
+  - **Who counts as competing.** A competitor and a user are the same person when they share one personal data record. Entering a competitor with an email that belongs to a user (case ignored) is refused (409, `This email belongs to user '…'`) unless the competitor is **linked** to that user; the admin form then offers the link. Linking (by email or by picking the user) needs `ASSIGN_ROLES` and every permission that user holds, because it takes rights away from them, and it is in the audit log. Changing the name, email or school of a competitor who is a user changes the user's profile too, so it needs `MANAGE_USERS` and every permission that user holds. See `decisions/0017.*`.
 - **Seeded competition roles** (not system roles: they can be renamed, changed or deleted):
 
   | Role | Assigned | Own keys | Inherits |
@@ -95,7 +96,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | Key | Operation on object | Allows | Scopable | Default roles |
 | :--- | :--- | :--- | :--- | :--- |
 | `ACCESS_ADMIN_PANEL` | access `admin_panel` | the admin panel (`/admin/…` pages) | no | admin |
-| `VIEW_USERS` | view `user` | list and view users and their role assignments (`GET /v2/user`, `/v2/user/{id}`, `/v2/user/{id}/roles`); a user's effective permissions, together with `VIEW_PERMISSIONS`; a role's users, together with `VIEW_ROLES` | no | admin |
+| `VIEW_USERS` | view `user` | list and view users and their role assignments (`GET /v2/user`, `/v2/user/{id}`, `/v2/user/{id}/roles`); a user's effective permissions, together with `VIEW_PERMISSIONS`; a role's users, together with `VIEW_ROLES`; see the organizer's username in competition responses | no | admin |
 | `MANAGE_USERS` | manage `user` | create users directly, edit or delete any user, change their passwords | no | admin |
 | `ASSIGN_ROLES` | assign `role` | give users roles and take them away (**Admin → Users → Edit**), within the [rules for administrators](#rules-for-administrators) | no | admin |
 | `VIEW_SIGNUPS` | view `signup` | list pending signups | no | admin |
@@ -108,7 +109,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `VIEW_AUDIT_LOG` | view `audit_event` | read the audit log (**Admin → Users → Audit log**) | no | admin |
 | `VIEW_COMPETITIONS` | view `competition` | look up competitions by name or by competitor. Listing and opening competitions needs no login at all. | yes | admin, user |
 | `MANAGE_COMPETITIONS` | manage `competition` | create, edit and delete competitions, and manage their competitors and criteria links | yes | admin |
-| `VIEW_COMPETITORS` | view `competitor` | list and view competitors | no | admin |
+| `VIEW_COMPETITORS` | view `competitor` | list and view competitors; see competitors' full names and aliases in competition responses (others see only the public display name) | no | admin |
 | `MANAGE_COMPETITORS` | manage `competitor` | create, edit and delete competitors | no | admin |
 | `VIEW_SCHOOLS` | view `school` | list and view schools | no | admin |
 | `MANAGE_SCHOOLS` | manage `school` | create, edit and delete schools | no | admin |
@@ -170,11 +171,12 @@ See [deleting-things.md](deleting-things.md) and `.ai/decisions/0010.*`.
 
 ## Rules for administrators
 
-Every change to roles, grants and assignments follows three rules (NIST RBAC administrative functions):
+Every change to roles, grants and assignments follows the first three rules (NIST RBAC administrative functions); changes to other people's accounts follow the fourth:
 
 - **No privilege escalation.** You can assign a role, or grant a permission to a role (also when creating it), only if you hold every permission it gives. Otherwise the change is refused with 403, and the message lists the keys you lack. Taking roles and permissions away is not limited this way.
 - **No self-assignment.** Nobody gives themselves new roles (403). You can remove your own roles.
 - **No lock-out.** At least one user must keep both `ASSIGN_ROLES` and `MANAGE_ROLES`. Removing a role from a user, revoking a permission from a role, or deleting a user that would leave nobody with both is refused with 409, and nothing changes.
+- **No takeover.** Changing another user's password, username, profile or login, or deleting them, needs every global permission they hold, besides `MANAGE_USERS`. Otherwise someone with only `MANAGE_USERS` could reset an admin's password and log in as them. The refusal is 403, and the message lists the keys you lack.
 
 Each assignment records who granted it (`user_role.granted_by_user_id`). The user editor shows it next to each role, and a role's edit page lists its users with their grantors and competitions.
 
@@ -193,4 +195,4 @@ Each assignment records who granted it (`user_role.granted_by_user_id`). The use
 | Separation-of-duties sets | **Admin → Users → Separation of duties**; `GET /v2/sod-constraints` | `VIEW_ROLES` |
 | The audit log | **Admin → Users → Audit log**; `GET /v2/audit-events` (paged, newest first; filters `action`, `actor_user_id`, `target_user_id`, `role_id`) | `VIEW_AUDIT_LOG` |
 
-The audit log records, in the same transaction as the change: users created (directly or by approving a signup) and deleted, roles created, updated and deleted, permissions granted and revoked, roles assigned and removed (with the competition), inheritance added and removed, separation-of-duties sets created, changed and deleted, password login turned on and off, and API keys created and revoked. Each entry stores who did it and the names involved at that moment, so it stays readable after the user or role is deleted. Entries are never changed or deleted by the app.
+The audit log records, in the same transaction as the change: users created (directly or by approving a signup) and deleted, roles created, updated and deleted, permissions granted and revoked, roles assigned and removed (with the competition), inheritance added and removed, separation-of-duties sets created, changed and deleted, password login turned on and off, passwords changed by their owner or reset by someone else, users renamed (old and new name), competitors linked to a user, and API keys created and revoked. Each entry stores who did it and the names involved at that moment, so it stays readable after the user or role is deleted. Entries are never changed or deleted by the app.

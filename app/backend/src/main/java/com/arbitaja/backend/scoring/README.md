@@ -27,7 +27,7 @@ same hexagonal style as PAM and Competition.
 - `GET /v2/scoring/criteria/{id}`
 - `GET /v2/scoring/criteria/by-competition/{competitionId}`
 - `POST /v2/scoring/criteria`
-- `PUT /v2/scoring/criteria/{id}`
+- `PUT /v2/scoring/criteria/{id}`: returns **409** if the new `total_points` is below a score already recorded for the criterion.
 - `DELETE /v2/scoring/criteria/{id}`: also removes its competition links. Returns **409** if any scores have been recorded for the criterion.
 - `POST /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
 - `DELETE /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
@@ -36,11 +36,12 @@ same hexagonal style as PAM and Competition.
 
 - `POST /v2/scoring/history`: JSON body `{competition_id, competitor_id, criteria_id, points}`.
   Needs a personal API key in `X-API-KEY` (not a session); the score is recorded as the key's
-  user (`added_by_user_id`), who needs `RECORD_SCORING_RESULTS`. See `docs/app/add_history.md`.
+  user (`added_by_user_id`), who needs `RECORD_SCORING_RESULTS`. The criterion must be linked to the
+  competition (404 otherwise), and points can't be negative. See `docs/app/add_history.md`.
 
 ### Dashboard — `/v2/scoring/dashboard`
 
-- `GET /v2/scoring/dashboard/competition/{competitionId}/history`
+- `GET /v2/scoring/dashboard/competition/{competitionId}/history`: running totals count only criteria linked to the competition, so they match the `criteria` endpoints.
 - `GET /v2/scoring/dashboard/competition/{competitionId}/criteria`
 - `GET /v2/scoring/dashboard/competition/{competitionId}/criteria/competitor/{competitorId}`
 

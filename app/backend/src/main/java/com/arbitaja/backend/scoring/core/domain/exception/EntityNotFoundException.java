@@ -23,6 +23,12 @@ public class EntityNotFoundException extends DomainException {
         return new EntityNotFoundException("Scoring criterion not found with id: " + id);
     }
 
+    public static EntityNotFoundException criterionNotInCompetition(Integer competitionId, Integer criterionId) {
+        return new EntityNotFoundException(
+            "Scoring criterion " + criterionId + " is not part of competition " + competitionId
+        );
+    }
+
     public static EntityNotFoundException competitorInCompetition(Integer competitionId, Integer competitorId) {
         return new EntityNotFoundException(
             "Competitor " + competitorId + " is not assigned to competition " + competitionId

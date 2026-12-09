@@ -19,6 +19,7 @@ public class CompetitorWebMapper {
             .email(request.email())
             .schoolId(request.schoolId())
             .competitionId(request.competitionId())
+            .linkToUser(Boolean.TRUE.equals(request.linkToUser()))
             .build();
     }
 

@@ -2,7 +2,8 @@
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 // Import required vue modules
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useUserStore } from '@/stores/userStore'
 
 // Import axios
 import { apiClient, ChangePasswordRequest } from '@/services/api'
@@ -14,11 +15,18 @@ const props = defineProps({
         type: Number,
         required: true
     },
+    // Kept for callers; whether the current password is asked for depends only on whose account it is.
     isAdmin: {
         type: Boolean,
         default: true
     }
 })
+
+// Your own password always needs the current one, even for admins; someone else's is a reset
+// (the backend decides whether you may, spec 0016).
+const store = useUserStore()
+const isOwnAccount = computed(() => store.id === props.userId)
+const MIN_PASSWORD_LENGTH = 8
 
 // Set empty variable for password reset
 const curPassword = ref<string>('')
@@ -28,18 +36,13 @@ const confirmPassword = ref<string>('')
 // Function to reset password
 const resetPassword = async(userId: number, oldPassword: string, setPassword: string, confirmSetPassword: string) => {
     try {
-        let apiObject: ChangePasswordRequest = {} as ChangePasswordRequest
-        // Create the object to be submited 
-        if (props.isAdmin) {
-            apiObject = {
-                newPassword: setPassword
-            }
-        }
-        if (!props.isAdmin) {
-            apiObject = {
-                newPassword: setPassword,
-                oldPassword: oldPassword
-            }
+        const apiObject: ChangePasswordRequest = isOwnAccount.value
+            ? { newPassword: setPassword, oldPassword: oldPassword }
+            : { newPassword: setPassword }
+
+        if (setPassword.length < MIN_PASSWORD_LENGTH) {
+            showAlert(`The new password must be at least ${MIN_PASSWORD_LENGTH} characters long.`, 'danger', 4000)
+            return
         }
 
         // Test if the password are the same
@@ -105,7 +108,7 @@ const resetPassword = async(userId: number, oldPassword: string, setPassword: st
                     ></button>
                 </div>
                 <div class="modal-body">
-                    <div v-if="!isAdmin" class="row pt-3">
+                    <div v-if="isOwnAccount" class="row pt-3">
                         <div class="col-4">
                             Current password:
                         </div>

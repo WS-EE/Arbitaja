@@ -1529,6 +1529,8 @@ export interface components {
             school_id?: number;
             /** Format: int32 */
             competition_id?: number;
+            /** @description Make the competitor the user who has this email: share that user's personal data. Needs ASSIGN_ROLES and every permission the user holds. */
+            link_to_user?: boolean;
         };
         CompetitorResponse: {
             /** Format: int32 */
@@ -1550,6 +1552,13 @@ export interface components {
             /** Format: int32 */
             organizer_id: number;
         };
+        CompetitionCompetitorResponse: {
+            /** Format: int32 */
+            id: number;
+            display_name?: string;
+            full_name?: string;
+            alias?: string;
+        };
         CompetitionResponse: {
             /** Format: int32 */
             id: number;
@@ -1562,7 +1571,7 @@ export interface components {
             score_showtime?: string;
             publish_scores?: boolean;
             organizer?: components["schemas"]["OrganizerResponse"];
-            competitors?: components["schemas"]["CompetitorResponse"][];
+            competitors?: components["schemas"]["CompetitionCompetitorResponse"][];
         };
         OrganizerResponse: {
             /** Format: int32 */
@@ -1893,7 +1902,7 @@ export interface components {
             /** Format: int32 */
             actor_user_id?: number;
             /** @enum {string} */
-            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED";
+            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER";
             /** Format: int32 */
             target_user_id?: number;
             /** Format: int32 */
@@ -3886,7 +3895,7 @@ export interface operations {
     getAuditEvents: {
         parameters: {
             query: {
-                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED";
+                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER";
                 actor_user_id?: number;
                 target_user_id?: number;
                 role_id?: number;

@@ -49,6 +49,21 @@ public class AccessAdministrationRules {
         }
     }
 
+    /**
+     * No takeover (spec 0016): changing another user's password, username or login, or deleting
+     * them, needs every global permission they hold, or the actor could log in as someone stronger.
+     *
+     * @param what what the actor tries to do, for the message ("reset the password of")
+     */
+    public void assertActorOutranks(CurrentActor.Actor actor, Integer targetUserId, String targetUsername, String what) {
+        Set<String> held = effectivePermissions.keysOf(actor.id(), null);
+        List<String> missing = effectivePermissions.keysOf(targetUserId, null).stream()
+            .filter(key -> !held.contains(key)).distinct().sorted().toList();
+        if (!missing.isEmpty()) {
+            throw ForbiddenException.outranked(what, targetUsername, missing);
+        }
+    }
+
     /** Nobody gives themselves new assignments; removing your own is allowed. */
     public void assertNotSelf(CurrentActor.Actor actor, Integer targetUserId) {
         if (actor.id().equals(targetUserId)) {

@@ -79,10 +79,21 @@ const changeType = (id: number) => {
     competitorData.value.public_display_name_type = id
 }
 
+// Spec 0020: an email that belongs to a user is refused (409) unless the competitor is linked to
+// that user. Ask, and send the request again with link_to_user.
+const EMAIL_OF_A_USER = 'This email belongs to user'
+const confirmLink = (message?: string) =>
+    !!message?.startsWith(EMAIL_OF_A_USER)
+    && window.confirm(message.split('.')[0] + '.\n\nLink this competitor to that user? '
+        + 'They then lose recording and unpublished results in competitions they compete in.')
+
 // Edit a competitor
 const editCompetitor = async(id: number, editedCompetitor: CompetitorUpsertRequest) => {
     try {
-        const response = await apiClient.competitors.update(id, editedCompetitor)
+        let response = await apiClient.competitors.update(id, editedCompetitor)
+        if (!response.success && confirmLink(response.error.message)) {
+            response = await apiClient.competitors.update(id, { ...editedCompetitor, link_to_user: true })
+        }
         if (!response.success) {
             throw new Error(response.error.message || 'Unknown error');
         }
@@ -97,7 +108,10 @@ const editCompetitor = async(id: number, editedCompetitor: CompetitorUpsertReque
 // Create either linked competitor or a "dummy" competitor
 const createAndAddCompetitor = async(competitor: CompetitorUpsertRequest) => {
     try {
-        const response = await apiClient.competitors.create(competitor)
+        let response = await apiClient.competitors.create(competitor)
+        if (!response.success && confirmLink(response.error.message)) {
+            response = await apiClient.competitors.create({ ...competitor, link_to_user: true })
+        }
 
         if (!response.success) {
             throw new Error(response.error.message || 'Unknown error');
@@ -163,14 +177,16 @@ const changeSchool = (id: number, name?: string) => {
     selectedSchoolName.value = name ?? ''
 }
 
-// Edit mode only changes alias and display type. Sending the existing personal_data_id
-// keeps the competitor's personal data as it is (without it the backend expects a new
-// name, email and school and rejects the update).
+// Edit mode changes alias, display type, name and email. Sending the existing personal_data_id
+// keeps the same person; the backend writes only the fields that changed (spec 0020). A competitor
+// who is also a user shares the user's name and email, so changing them needs MANAGE_USERS.
 const syncFromCompetitor = () => {
     if (!props.isEdit) return
     competitorData.value.public_display_name_type = props.competitor.public_display_name_type ?? 1
     competitorData.value.alias = props.competitor.alias
     competitorData.value.personal_data_id = props.competitor.personal_data?.id
+    competitorData.value.full_name = props.competitor.personal_data?.full_name ?? ''
+    competitorData.value.email = props.competitor.personal_data?.email ?? ''
 }
 watch(() => props.competitor, syncFromCompetitor, { immediate: true })
 
@@ -332,6 +348,25 @@ const filteredUsers = computed(() => {
                                         </li>
                                     </ul>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Edit: name and email (school stays; it needs the school list) -->
+                    <div v-if="isEdit">
+                        <div class="row mt-2 mb-2">
+                            <div class="col-4">
+                                Full Name:
+                            </div>
+                            <div class="col">
+                                <input type="text" class="rounded p-1 form-control" v-model="competitorData.full_name">
+                            </div>
+                        </div>
+                        <div class="row mt-2 mb-2">
+                            <div class="col-4">
+                                E-Mail:
+                            </div>
+                            <div class="col">
+                                <input type="text" class="rounded p-1 form-control" v-model="competitorData.email">
                             </div>
                         </div>
                     </div>

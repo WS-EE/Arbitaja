@@ -124,6 +124,36 @@ class ManageScoringCriterionServiceTest {
     }
 
     @Test
+    void loweringTotalBelowARecordedScoreIsRefused() {
+        ScoringCriterion existing = ScoringCriterion.builder().id(7).name("Wiring").totalPoints(10.0).build();
+        ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command =
+            ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder().name("Wiring").totalPoints(5.0).build();
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(existing));
+        when(scoringCriterionRepository.findHighestCurrentScore(7))
+            .thenReturn(Optional.of(new ScoringCriterionRepositoryPort.RecordedScore(8.0, "Final")));
+
+        var ex = assertThrows(com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException.class,
+            () -> service.updateScoringCriterion(7, command));
+
+        assertEquals("Scoring criterion 'Wiring' can't have total points 5.0: a competitor in 'Final' already has 8.0 for it",
+            ex.getMessage());
+        verify(scoringCriterionRepository, never()).save(any());
+    }
+
+    @Test
+    void totalAtOrAboveTheHighestRecordedScoreIsAccepted() {
+        ScoringCriterion existing = ScoringCriterion.builder().id(7).name("Wiring").totalPoints(10.0).build();
+        ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command =
+            ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder().name("Wiring").totalPoints(8.0).build();
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(existing));
+        when(scoringCriterionRepository.findHighestCurrentScore(7))
+            .thenReturn(Optional.of(new ScoringCriterionRepositoryPort.RecordedScore(8.0, "Final")));
+        when(scoringCriterionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertEquals(8.0, service.updateScoringCriterion(7, command).getTotalPoints());
+    }
+
+    @Test
     void updateScoringCriterionThrowsWhenMissing() {
         ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command =
             ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder()
