@@ -42,7 +42,7 @@ Keep this list in step with the files.
 | 0007 | Admins add users, including admins (issue #23) | done |
 | 0008 | Open the competition chart or table full screen (issue #26) | draft |
 | 0009 | Dashboard auto refresh and float totals (issue #27) | done |
-| 0010 | Score chart draws the totals the backend returns (issue #33) | done |
+| 0010 | Score chart draws the totals the backend returns (issue #33) | ready |
 | 0011 | Show criterion points per competitor (issue #34) | done |
 | 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
 | 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
@@ -55,3 +55,5 @@ Keep this list in step with the files.
 | 0020 | Conflict of interest follows the person, not a database row | done |
 | 0021 | Production proxy, cookies and headers | done |
 | 0022 | E2E tests make their own data instead of taking "the first" row | done |
+| 0023 | Scoring agents check competitors' work and record points | draft |
+| 0024 | Admins delete a competition's scores | draft |

@@ -150,6 +150,12 @@ Run markdownlint from the repository root. The settings are in `.markdownlint-cl
 docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2
 ```
 
+or
+
+```bash
+podman run --rm -v "$PWD:/w:Z" -w /w docker.io/davidanson/markdownlint-cli2:v0.17.2
+```
+
 Add `--fix` and `-u "$(id -u):$(id -g)"` to repair blank lines and spacing automatically. Fix the rest by hand: code fence languages, list numbering, emphasis used as a heading.
 
 markdownlint doesn't check two of the rules above:

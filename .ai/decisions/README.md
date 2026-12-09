@@ -42,7 +42,7 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0009 | Agent docs live in `.ai/`, and `.claude/` only links to them | accepted |
 | 0010 | System roles are marked with `is_system`, and roles in use can't be deleted | accepted |
 | 0011 | Access control follows the NIST RBAC model, and permissions are defined by the code | accepted |
-| 0012 | Personal API keys replace the shared `API_KEY`, and only on the score endpoint | accepted |
+| 0012 | Personal API keys replace the shared `API_KEY`, and only on the score endpoint | superseded by 0020 |
 | 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted |
 | 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
@@ -50,3 +50,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0017 | Users and competitors are matched by personal data, with email as the guard | accepted |
 | 0018 | A spec is marked done on the branch where it is finished | accepted |
 | 0019 | The backend assumes production, and limits logins per account and real client address | accepted |
+| 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
