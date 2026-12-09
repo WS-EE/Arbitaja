@@ -9,6 +9,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.history.RecordScoringHistoryUseCase;
+import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.criterion.ScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
@@ -49,6 +50,9 @@ class RecordScoringHistoryServiceTest {
     private ScoringCriterionRepositoryPort scoringCriterionRepository;
 
     @Mock
+    private CompetitionScoringCriterionRepositoryPort competitionCriterionRepository;
+
+    @Mock
     private ScoringHistoryRepositoryPort scoringHistoryRepository;
 
     @Mock
@@ -62,8 +66,9 @@ class RecordScoringHistoryServiceTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
         service = new RecordScoringHistoryService(
-            competitionLookup, competitorLookup, scoringCriterionRepository, scoringHistoryRepository,
-            permissionGateway, fixedClock);
+            competitionLookup, competitorLookup, scoringCriterionRepository, competitionCriterionRepository,
+            scoringHistoryRepository, permissionGateway, fixedClock);
+        lenient().when(competitionCriterionRepository.isLinked(1, 3)).thenReturn(true);
         lenient().when(permissionGateway.userHasPermissions(eq("scorer"),
             eq(new ScoringPermissionCode[]{ScoringPermissionCode.RECORD_SCORING_RESULTS}), eq(1))).thenReturn(true);
     }
@@ -162,6 +167,29 @@ class RecordScoringHistoryServiceTest {
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
 
         assertThrows(ValidationException.class, () -> service.recordScore(command(-1.0)));
+    }
+
+    @Test
+    void recordScoreRefusesCriterionNotLinkedToTheCompetition() {
+        ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
+        when(competitionCriterionRepository.isLinked(1, 3)).thenReturn(false);
+
+        EntityNotFoundException ex = assertThrows(EntityNotFoundException.class, () -> service.recordScore(command(5.0)));
+        assertEquals("Scoring criterion 3 is not part of competition 1", ex.getMessage());
+        verify(scoringHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void recordScoreRefusesNegativePointsWhenCriterionHasNoTotal() {
+        ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(null).build();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
+
+        ValidationException ex = assertThrows(ValidationException.class, () -> service.recordScore(command(-50.0)));
+        assertEquals("Points given can't be negative", ex.getMessage());
+        verify(scoringHistoryRepository, never()).save(any());
     }
 
     @Test

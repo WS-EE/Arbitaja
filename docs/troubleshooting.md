@@ -45,6 +45,9 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | The score chart stops updating | — | The competition's `score_showtime` has passed. This is intended. | Admins still see updates. |
 | `Competition is not active` | 400 | Scores were sent before the start time or after the end time. | Check the competition's times. Scores can't be recorded outside them. |
 | `Points given have to be between 0 and …` | 400 | The points exceed the criterion's total. | Send a value within the range. |
+| `Scoring criterion … is not part of competition …` | 404 | The criterion isn't linked to that competition. | Check the criterion ID, or link it on the competition's **Edit Criteria** page. |
+| `Points given can't be negative` | 400 | A negative score was sent. | Send 0 or more. |
+| `Scoring criterion '…' can't have total points …: a competitor in '…' already has …` | 409 | Lowering the total would leave a recorded score above it. | Keep the total, or record a lower score for that competitor first. |
 | `Competitor … is not assigned to competition …` | 404 | The competitor isn't in that competition. | Add them on the competition's **Edit Competitors** page. |
 | `… not found with id: …` | 404 | The ID doesn't exist. | Check the ID ([app/add_history.md](app/add_history.md#finding-the-ids)). |
 | `… cannot be deleted …`, `… is used by …`, `… is assigned to …` | 409 | Something still depends on what you are deleting. | See [admin/deleting-things.md](admin/deleting-things.md). |

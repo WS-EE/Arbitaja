@@ -1,6 +1,6 @@
 # Recording points from external tools
 
-Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler` · Checked against code: 2026-12-07
+Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler` · Checked against code: 2026-12-09
 
 Outside tools such as curl, Ansible and test scripts use this endpoint, so the request and response shapes below are a contract. Changing them breaks those tools.
 
@@ -46,6 +46,7 @@ graph TB
     Allowed["🔐 Key's user may record here?"]
     Competition["🗄️ Competition exists?"]
     Criterion["🗄️ Criterion exists?"]
+    Linked["🗄️ Criterion part of the competition?"]
     Points["🔧 0 ≤ points ≤ total points?"]
     Competitor["🗄️ Competitor exists?"]
     Enrolled["🗄️ Competitor in the competition?"]
@@ -68,8 +69,10 @@ graph TB
     Allowed -->|"no"| E403
     Competition -->|"yes"| Criterion
     Competition -->|"no"| E404
-    Criterion -->|"yes"| Points
+    Criterion -->|"yes"| Linked
     Criterion -->|"no"| E404
+    Linked -->|"yes"| Points
+    Linked -->|"no"| E404
     Points -->|"yes"| Competitor
     Points -->|"no"| E400
     Competitor -->|"yes"| Enrolled
@@ -84,7 +87,7 @@ graph TB
     classDef err fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#111111
     classDef tool fill:#f8f9fa,stroke:#ffcc02,stroke-width:2px
 
-    class Key,Fields,Limit,Allowed,Competition,Criterion,Points,Competitor,Enrolled,Running check
+    class Key,Fields,Limit,Allowed,Competition,Criterion,Linked,Points,Competitor,Enrolled,Running check
     class Created ok
     class E401,E500,E403,E404,E400 err
     class Request tool
@@ -98,15 +101,14 @@ graph TB
 | `403 Forbidden` | the key is limited to another competition | `This API key is limited to competition <id>` |
 | `403 Forbidden` | the key's user doesn't have `RECORD_SCORING_RESULTS` (any more) | `Missing permission RECORD_SCORING_RESULTS in competition <id>` |
 | `400 Bad Request` | the points are below 0 or above the criterion's total | `Points given have to be between 0 and <total>` |
+| `400 Bad Request` | the points are below 0, for a criterion without a total | `Points given can't be negative` |
 | `400 Bad Request` | the competition isn't running (see below) | `Competition is not active` |
 | `404 Not Found` | an ID doesn't exist | `Competition not found with id: <id>`, `Scoring criterion not found with id: <id>` or `Competitor not found with id: <id>` |
+| `404 Not Found` | the criterion isn't part of that competition | `Scoring criterion <id> is not part of competition <id>` |
 | `404 Not Found` | the competitor isn't in that competition | `Competitor <id> is not assigned to competition <id>` |
 | `500 Internal Server Error` | a body field is missing or `null` | `An unexpected error occurred`. This is a known bug; it should be a `400`. See `.ai/specs/0002.*`. |
 
-**What is not checked.** Two gaps are tracked in `.ai/specs/0002.*`:
-
-- the criterion doesn't have to be linked to the competition, so a score for another competition's criterion is accepted
-- a criterion without total points skips the range check, so negative points are accepted
+**Only the competition's criteria count.** A score is accepted only for a criterion linked to the competition. If a criterion is unlinked later, its scores stay in the history but no longer count, on the chart or in the table; linking it again brings them back.
 
 **When a competition is running.** It is running from its start time to its end time, both included, by the server's clock. Before the start or after the end, every request gets `400 Competition is not active`. Scripts that run late can't backfill scores.
 

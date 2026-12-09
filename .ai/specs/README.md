@@ -49,6 +49,7 @@ Keep this list in step with the files.
 | 0014 | Page the tables that still list everything (issue #37) | draft |
 | 0015 | Public competition endpoints stop exposing personal data | in-progress |
 | 0016 | Editing another user's account follows the escalation rule | in-progress |
+| 0017 | Scores only for linked criteria, and the chart and table agree | in-progress |
 | 0018 | Safe defaults for a production start | draft |
 | 0019 | Competition times are checked on the server | draft |
 | 0021 | Production proxy, cookies and headers | in-progress |

@@ -15,4 +15,7 @@ public interface CompetitionScoringCriterionRepositoryPort {
     void linkCriterionToCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId);
 
     void unlinkCriterionFromCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId);
+
+    /** Whether the criterion is part of the competition (a {@code competition_scoring_criteria} row). */
+    boolean isLinked(@NonNull Integer competitionId, @NonNull Integer criterionId);
 }

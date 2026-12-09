@@ -20,6 +20,7 @@ import org.hibernate.proxy.HibernateProxy;
 @Table(name = "scoring_history")
 @NamedNativeQueries({
     @NamedNativeQuery(
+        // Counts only criteria still linked to the competition, like the per-criterion table (spec 0017).
         name = "ScoringHistoryJpaEntity.findRunningTotalsForCompetition",
         query = """
             WITH deltas AS (
@@ -35,6 +36,11 @@ import org.hibernate.proxy.HibernateProxy;
                 WHERE sh.competition_id = :competitionId
                   AND sh.created_at <= :cutoff
                   AND sh.competitor_id IS NOT NULL
+                  AND EXISTS (
+                      SELECT 1 FROM competition_scoring_criteria csc
+                      WHERE csc.competition_id = sh.competition_id
+                        AND csc.criteria_id = sh.scoring_criteria_id
+                  )
             )
             SELECT
               d.competitor_id AS competitorId,

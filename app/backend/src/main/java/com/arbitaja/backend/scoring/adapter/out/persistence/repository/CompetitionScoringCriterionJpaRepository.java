@@ -19,6 +19,8 @@ public interface CompetitionScoringCriterionJpaRepository extends JpaRepository<
     """)
     List<ScoringCriterionJpaEntity> findCriteriaByCompetitionId(Integer competitionId);
 
+    boolean existsByCompetitionIdAndCriteriaId(Integer competitionId, Integer criteriaId);
+
     @Modifying
     @Query("DELETE FROM CompetitionScoringCriterionJpaEntity csc WHERE csc.competitionId = :competitionId AND csc.criteriaId = :criteriaId")
     void deleteByCompetitionIdAndCriteriaId(Integer competitionId, Integer criteriaId);

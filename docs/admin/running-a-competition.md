@@ -22,7 +22,7 @@ Display names are not unique. Two competitors from the same school, shown by sch
 Choose **Admin → Criteria** and create the criteria. The ones that matter here:
 
 - **name** and **description**: shown in results
-- **total points**: the maximum score for the criterion. Recording more than this is refused.
+- **total points**: the maximum score for the criterion. Recording more than this, or a negative score, is refused. You can't lower it below a score already recorded for the criterion in any competition (409 names the competition).
 
 The same criterion can be linked to several competitions.
 
@@ -41,7 +41,7 @@ Choose **Admin → Competitions → new** and fill in:
 Save the competition, then:
 
 - **Edit Competitors:** add the competitors who take part, or create new ones here.
-- **Edit Criteria:** link the criteria for this competition.
+- **Edit Criteria:** link the criteria for this competition. Scores are accepted only for linked criteria, and only linked criteria count towards the totals.
 
 Removing a competitor or criterion **from a competition** only removes the link. The competitor or criterion itself remains, and so do any scores already recorded.
 
