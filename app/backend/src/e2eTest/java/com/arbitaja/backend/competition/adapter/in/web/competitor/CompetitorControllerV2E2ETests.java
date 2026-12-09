@@ -1,8 +1,10 @@
 package com.arbitaja.backend.competition.adapter.in.web.competitor;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.competition.adapter.in.web.CompetitionWebE2EBase;
 import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.request.CompetitorUpsertRequest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +20,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
+    private E2EFixture.ActiveCompetition competition;
+
+    @BeforeEach
+    void createCompetition() {
+        competition = fixture.activeCompetition();
+    }
+
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getAllCompetitorsEndpointSuccess() throws Exception {
@@ -29,7 +38,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getCompetitorByIdEndpointSuccess() throws Exception {
-        Integer competitorId = firstCompetitorId();
+        Integer competitorId = competition.competitorId();
 
         mockMvc.perform(get("/v2/competitor/{id}", competitorId))
             .andExpect(status().isOk())
@@ -40,7 +49,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getCompetitorsByCompetitionIdEndpointSuccess() throws Exception {
-        Integer competitionId = firstCompetitionId();
+        Integer competitionId = competition.competitionId();
 
         mockMvc.perform(get("/v2/competitor/competition/{competitionId}", competitionId))
             .andExpect(status().isOk())
@@ -55,9 +64,9 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
             1,
             null,
             "New Competitor",
-            "competitor@example.com",
-            firstSchoolId(),
-            1, null
+            unique("competitor") + "@example.com",
+            competition.schoolId(),
+            competition.competitionId(), null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -72,16 +81,16 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void editCompetitorEndpointSuccess() throws Exception {
-        Integer competitorId = firstCompetitorId();
+        Integer competitorId = competition.competitorId();
 
         CompetitorUpsertRequest request = new CompetitorUpsertRequest(
             unique("edited_alias"),
             2,
             null,
             "Edited Competitor",
-            "edited@example.com",
-            firstSchoolId(),
-            1, null
+            unique("edited") + "@example.com",
+            competition.schoolId(),
+            competition.competitionId(), null
         );
 
         mockMvc.perform(put("/v2/competitor/{id}", competitorId)
@@ -94,25 +103,27 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void getCompetitorWithoutPermissionThrowsForbidden() throws Exception {
-        Integer competitorId = firstCompetitorId();
+        fixture.noRolesUser();
+        Integer competitorId = competition.competitorId();
 
         mockMvc.perform(get("/v2/competitor/{id}", competitorId))
             .andExpect(status().isForbidden());
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void createCompetitorWithoutPermissionThrowsForbidden() throws Exception {
+        fixture.noRolesUser();
         CompetitorUpsertRequest request = new CompetitorUpsertRequest(
             "unauthorized",
             1,
             null,
             "Unauthorized",
-            "unauth@example.com",
-            firstSchoolId(),
-            1, null
+            unique("unauth") + "@example.com",
+            competition.schoolId(),
+            competition.competitionId(), null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -124,7 +135,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getCompetitorByIdNotFoundThrowsNotFound() throws Exception {
-        mockMvc.perform(get("/v2/competitor/{id}", 99999))
+        mockMvc.perform(get("/v2/competitor/{id}", E2EFixture.MISSING_ID))
             .andExpect(status().isNotFound());
     }
 
@@ -135,7 +146,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
         // First create
         CompetitorUpsertRequest request1 = new CompetitorUpsertRequest(
-            alias, 1, null, "First", "first@example.com", firstSchoolId(), 1, null
+            alias, 1, null, "First", unique("first") + "@example.com", competition.schoolId(), competition.competitionId(), null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -145,7 +156,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
         // Try duplicate
         CompetitorUpsertRequest request2 = new CompetitorUpsertRequest(
-            alias, 1, null, "Second", "second@example.com", firstSchoolId(), 1, null
+            alias, 1, null, "Second", unique("second") + "@example.com", competition.schoolId(), competition.competitionId(), null
         );
 
         mockMvc.perform(post("/v2/competitor")

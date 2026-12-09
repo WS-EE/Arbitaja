@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.adapter.in.web.school;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.competition.adapter.in.web.CompetitionWebE2EBase;
 import com.arbitaja.backend.competition.adapter.in.web.school.dto.request.SchoolUpsertRequest;
 import org.junit.jupiter.api.Test;
@@ -22,15 +23,18 @@ class SchoolControllerV2E2EIT extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getAllSchoolsEndpointSuccess() throws Exception {
-        mockMvc.perform(get("/v2/schools"))
+        Integer schoolId = fixture.school();
+        String name = schoolJpaRepository.findById(schoolId).orElseThrow().getName();
+
+        mockMvc.perform(get("/v2/schools").param("search", name))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content[?(@.name=='RandomSchool')]").isNotEmpty());
+            .andExpect(jsonPath("$.content[?(@.id==" + schoolId + ")].name").value(name));
     }
 
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getSchoolByIdEndpointSuccess() throws Exception {
-        Integer schoolId = firstSchoolId();
+        Integer schoolId = fixture.school();
 
         mockMvc.perform(get("/v2/schools/{id}", schoolId))
             .andExpect(status().isOk())
@@ -55,7 +59,7 @@ class SchoolControllerV2E2EIT extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void updateSchoolEndpointSuccess() throws Exception {
-        Integer schoolId = firstSchoolId();
+        Integer schoolId = fixture.school();
         String newName = unique("updated_school");
         SchoolUpsertRequest request = new SchoolUpsertRequest(newName);
 
@@ -91,15 +95,17 @@ class SchoolControllerV2E2EIT extends CompetitionWebE2EBase {
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void getAllSchoolsWithoutPermissionThrowsForbidden() throws Exception {
+        fixture.noRolesUser();
         mockMvc.perform(get("/v2/schools"))
             .andExpect(status().isForbidden());
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void createSchoolWithoutPermissionThrowsForbidden() throws Exception {
+        fixture.noRolesUser();
         SchoolUpsertRequest request = new SchoolUpsertRequest("Unauthorized School");
 
         mockMvc.perform(post("/v2/schools")
@@ -111,7 +117,7 @@ class SchoolControllerV2E2EIT extends CompetitionWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getSchoolByIdNotFoundThrowsNotFound() throws Exception {
-        mockMvc.perform(get("/v2/schools/{id}", 99999))
+        mockMvc.perform(get("/v2/schools/{id}", E2EFixture.MISSING_ID))
             .andExpect(status().isNotFound());
     }
 

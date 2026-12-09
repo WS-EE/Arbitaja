@@ -122,7 +122,7 @@ class CompetitorUserLinkE2ETests extends PamWebE2EBase {
         body.put("public_display_name_type", 1);
         body.put("full_name", "Typed Name");
         body.put("email", email);
-        body.put("school_id", firstSchoolId());
+        body.put("school_id", fixture.school());
         body.put("competition_id", competitionId);
         body.put("link_to_user", linkToUser);
         return body;

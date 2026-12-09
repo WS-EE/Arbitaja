@@ -29,7 +29,7 @@ class SignupControllerV2E2ETests extends PamWebE2EBase {
             .password("signup123")
             .fullName("Signup User")
             .email(unique("signup") + "@example.com")
-            .schoolId(firstSchoolId())
+            .schoolId(fixture.school())
             .build();
 
         String response = mockMvc.perform(post("/v2/signup")

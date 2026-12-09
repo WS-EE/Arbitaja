@@ -1,6 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.in.web.dashboard;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringWebE2EBase;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.request.AddScoringHistoryRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,19 +23,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
 
-    @BeforeEach
-    void clearScoringHistory() {
-        scoringHistoryJpaRepository.deleteAll();
-    }
-
+    private E2EFixture.ActiveCompetition competition;
     private String apiKey;
+
+    @BeforeEach
+    void createCompetition() {
+        competition = fixture.activeCompetition();
+    }
 
     private void recordScore(Integer criterionId, double points) throws Exception {
         if (apiKey == null) {
             apiKey = createPersonalApiKey(null);
         }
         AddScoringHistoryRequest request = new AddScoringHistoryRequest(
-            firstCompetitionId(), firstCompetitorId(), criterionId, points
+            competition.competitionId(), competition.competitorId(), criterionId, points
         );
         mockMvc.perform(post("/v2/scoring/history")
                 .header("X-API-KEY", apiKey)
@@ -46,15 +48,14 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getDashboardComputesRunningTotalAfterScoringEvents() throws Exception {
-        ensureFirstCompetitionIsActive();
-        Integer criterionA = createCriterionLinkedToCompetition(50.0);
-        Integer criterionB = createCriterionLinkedToCompetition(50.0);
+        Integer criterionA = createCriterionLinkedToCompetition(competition.competitionId(), 50.0);
+        Integer criterionB = createCriterionLinkedToCompetition(competition.competitionId(), 50.0);
 
         recordScore(criterionA, 10.0);
         recordScore(criterionB, 5.0);
         recordScore(criterionA, 20.0);
 
-        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/history", firstCompetitionId()))
+        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/history", competition.competitionId()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.competitors[0].total_score").value(25.0))
             .andExpect(jsonPath("$.competitors[0].results.length()").value(3));
@@ -63,15 +64,14 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getCriteriaResultsForCompetitionShowsLatestPerCriterion() throws Exception {
-        ensureFirstCompetitionIsActive();
-        Integer criterionA = createCriterionLinkedToCompetition(50.0);
-        Integer criterionB = createCriterionLinkedToCompetition(50.0);
+        Integer criterionA = createCriterionLinkedToCompetition(competition.competitionId(), 50.0);
+        Integer criterionB = createCriterionLinkedToCompetition(competition.competitionId(), 50.0);
 
         recordScore(criterionA, 10.0);
         recordScore(criterionA, 30.0);
         recordScore(criterionB, 20.0);
 
-        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/criteria", firstCompetitionId()))
+        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/criteria", competition.competitionId()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.competitors[0].criteria[?(@.criterion_id==" + criterionA + ")].points").value(30.0))
             .andExpect(jsonPath("$.competitors[0].criteria[?(@.criterion_id==" + criterionB + ")].points").value(20.0));
@@ -80,14 +80,13 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getCriteriaResultsForCompetitorReturnsZeroForUnscoredCriteria() throws Exception {
-        ensureFirstCompetitionIsActive();
-        Integer criterionA = createCriterionLinkedToCompetition(50.0);
-        Integer criterionB = createCriterionLinkedToCompetition(50.0);
+        Integer criterionA = createCriterionLinkedToCompetition(competition.competitionId(), 50.0);
+        Integer criterionB = createCriterionLinkedToCompetition(competition.competitionId(), 50.0);
 
         recordScore(criterionA, 10.0);
 
         mockMvc.perform(get("/v2/scoring/dashboard/competition/{competitionId}/criteria/competitor/{competitorId}",
-                firstCompetitionId(), firstCompetitorId()))
+                competition.competitionId(), competition.competitorId()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.criteria[?(@.criterion_id==" + criterionA + ")].points").value(10.0))
             .andExpect(jsonPath("$.criteria[?(@.criterion_id==" + criterionA + ")].recorded_by").value("admin"))
@@ -97,14 +96,14 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getDashboardForUnknownCompetitionReturns404() throws Exception {
-        mockMvc.perform(get("/v2/scoring/dashboard/competition/99999/history"))
+        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/history", E2EFixture.MISSING_ID))
             .andExpect(status().isNotFound());
     }
 
     @Test
     @WithAnonymousUser
     void getDashboardHistoryIsPubliclyAccessible() throws Exception {
-        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/history", firstCompetitionId()))
+        mockMvc.perform(get("/v2/scoring/dashboard/competition/{id}/history", competition.competitionId()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.competitors").isArray());
     }

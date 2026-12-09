@@ -1,6 +1,7 @@
 package com.arbitaja.backend.pam.adapter.in.web.apikey;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
@@ -86,8 +87,9 @@ class ApiKeyE2ETests extends PamWebE2EBase {
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void usersWhoCannotRecordCannotCreateKeys() throws Exception {
+        fixture.noRolesUser();
         mockMvc.perform(post("/v2/user/me/api-keys").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"mine\"}"))
             .andExpect(status().isForbidden());
@@ -162,7 +164,8 @@ class ApiKeyE2ETests extends PamWebE2EBase {
 
     @Test
     void theOverviewNeedsManageApiKeys() throws Exception {
-        mockMvc.perform(get("/v2/api-keys").with(user("noRolesTestUser")))
+        fixture.noRolesUser();
+        mockMvc.perform(get("/v2/api-keys").with(user(E2EFixture.NO_ROLES_USER)))
             .andExpect(status().isForbidden());
         mockMvc.perform(get("/v2/api-keys").with(user("admin")))
             .andExpect(status().isOk())

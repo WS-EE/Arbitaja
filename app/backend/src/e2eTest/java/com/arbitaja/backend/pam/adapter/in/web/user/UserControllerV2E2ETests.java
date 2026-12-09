@@ -37,7 +37,7 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
             .password("pass123")
             .fullName("Create User")
             .email(unique("create") + "@example.com")
-            .schoolId(firstSchoolId())
+            .schoolId(fixture.school())
             .build();
 
         mockMvc.perform(post("/v2/user/create")
@@ -58,7 +58,7 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
     @Test
     @WithMockUser(username = "admin")
     void getAllUsersEndpointSuccess() throws Exception {
-        mockMvc.perform(get("/v2/user"))
+        mockMvc.perform(get("/v2/user").param("search", "admin"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.content[?(@.username=='admin')]").isNotEmpty());
     }
@@ -83,7 +83,7 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
             .username(unique("edited"))
             .fullName("Edited Name")
             .email(unique("edited") + "@example.com")
-            .schoolId(firstSchoolId())
+            .schoolId(fixture.school())
             .build();
 
         mockMvc.perform(put("/v2/user/{id}", created.id())

@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.adapter.in.web.competition;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.competition.adapter.in.web.CompetitionWebE2EBase;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.CompetitionUpsertRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.request.CompetitorUpsertRequest;
@@ -36,7 +37,7 @@ class CompetitionPublicViewE2ETests extends CompetitionWebE2EBase {
     @BeforeEach
     void createCompetitionWithAliasOnlyCompetitor() throws Exception {
         CompetitionUpsertRequest competition = new CompetitionUpsertRequest(
-            unique("public_view"), futureTimestamp(1), futureTimestamp(5), futureTimestamp(4), false, firstOrganizerId());
+            unique("public_view"), futureTimestamp(1), futureTimestamp(5), futureTimestamp(4), false, adminId());
         String created = mockMvc.perform(post("/v2/competition").with(user("admin"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(competition)))
@@ -47,7 +48,7 @@ class CompetitionPublicViewE2ETests extends CompetitionWebE2EBase {
         alias = unique("berry");
         fullName = unique("Mari Maasikas");
         CompetitorUpsertRequest competitor = new CompetitorUpsertRequest(
-            alias, ALIAS_ONLY, null, fullName, unique("mari") + "@example.com", firstSchoolId(), competitionId, null);
+            alias, ALIAS_ONLY, null, fullName, unique("mari") + "@example.com", fixture.school(), competitionId, null);
         mockMvc.perform(post("/v2/competitor").with(user("admin"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(competitor)))
@@ -77,7 +78,8 @@ class CompetitionPublicViewE2ETests extends CompetitionWebE2EBase {
 
     @Test
     void loggedInUserWithoutKeysSeesThePublicView() throws Exception {
-        mockMvc.perform(get("/v2/competition/{id}", competitionId).with(user("noRolesTestUser")))
+        fixture.noRolesUser();
+        mockMvc.perform(get("/v2/competition/{id}", competitionId).with(user(E2EFixture.NO_ROLES_USER)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.competitors[0].full_name").value(nullValue()))
             .andExpect(jsonPath("$.organizer.username").value(nullValue()));

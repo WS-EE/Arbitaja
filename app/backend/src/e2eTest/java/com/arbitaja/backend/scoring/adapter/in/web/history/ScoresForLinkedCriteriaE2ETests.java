@@ -1,6 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.in.web.history;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringWebE2EBase;
 import com.arbitaja.backend.scoring.adapter.in.web.criterion.dto.request.ScoringCriterionUpsertRequest;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.request.AddScoringHistoryRequest;
@@ -40,10 +41,14 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
     private jakarta.persistence.EntityManager entityManager;
 
     private String apiKey;
+    private int competitionId;
+    private int competitorId;
 
     @BeforeEach
     void setUp() throws Exception {
-        ensureFirstCompetitionIsActive();
+        E2EFixture.ActiveCompetition competition = fixture.activeCompetition();
+        competitionId = competition.competitionId();
+        competitorId = competition.competitorId();
         apiKey = createPersonalApiKey(null);
     }
 
@@ -52,24 +57,24 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
             .header("X-API-KEY", apiKey)
             .contentType(MediaType.APPLICATION_JSON)
             .content(objectMapper.writeValueAsString(
-                new AddScoringHistoryRequest(firstCompetitionId(), firstCompetitorId(), criterionId, points))));
+                new AddScoringHistoryRequest(competitionId, competitorId, criterionId, points))));
     }
 
     @Test
     void scoreForCriterionNotLinkedToTheCompetitionIs404() throws Exception {
-        int criterionId = createCriterionLinkedToCompetition(10.0);
-        mockMvc.perform(delete("/v2/scoring/criteria/{c}/competitions/{comp}", criterionId, firstCompetitionId()))
+        int criterionId = createCriterionLinkedToCompetition(competitionId, 10.0);
+        mockMvc.perform(delete("/v2/scoring/criteria/{c}/competitions/{comp}", criterionId, competitionId))
             .andExpect(status().isOk());
 
         record(criterionId, 5.0)
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.message").value(
-                "Scoring criterion " + criterionId + " is not part of competition " + firstCompetitionId()));
+                "Scoring criterion " + criterionId + " is not part of competition " + competitionId));
     }
 
     @Test
     void negativePointsAreRefusedEvenWithoutATotal() throws Exception {
-        int criterionId = createCriterionLinkedToCompetition(10.0);
+        int criterionId = createCriterionLinkedToCompetition(competitionId, 10.0);
         entityManager.flush();
         jdbc.update("UPDATE scoring_criteria SET total_points = NULL WHERE id = ?", criterionId);
         entityManager.clear(); // the criterion is cached in this transaction
@@ -81,12 +86,12 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
 
     @Test
     void chartTotalMatchesTableAfterUnlinkingAScoredCriterion() throws Exception {
-        int kept = createCriterionLinkedToCompetition(10.0);
-        int unlinked = createCriterionLinkedToCompetition(10.0);
+        int kept = createCriterionLinkedToCompetition(competitionId, 10.0);
+        int unlinked = createCriterionLinkedToCompetition(competitionId, 10.0);
         record(kept, 7.0).andExpect(status().isCreated());
         record(unlinked, 4.0).andExpect(status().isCreated());
 
-        mockMvc.perform(delete("/v2/scoring/criteria/{c}/competitions/{comp}", unlinked, firstCompetitionId()))
+        mockMvc.perform(delete("/v2/scoring/criteria/{c}/competitions/{comp}", unlinked, competitionId))
             .andExpect(status().isOk());
 
         assertEquals(tableTotal(), chartTotal(), 1e-9);
@@ -94,7 +99,7 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
 
     @Test
     void loweringATotalBelowARecordedScoreIs409() throws Exception {
-        int criterionId = createCriterionLinkedToCompetition(10.0);
+        int criterionId = createCriterionLinkedToCompetition(competitionId, 10.0);
         record(criterionId, 8.0).andExpect(status().isCreated());
         String name = jdbc.queryForObject("SELECT name FROM scoring_criteria WHERE id = ?", String.class, criterionId);
 
@@ -108,11 +113,11 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
 
     private double chartTotal() throws Exception {
         JsonNode body = objectMapper.readTree(mockMvc.perform(
-                get("/v2/scoring/dashboard/competition/{id}/history", firstCompetitionId()))
+                get("/v2/scoring/dashboard/competition/{id}/history", competitionId))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString());
         for (JsonNode competitor : body.get("competitors")) {
-            if (competitor.get("competitor_id").asInt() == firstCompetitorId()) {
+            if (competitor.get("competitor_id").asInt() == competitorId) {
                 return competitor.get("total_score").asDouble();
             }
         }
@@ -121,7 +126,7 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
 
     private double tableTotal() throws Exception {
         JsonNode body = objectMapper.readTree(mockMvc.perform(
-                get("/v2/scoring/dashboard/competition/{id}/criteria/competitor/{c}", firstCompetitionId(), firstCompetitorId()))
+                get("/v2/scoring/dashboard/competition/{id}/criteria/competitor/{c}", competitionId, competitorId))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString());
         double sum = 0;
