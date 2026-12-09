@@ -1,6 +1,7 @@
 package com.arbitaja.backend.pam.adapter.in.web.access;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -130,8 +131,9 @@ class AccessAdministrationE2ETests extends PamWebE2EBase {
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void theAuditLogNeedsViewAuditLog() throws Exception {
+        fixture.noRolesUser();
         mockMvc.perform(get("/v2/audit-events")).andExpect(status().isForbidden());
     }
 

@@ -62,7 +62,7 @@ class CompetitionScopeE2ETests extends PamWebE2EBase {
 
     @Test
     void theDatabaseRefusesAGlobalJudge() {
-        int userId = userJpaRepository.findByUsername("noRolesTestUser").orElseThrow().getId();
+        int userId = fixture.noRolesUser();
         assertThrows(DataAccessException.class, () -> jdbc.update(
             "INSERT INTO user_role (user_id, role_id) VALUES (?, ?)", userId, roleId("judge")));
     }
@@ -219,7 +219,7 @@ class CompetitionScopeE2ETests extends PamWebE2EBase {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
                     "username", judge.username(), "full_name", "Renamed Judge",
-                    "email", judge.username() + "@example.com", "school_id", firstSchoolId()))))
+                    "email", judge.username() + "@example.com", "school_id", fixture.school()))))
             .andExpect(status().isOk());
         mockMvc.perform(put("/v2/user/change-password/{id}", judge.id())
                 .contentType(MediaType.APPLICATION_JSON)

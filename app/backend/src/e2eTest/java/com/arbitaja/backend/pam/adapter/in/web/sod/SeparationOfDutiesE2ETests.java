@@ -1,11 +1,14 @@
 package com.arbitaja.backend.pam.adapter.in.web.sod;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -13,11 +16,15 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,11 +43,18 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
     private JdbcTemplate jdbc;
 
     @Test
-    void migrationGrantsTheKeyToAdminAndSeedsNoSets() {
+    void migrationGrantsTheKeyToAdminAndSeedsNoSets() throws Exception {
         assertEquals(1, jdbc.queryForObject("""
             SELECT COUNT(*) FROM role_permission rp JOIN role r ON r.id = rp.role_id JOIN permission p ON p.id = rp.permission_id
             WHERE r.name = 'admin' AND p.key = 'MANAGE_SOD_CONSTRAINTS'""", Integer.class));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sod_constraint", Integer.class));
+        // No changelog inserts a set. Counting rows would also count sets someone else saved in this database.
+        Resource[] changelogs = new PathMatchingResourcePatternResolver().getResources("classpath*:db.changelog/**/*.xml");
+        assertTrue(changelogs.length > 1, "no Liquibase changelogs found");
+        for (Resource changelog : changelogs) {
+            String xml = changelog.getContentAsString(StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            assertFalse(xml.matches("(?s).*(<insert\\s+tablename=\"sod_constraint|insert\\s+into\\s+sod_constraint).*"),
+                changelog.getFilename() + " seeds a separation-of-duties set");
+        }
     }
 
     @Test
@@ -103,8 +117,9 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
     @WithMockUser(username = "admin")
     void listingNeedsViewRolesAndChangingNeedsTheKey() throws Exception {
         mockMvc.perform(get("/v2/sod-constraints")).andExpect(status().isOk());
-        mockMvc.perform(get("/v2/sod-constraints").with(user("noRolesTestUser"))).andExpect(status().isForbidden());
-        mockMvc.perform(post("/v2/sod-constraints").with(user("noRolesTestUser"))
+        fixture.noRolesUser();
+        mockMvc.perform(get("/v2/sod-constraints").with(user(E2EFixture.NO_ROLES_USER))).andExpect(status().isForbidden());
+        mockMvc.perform(post("/v2/sod-constraints").with(user(E2EFixture.NO_ROLES_USER))
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isForbidden());
     }

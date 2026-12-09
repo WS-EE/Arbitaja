@@ -54,4 +54,4 @@ Keep this list in step with the files.
 | 0019 | Competition times are checked on the server | done |
 | 0020 | Conflict of interest follows the person, not a database row | done |
 | 0021 | Production proxy, cookies and headers | done |
-| 0022 | E2E tests make their own data instead of taking "the first" row | draft |
+| 0022 | E2E tests make their own data instead of taking "the first" row | done |

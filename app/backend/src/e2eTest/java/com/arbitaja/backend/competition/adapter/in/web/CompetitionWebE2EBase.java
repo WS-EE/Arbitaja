@@ -5,12 +5,13 @@ import com.arbitaja.backend.competition.adapter.out.persistence.repository.Compe
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorSchoolJpaRepository;
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorPersonalDataJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.UserJpaRepository;
+import com.arbitaja.backend.common.E2EFixture;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.sql.Timestamp;
-import java.util.UUID;
 
 public abstract class CompetitionWebE2EBase {
 
@@ -35,24 +36,20 @@ public abstract class CompetitionWebE2EBase {
     @Autowired
     protected UserJpaRepository userJpaRepository;
 
-    protected Integer firstOrganizerId() {
+    /** Makes the test's own rows (spec 0022); never take "the first" row of a table. */
+    protected E2EFixture fixture;
+
+    @Autowired
+    void createFixture(JdbcTemplate jdbc) {
+        fixture = new E2EFixture(jdbc);
+    }
+
+    protected Integer adminId() {
         return userJpaRepository.findByUsername("admin").orElseThrow().getId();
     }
 
-    protected Integer firstSchoolId() {
-        return schoolJpaRepository.findAll().stream().findFirst().orElseThrow().getId();
-    }
-
-    protected Integer firstCompetitorId() {
-        return competitorJpaRepository.findAll().stream().findFirst().orElseThrow().getId();
-    }
-
-    protected Integer firstCompetitionId() {
-        return competitionJpaRepository.findAll().stream().findFirst().orElseThrow().getId();
-    }
-
     protected String unique(String prefix) {
-        return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return E2EFixture.unique(prefix);
     }
 
     protected Timestamp futureTimestamp(long hoursFromNow) {

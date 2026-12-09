@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-08
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-09
 
 ## How the code is organised
 
@@ -62,6 +62,8 @@ Backend (from `app/backend`):
 ./mvnw test      # unit and architecture tests, no database needed
 ./mvnw verify    # also controller and end-to-end tests; the end-to-end tests need PostgreSQL
 ```
+
+The end-to-end tests make their own data and roll it back, so they pass against any migrated test database. Never point them at a database whose data you need.
 
 Frontend (from `app/frontend`):
 

@@ -1,19 +1,18 @@
 package com.arbitaja.backend.pam.adapter.in.web;
 
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.pam.adapter.in.web.signup.dto.request.SignupRequest;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PermissionJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.RoleJpaRepository;
-import com.arbitaja.backend.pam.adapter.out.persistence.repository.SchoolJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.SignupUserJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.UserJpaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-
-import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,13 +35,18 @@ public abstract class PamWebE2EBase {
     protected PermissionJpaRepository permissionJpaRepository;
 
     @Autowired
-    protected SchoolJpaRepository schoolJpaRepository;
-
-    @Autowired
     protected SignupUserJpaRepository signupUserJpaRepository;
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
+
+    /** Makes the test's own rows (spec 0022); never take "the first" row of a table. */
+    protected E2EFixture fixture;
+
+    @Autowired
+    void createFixture(JdbcTemplate jdbc) {
+        fixture = new E2EFixture(jdbc);
+    }
 
     protected CreatedUser createUserThroughApi(String prefix) throws Exception {
         String username = unique(prefix + "_user");
@@ -55,7 +59,7 @@ public abstract class PamWebE2EBase {
             .password(password)
             .fullName(fullName)
             .email(email)
-            .schoolId(firstSchoolId())
+            .schoolId(fixture.school())
             .build();
 
         MvcResult result = mockMvc.perform(post("/v2/user/create")
@@ -79,7 +83,7 @@ public abstract class PamWebE2EBase {
             .password(password)
             .fullName(fullName)
             .email(email)
-            .schoolId(firstSchoolId())
+            .schoolId(fixture.school())
             .build();
 
         MvcResult result = mockMvc.perform(post("/v2/signup")
@@ -92,10 +96,6 @@ public abstract class PamWebE2EBase {
         return new CreatedSignup(userId, request);
     }
 
-    protected Integer firstSchoolId() {
-        return schoolJpaRepository.findAll().stream().findFirst().orElseThrow().getId();
-    }
-
     protected Integer permissionIdByKey(String key) {
         return permissionJpaRepository.findAll().stream()
             .filter(permission -> key.equals(permission.getKey()))
@@ -105,7 +105,7 @@ public abstract class PamWebE2EBase {
     }
 
     protected String unique(String prefix) {
-        return prefix + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return E2EFixture.unique(prefix);
     }
 
     protected String signupPayloadJson(String username, String password, String fullName, String email, Integer schoolId){

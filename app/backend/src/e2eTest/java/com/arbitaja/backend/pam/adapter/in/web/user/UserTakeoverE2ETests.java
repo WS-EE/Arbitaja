@@ -42,8 +42,7 @@ class UserTakeoverE2ETests extends PamWebE2EBase {
     @BeforeEach
     void createManagerWithOnlyManageUsers() throws Exception {
         manager = createUserThroughApi("manager");
-        Integer manageUsers = permissionJpaRepository.findAll().stream()
-            .filter(p -> "MANAGE_USERS".equals(p.getKey())).findFirst().orElseThrow().getId();
+        Integer manageUsers = permissionIdByKey("MANAGE_USERS");
         String role = mockMvc.perform(post("/v2/roles/create")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(

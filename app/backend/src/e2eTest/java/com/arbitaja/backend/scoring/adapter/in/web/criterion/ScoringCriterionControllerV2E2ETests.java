@@ -1,8 +1,10 @@
 package com.arbitaja.backend.scoring.adapter.in.web.criterion;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringWebE2EBase;
 import com.arbitaja.backend.scoring.adapter.in.web.criterion.dto.request.ScoringCriterionUpsertRequest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +24,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
 
+    private int competitionId;
+
+    @BeforeEach
+    void createCompetition() {
+        competitionId = fixture.competition();
+    }
+
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getAllScoringCriteriaSuccess() throws Exception {
@@ -34,7 +43,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @WithMockUser(username = "admin", roles = {"admin"})
     void createScoringCriterionAndLinkToCompetition() throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            unique("crit"), "description", true, 25.0, false, "expected", false, 0, null, null, firstCompetitionId()
+            unique("crit"), "description", true, 25.0, false, "expected", false, 0, null, null, competitionId
         );
 
         mockMvc.perform(post("/v2/scoring/criteria")
@@ -49,7 +58,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getScoringCriterionByIdSuccess() throws Exception {
-        Integer id = createCriterionLinkedToCompetition(10.0);
+        Integer id = createCriterionLinkedToCompetition(competitionId, 10.0);
 
         mockMvc.perform(get("/v2/scoring/criteria/{id}", id))
             .andExpect(status().isOk())
@@ -59,16 +68,16 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getByIdReturns404ForUnknownId() throws Exception {
-        mockMvc.perform(get("/v2/scoring/criteria/99999"))
+        mockMvc.perform(get("/v2/scoring/criteria/{id}", E2EFixture.MISSING_ID))
             .andExpect(status().isNotFound());
     }
 
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void getByCompetitionReturnsLinkedCriteria() throws Exception {
-        Integer createdId = createCriterionLinkedToCompetition(10.0);
+        Integer createdId = createCriterionLinkedToCompetition(competitionId, 10.0);
 
-        mockMvc.perform(get("/v2/scoring/criteria/by-competition/{id}", firstCompetitionId()))
+        mockMvc.perform(get("/v2/scoring/criteria/by-competition/{id}", competitionId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[?(@.id==" + createdId + ")]").isNotEmpty());
     }
@@ -76,7 +85,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void updateScoringCriterionSuccess() throws Exception {
-        Integer id = createCriterionLinkedToCompetition(10.0);
+        Integer id = createCriterionLinkedToCompetition(competitionId, 10.0);
         String updatedName = unique("updated_crit");
 
         ScoringCriterionUpsertRequest update = new ScoringCriterionUpsertRequest(
@@ -94,7 +103,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void deleteScoringCriterionSuccess() throws Exception {
-        Integer id = createCriterionLinkedToCompetition(10.0);
+        Integer id = createCriterionLinkedToCompetition(competitionId, 10.0);
 
         mockMvc.perform(delete("/v2/scoring/criteria/{id}", id))
             .andExpect(status().isOk())
@@ -102,8 +111,9 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     }
 
     @Test
-    @WithMockUser(username = "noRolesTestUser")
+    @WithMockUser(username = E2EFixture.NO_ROLES_USER)
     void getAllScoringCriteriaWithoutPermissionForbidden() throws Exception {
+        fixture.noRolesUser();
         mockMvc.perform(get("/v2/scoring/criteria"))
             .andExpect(status().isForbidden());
     }
@@ -112,7 +122,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @WithMockUser(username = "admin", roles = {"admin"})
     void createScoringCriterionWithMissingCompetitionReturns404() throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            unique("crit"), "description", true, 25.0, false, "expected", false, 0, null, null, 99999
+            unique("crit"), "description", true, 25.0, false, "expected", false, 0, null, null, E2EFixture.MISSING_ID
         );
 
         mockMvc.perform(post("/v2/scoring/criteria")
