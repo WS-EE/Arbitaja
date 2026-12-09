@@ -31,6 +31,8 @@ Competitions live under `/v2/competition`:
 
 `POST` and `DELETE` of a competition need `MANAGE_COMPETITIONS` globally. `organizer_id` is a display and contact field and grants nothing.
 
+`POST` and `PUT` run `Competition.validateTimes()` (spec 0019) and answer `400` (`ValidationException`) when `start_time` or `end_time` is missing, the end isn't after the start, or a `score_showtime` is outside start … end.
+
 Competitors live under `/v2/competitor`:
 
 - `GET /v2/competitor` (paged)

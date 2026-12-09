@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-09
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-09
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -34,8 +34,10 @@ Choose **Admin → Competitions → new** and fill in:
 | Field | Meaning |
 | :--- | :--- |
 | Name | shown everywhere |
-| Start Time, End Time | the competition is **running** from start to end, both included. Points can only be recorded while it is running. |
-| Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. |
+| Start Time, End Time | the competition is **running** from start to end, both included. Points can only be recorded while it is running. Both are required, and the end must be after the start. |
+| Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. It must be between the start and the end time (equal to the end means nothing is hidden). The form requires it; through the API it may be left empty, and the public chart then runs to the end time. |
+
+The server checks these times on every save, also when an organiser edits a competition through the API, and refuses bad ones with `400` ([../troubleshooting.md](../troubleshooting.md)). A competition saved with bad times before this check keeps working until someone saves it again.
 | Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results. Admins can always see them. |
 | Organizer | the user responsible for the competition, shown as its contact. The name alone grants no rights. Tick **Make this person the organiser** (shown with `ASSIGN_ROLES`) to also give them the `organiser` role in this competition when you save. |
 

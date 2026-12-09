@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `common/security/LoginThrottleFilter`, `common/config/StartupSafetyChecks`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-09
+Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-09
 
 The API answers errors with `{"error": "...", "message": "..."}`, and the web app shows the `message` in an alert at the top of the page.
 
@@ -46,6 +46,9 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | 403 on recording points or on the **Criteria** rows of one competition, though it works in others | 403 | Your role (for example `judge`) counts only in its own competition, or you compete in this one. | Ask an admin to give you the role in this competition ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#roles-in-one-competition)). |
 | `Scores are not published yet`, or no per-criterion table | 403 | `publish_scores` is off for the competition. | Wait until it is published, or ask an admin ([admin/running-a-competition.md](admin/running-a-competition.md)). |
 | The score chart stops updating | — | The competition's `score_showtime` has passed. This is intended. | Admins still see updates. |
+| `Start and end time are required` | 400 | A competition was saved without a start or end time. | Fill in both. |
+| `The end time must be after the start time` | 400 | A competition's end time is at or before its start. | Fix the times ([admin/running-a-competition.md](admin/running-a-competition.md)). |
+| `The score show time must be between the start and the end time` | 400 | The public score update time is before the start or after the end, so the public chart would be empty or show the final standings live. | Set it within the competition, usually a little before the end. |
 | `Competition is not active` | 400 | Scores were sent before the start time or after the end time. | Check the competition's times. Scores can't be recorded outside them. |
 | `Points given have to be between 0 and …` | 400 | The points exceed the criterion's total. | Send a value within the range. |
 | `This email belongs to user '…'. Link the competitor to that user, or use another email.` | 409 | The competitor's email is a user's, so they are probably the same person. | Confirm the link in the form (needs `ASSIGN_ROLES`), or use the competitor's own email. |

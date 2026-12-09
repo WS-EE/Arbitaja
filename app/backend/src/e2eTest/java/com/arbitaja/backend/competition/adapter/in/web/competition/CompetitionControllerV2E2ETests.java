@@ -98,6 +98,43 @@ class CompetitionControllerV2E2ETests extends CompetitionWebE2EBase {
             .andExpect(jsonPath("$.name").value(newName));
     }
 
+    /** Spec 0019: the server refuses bad times on create and on update, with a 400 naming the problem. */
+    @Test
+    @WithMockUser(username = "admin", roles = {"admin"})
+    void badTimesAreRefusedOnCreateAndUpdate() throws Exception {
+        Integer competitionId = firstCompetitionId();
+        Object[][] cases = {
+            {null, futureTimestamp(5), null, "Start and end time are required"},
+            {futureTimestamp(5), futureTimestamp(1), null, "The end time must be after the start time"},
+            {futureTimestamp(1), futureTimestamp(5), futureTimestamp(6), "The score show time must be between the start and the end time"},
+            {futureTimestamp(1), futureTimestamp(5), futureTimestamp(0), "The score show time must be between the start and the end time"},
+        };
+        for (Object[] c : cases) {
+            CompetitionUpsertRequest request = new CompetitionUpsertRequest(unique("bad_times"),
+                (Timestamp) c[0], (Timestamp) c[1], (Timestamp) c[2], false, firstOrganizerId());
+            String body = objectMapper.writeValueAsString(request);
+
+            mockMvc.perform(post("/v2/competition").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value((String) c[3]));
+            mockMvc.perform(put("/v2/competition/{id}", competitionId).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value((String) c[3]));
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"admin"})
+    void aCompetitionWithoutShowTimeSaves() throws Exception {
+        CompetitionUpsertRequest request = new CompetitionUpsertRequest(unique("no_showtime"),
+            futureTimestamp(1), futureTimestamp(5), null, false, firstOrganizerId());
+
+        mockMvc.perform(post("/v2/competition").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.score_showtime").doesNotExist());
+    }
+
     @Test
     @WithMockUser(username = "admin", roles = {"admin"})
     void addCompetitorToCompetitionEndpointSuccess() throws Exception {
