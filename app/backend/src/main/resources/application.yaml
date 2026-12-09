@@ -28,10 +28,6 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: true
-  properties:
-    hibernate:
-      format_sql: true
-      show_sql: true
   liquibase:
     change-log: classpath:/db.changelog/db.changelog-master.xml
     parameters:
@@ -54,7 +50,6 @@ logging:
   level:
     root: INFO
     org.hibernate.SQL: info
-    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
     org.springframework.security:
       web.authentication: WARN
       web.access: WARN
