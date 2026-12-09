@@ -20,7 +20,8 @@ import java.util.Map;
  * Exception handler for the PAM module.
  * Translates domain exceptions into HTTP responses.
  */
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// After common/web/RequestErrorHandler, which answers Spring's own request errors (spec 0002).
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @RestControllerAdvice(basePackages = "com.arbitaja.backend.pam")
 @Log4j2
 public class PamExceptionHandler {

@@ -18,7 +18,8 @@ import java.util.Map;
 /**
  * Exception mapper for competition management APIs.
  */
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// After common/web/RequestErrorHandler, which answers Spring's own request errors (spec 0002).
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @RestControllerAdvice(basePackages = "com.arbitaja.backend.competition")
 @Log4j2
 public class CompetitionExceptionHandler {
