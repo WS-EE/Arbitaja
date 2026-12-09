@@ -36,7 +36,7 @@ Keep this list in step with the files.
 | 0001 | `docs/` as shared reference for people and agents | done |
 | 0002 | Reject bad and anonymous requests with 400 and 401, not 500 | done |
 | 0003 | Move the agent docs to `.ai/` and adapt the skills | done |
-| 0004 | reCAPTCHA on login and signup (issue #3) | draft |
+| 0004 | reCAPTCHA on login and signup (issue #3) | dropped |
 | 0005 | Full role-based access control (RBAC) (issue #7) | done |
 | 0006 | Swagger shows only what the API needs (issue #18) | done |
 | 0007 | Admins add users, including admins (issue #23) | done |
@@ -54,3 +54,4 @@ Keep this list in step with the files.
 | 0019 | Competition times are checked on the server | done |
 | 0020 | Conflict of interest follows the person, not a database row | done |
 | 0021 | Production proxy, cookies and headers | done |
+| 0022 | E2E tests make their own data instead of taking "the first" row | draft |
