@@ -159,7 +159,7 @@ class UserControllerV2IT {
 
         mockMvc.perform(post("/v2/user/create")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+                .content(((com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.valueToTree(request)).put("password", request.getPassword()).toString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(5))
             .andExpect(jsonPath("$.username").value("alice"));

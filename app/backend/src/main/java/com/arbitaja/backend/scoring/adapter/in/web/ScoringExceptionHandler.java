@@ -19,7 +19,8 @@ import java.util.Map;
 /**
  * Exception mapper for scoring management APIs.
  */
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// After common/web/RequestErrorHandler, which answers Spring's own request errors (spec 0002).
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @RestControllerAdvice(basePackages = "com.arbitaja.backend.scoring")
 @Log4j2
 public class ScoringExceptionHandler {

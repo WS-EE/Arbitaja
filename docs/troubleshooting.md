@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-09
+Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/web/RequestErrorHandler`, `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-09
 
 The API answers errors with `{"error": "...", "message": "..."}`, and the web app shows the `message` in an alert at the top of the page.
 
@@ -61,4 +61,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `… not found with id: …` | 404 | The ID doesn't exist. | Check the ID ([app/add_history.md](app/add_history.md#finding-the-ids)). |
 | `… cannot be deleted …`, `… is used by …`, `… is assigned to …` | 409 | Something still depends on what you are deleting. | See [admin/deleting-things.md](admin/deleting-things.md). |
 | `A record with … already exists` | 409 | A name or key that must be unique is already taken. | Use another name. |
-| `An unexpected error occurred` | 500 | An error the app doesn't handle. Two known causes: a request with a missing field, and a change made without logging in (`.ai/specs/0002.*`). | The backend log has the cause. Report it with the time it happened. |
+| `The request body is not valid JSON`, `Field '<name>' has an invalid value` | 400 | A script sent broken JSON, or a value of the wrong type (text where a number belongs). | Fix the request body ([app/add_history.md](app/add_history.md)). |
+| `Invalid value for '<name>'`, `Required parameter '<name>' is missing`, `Can't sort by '<name>'` | 400 | A wrong or missing value in the address: a non-number id, a missing query parameter, or a `sort` on a field the list doesn't have. | Fix the URL. |
+| `<field>: <reason>`, such as `points: must not be null` or `email: must not be blank` | 400 | A required field is missing or breaks a rule. Several are joined with `;`. | Fill in the field. A username may contain only the letters A-Z and a-z, digits, `.`, `_` and `-`. |
+| `An unexpected error occurred` | 500 | An error the app doesn't handle. | The backend log has the cause. Report it with the time it happened. |

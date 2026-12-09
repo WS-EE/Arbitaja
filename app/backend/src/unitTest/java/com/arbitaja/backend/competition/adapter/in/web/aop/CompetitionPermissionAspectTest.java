@@ -2,6 +2,7 @@ package com.arbitaja.backend.competition.adapter.in.web.aop;
 
 import com.arbitaja.backend.competition.adapter.in.web.annotations.RequiresCompetitionPermission;
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
+import com.arbitaja.backend.competition.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.competition.core.port.in.security.CheckCompetitionPermissionUseCase;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -38,6 +39,17 @@ class CompetitionPermissionAspectTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    /** Spec 0002: a public path reaches the aspect without a login; that is 401, not an NPE (500). */
+    @Test
+    void checkPermissionThrowsAuthenticationRequiredWithoutLogin() throws Throwable {
+        SecurityContextHolder.clearContext();
+
+        assertThrows(AuthenticationRequiredException.class,
+            () -> aspect.checkPermission(joinPoint, requiresCompetitionPermission));
+
+        verify(joinPoint, never()).proceed();
     }
 
     @Test
