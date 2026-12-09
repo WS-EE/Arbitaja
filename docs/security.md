@@ -20,13 +20,7 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 | `/swagger`, `/swagger-ui/**`, `/api-docs/**` | API documentation, served only when `API_DOCS_ENABLED=true` (the dev profile). In production the backend has them off, and the prod nginx answers them with 404. |
 | `/health` | the health check |
 
-**On a public path, the endpoint's permission checks still apply.** Without a login, a check that needs a permission key fails, but the answer isn't `401`:
-
-- scoring endpoints answer `403 Authentication is required`
-- signup endpoints answer `400`
-- competition endpoints answer `500 An unexpected error occurred`
-
-The request is refused either way. The wrong status codes are a known bug; see `.ai/specs/0002.*`.
+**On a public path, the endpoint's permission checks still apply.** Without a login, a check that needs a permission key answers `401 Authentication required`, the same as on any other path, in every module.
 
 ## Logins and cookies
 

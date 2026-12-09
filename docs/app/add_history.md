@@ -53,7 +53,7 @@ graph TB
     Running["🔧 Competition running now?"]
     Created["💾 201 Created<br/>history entry added"]
     E401["401 key missing / unknown / revoked / expired"]
-    E500["500 (known bug, should be 400)"]
+    E400F["400 missing field: must not be null"]
     E403["403 Forbidden"]
     E404["404 … not found"]
     E400["400 Points / not active"]
@@ -62,7 +62,7 @@ graph TB
     Key -->|"yes"| Fields
     Key -->|"no"| E401
     Fields -->|"yes"| Limit
-    Fields -->|"no"| E500
+    Fields -->|"no"| E400F
     Limit -->|"yes"| Allowed
     Limit -->|"no"| E403
     Allowed -->|"yes"| Competition
@@ -89,7 +89,7 @@ graph TB
 
     class Key,Fields,Limit,Allowed,Competition,Criterion,Linked,Points,Competitor,Enrolled,Running check
     class Created ok
-    class E401,E500,E403,E404,E400 err
+    class E401,E400F,E403,E404,E400 err
     class Request tool
 ```
 
@@ -108,7 +108,7 @@ graph TB
 | `404 Not Found` | the competitor isn't in that competition | `Competitor <id> is not assigned to competition <id>` |
 | `400 Bad Request` | the body isn't valid JSON | `The request body is not valid JSON` |
 | `400 Bad Request` | a field has the wrong type, such as `"points": "ten"` | `Field 'points' has an invalid value` |
-| `500 Internal Server Error` | a body field is missing or `null` | `An unexpected error occurred`. This is a known bug; it should be a `400`. See `.ai/specs/0002.*`. |
+| `400 Bad Request` | a body field is missing or `null` | `<field>: must not be null` for each one, e.g. `competition_id: must not be null; points: must not be null` |
 
 **Only the competition's criteria count.** A score is accepted only for a criterion linked to the competition. If a criterion is unlinked later, its scores stay in the history but no longer count, on the chart or in the table; linking it again brings them back.
 

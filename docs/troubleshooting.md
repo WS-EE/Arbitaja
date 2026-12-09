@@ -63,4 +63,5 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `A record with … already exists` | 409 | A name or key that must be unique is already taken. | Use another name. |
 | `The request body is not valid JSON`, `Field '<name>' has an invalid value` | 400 | A script sent broken JSON, or a value of the wrong type (text where a number belongs). | Fix the request body ([app/add_history.md](app/add_history.md)). |
 | `Invalid value for '<name>'`, `Required parameter '<name>' is missing`, `Can't sort by '<name>'` | 400 | A wrong or missing value in the address: a non-number id, a missing query parameter, or a `sort` on a field the list doesn't have. | Fix the URL. |
-| `An unexpected error occurred` | 500 | An error the app doesn't handle. One known cause: a request with a missing field (`.ai/specs/0002.*`). | The backend log has the cause. Report it with the time it happened. |
+| `<field>: <reason>`, such as `points: must not be null` or `email: must not be blank` | 400 | A required field is missing or breaks a rule. Several are joined with `;`. | Fill in the field. A username may contain only the letters A-Z and a-z, digits, `.`, `_` and `-`. |
+| `An unexpected error occurred` | 500 | An error the app doesn't handle. | The backend log has the cause. Report it with the time it happened. |

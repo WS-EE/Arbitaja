@@ -7,9 +7,9 @@ Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS
 ## Signups and users
 
 - **Signups.** Anyone can ask for an account on the signup page (`/login/2`): username, full name, email and password. The request waits under **Admin → Signup Approve**, where someone with `APPROVE_SIGNUPS` approves it (choosing the school) or declines it.
-- **Creating users directly.** Someone with `MANAGE_USERS` can create users under **Admin → Users**.
+- **Creating users directly.** Someone with `MANAGE_USERS` can create users under **Admin → Users**. A full name and an email are required, also for script accounts; saving a user later needs the email too.
 - **The `user` role.** Every new user gets the `user` role automatically.
-- **Usernames are unique.** The database refuses a second user with the same name.
+- **Usernames are unique.** The database refuses a second user with the same name. A username may contain only the letters A-Z and a-z, digits, `.`, `_` and `-`, on signup and when it is changed.
 - **Profiles and passwords.** Users can change their own profile and password; their own password always needs the current one, even for admins. Changing someone else's profile, username, login or password, or deleting them, needs `MANAGE_USERS` **and** every permission that user holds ([no takeover](#rules-for-administrators), `.ai/decisions/0016.*`). A new password needs at least 8 characters. Resetting someone's password, renaming them or turning off their login ends their open sessions; renaming yourself keeps yours.
 - **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators).
 - **Seeded accounts.** On first start the database gets the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Dev and test databases (`APP_ENVIRONMENT`) also get two sample accounts:
