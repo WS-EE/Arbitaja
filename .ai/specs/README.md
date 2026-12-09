@@ -11,7 +11,7 @@ One file per feature or change, written before the work starts, so the user and 
 | `draft` | Not yet | Being written or discussed. Don't implement it unless the user asks. |
 | `ready` | **Yes, next work** | The user agreed to it, and it can be picked up. |
 | `in-progress` | **Yes, being built** | Someone is implementing it; the header names the branch. Read it before touching the same area. |
-| `done` | No (history) | Merged. The header names the PR or commit, and the file lists deviations. Current behaviour is in `.ai/rules/`, not here. |
+| `done` | No (history) | Finished on the branch it was built on: implemented, and its acceptance criteria checked or explained. The header names that branch and its commits (or the PR, once there is one), and the file lists deviations. It doesn't wait for the merge (`decisions/0018.*`). Current behaviour is in `.ai/rules/`, not here. |
 | `dropped` | No | Not doing it; one line says why, so it isn't proposed again without that context. |
 
 To see what is planned or underway: `ls .ai/specs/*.ready.* .ai/specs/*.in-progress.*`
@@ -23,7 +23,7 @@ To see what is planned or underway: `ls .ai/specs/*.ready.* .ai/specs/*.in-progr
 - Starting a spec: rename it `ready` → `in-progress` and fill in the branch.
 - Finishing a spec:
   - tick the acceptance criteria you met and write down deviations
-  - rename it to `done` and fill in the PR or commit
+  - rename it to `done` on the branch you finished it on, in that branch's own commits, and fill in `Done in:` with the branch and commits (or the PR); don't wait for the merge
   - update `.ai/rules/` for any behaviour that changed (see `rules/documentation.md`)
 - A spec that makes a lasting design choice should also get a decision record in `.ai/decisions/`. The spec says what to build; the decision record says why, and it outlives the spec.
 
@@ -47,10 +47,10 @@ Keep this list in step with the files.
 | 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
 | 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
 | 0014 | Page the tables that still list everything (issue #37) | draft |
-| 0015 | Public competition endpoints stop exposing personal data | in-progress |
-| 0016 | Editing another user's account follows the escalation rule | in-progress |
-| 0017 | Scores only for linked criteria, and the chart and table agree | in-progress |
+| 0015 | Public competition endpoints stop exposing personal data | done |
+| 0016 | Editing another user's account follows the escalation rule | done |
+| 0017 | Scores only for linked criteria, and the chart and table agree | done |
 | 0018 | Safe defaults for a production start | draft |
 | 0019 | Competition times are checked on the server | draft |
-| 0020 | Conflict of interest follows the person, not a database row | in-progress |
-| 0021 | Production proxy, cookies and headers | in-progress |
+| 0020 | Conflict of interest follows the person, not a database row | done |
+| 0021 | Production proxy, cookies and headers | done |

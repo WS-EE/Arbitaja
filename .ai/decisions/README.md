@@ -48,3 +48,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
 | 0016 | Changing another user's account needs every permission they hold | accepted |
 | 0017 | Users and competitors are matched by personal data, with email as the guard | accepted |
+| 0018 | A spec is marked done on the branch where it is finished | accepted |
