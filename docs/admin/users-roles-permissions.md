@@ -10,7 +10,7 @@ Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS
 - **Creating users directly.** Someone with `MANAGE_USERS` can create users under **Admin → Users**.
 - **The `user` role.** Every new user gets the `user` role automatically.
 - **Usernames are unique.** The database refuses a second user with the same name.
-- **Profiles and passwords.** Users can change their own profile and password. Changing someone else's needs `MANAGE_USERS`.
+- **Profiles and passwords.** Users can change their own profile and password; their own password always needs the current one, even for admins. Changing someone else's profile, username, login or password, or deleting them, needs `MANAGE_USERS` **and** every permission that user holds ([no takeover](#rules-for-administrators), `.ai/decisions/0016.*`). A new password needs at least 8 characters. Resetting someone's password, renaming them or turning off their login ends their open sessions; renaming yourself keeps yours.
 - **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators).
 - **Seeded accounts.** On first start the database gets three accounts:
   - the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`
@@ -170,11 +170,12 @@ See [deleting-things.md](deleting-things.md) and `.ai/decisions/0010.*`.
 
 ## Rules for administrators
 
-Every change to roles, grants and assignments follows three rules (NIST RBAC administrative functions):
+Every change to roles, grants and assignments follows the first three rules (NIST RBAC administrative functions); changes to other people's accounts follow the fourth:
 
 - **No privilege escalation.** You can assign a role, or grant a permission to a role (also when creating it), only if you hold every permission it gives. Otherwise the change is refused with 403, and the message lists the keys you lack. Taking roles and permissions away is not limited this way.
 - **No self-assignment.** Nobody gives themselves new roles (403). You can remove your own roles.
 - **No lock-out.** At least one user must keep both `ASSIGN_ROLES` and `MANAGE_ROLES`. Removing a role from a user, revoking a permission from a role, or deleting a user that would leave nobody with both is refused with 409, and nothing changes.
+- **No takeover.** Changing another user's password, username, profile or login, or deleting them, needs every global permission they hold, besides `MANAGE_USERS`. Otherwise someone with only `MANAGE_USERS` could reset an admin's password and log in as them. The refusal is 403, and the message lists the keys you lack.
 
 Each assignment records who granted it (`user_role.granted_by_user_id`). The user editor shows it next to each role, and a role's edit page lists its users with their grantors and competitions.
 
@@ -193,4 +194,4 @@ Each assignment records who granted it (`user_role.granted_by_user_id`). The use
 | Separation-of-duties sets | **Admin → Users → Separation of duties**; `GET /v2/sod-constraints` | `VIEW_ROLES` |
 | The audit log | **Admin → Users → Audit log**; `GET /v2/audit-events` (paged, newest first; filters `action`, `actor_user_id`, `target_user_id`, `role_id`) | `VIEW_AUDIT_LOG` |
 
-The audit log records, in the same transaction as the change: users created (directly or by approving a signup) and deleted, roles created, updated and deleted, permissions granted and revoked, roles assigned and removed (with the competition), inheritance added and removed, separation-of-duties sets created, changed and deleted, password login turned on and off, and API keys created and revoked. Each entry stores who did it and the names involved at that moment, so it stays readable after the user or role is deleted. Entries are never changed or deleted by the app.
+The audit log records, in the same transaction as the change: users created (directly or by approving a signup) and deleted, roles created, updated and deleted, permissions granted and revoked, roles assigned and removed (with the competition), inheritance added and removed, separation-of-duties sets created, changed and deleted, password login turned on and off, passwords changed by their owner or reset by someone else, users renamed (old and new name), and API keys created and revoked. Each entry stores who did it and the names involved at that moment, so it stays readable after the user or role is deleted. Entries are never changed or deleted by the app.

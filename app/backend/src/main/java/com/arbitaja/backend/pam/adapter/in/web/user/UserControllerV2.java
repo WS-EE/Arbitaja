@@ -27,7 +27,6 @@ import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.pam.core.domain.model.User;
-import com.arbitaja.backend.pam.core.port.in.permission.CheckAccessUseCase;
 import com.arbitaja.backend.pam.core.port.in.review.ReviewAccessUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.GetUserUseCase;
@@ -41,6 +40,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.arbitaja.backend.pam.adapter.in.security.SessionLoginRefresher;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -73,9 +75,9 @@ public class UserControllerV2 {
     private final ManageUserRolesUseCase manageUserRolesUseCase;
     private final SignupUserMapper signupUserMapper;
     private final UserMapper userMapper;
-    private final CheckAccessUseCase checkAccessUseCase;
     private final ReviewAccessUseCase reviewAccessUseCase;
     private final PermissionMapper permissionMapper;
+    private final SessionLoginRefresher sessionLoginRefresher;
 
     @Operation(summary = "Create user", description = "Create a new user")
     @ApiResponses(value = {
@@ -157,22 +159,20 @@ public class UserControllerV2 {
     public ResponseEntity<UserProfileResponse> updateUser(
         @PathVariable Integer id,
         @RequestBody @Valid UpdateUserRequest request,
-        Authentication authentication) {
+        Authentication authentication,
+        HttpServletRequest httpRequest,
+        HttpServletResponse httpResponse) {
 
         log.info("Updating user: {}", id);
 
-
-        boolean canEditOthers = checkAccessUseCase.checkAccess(
-            authentication.getName(),
-            new PermissionCode[]{MANAGE_USERS},
-            null
-        );
-
-        User user = updateUserUseCase.updateUserProfile(
-            userMapper.toUpdateUserCommand(id, request),
-            authentication.getName(),
-            canEditOthers
-        );
+        boolean self = getUserUseCase.getUserByUsername(authentication.getName())
+            .map(me -> me.getId().equals(id))
+            .orElse(false);
+        User user = updateUserUseCase.updateUserProfile(userMapper.toUpdateUserCommand(id, request));
+        // Renaming yourself: the session must carry the new name, or every check fails (spec 0016).
+        if (self && !user.getUsername().equals(authentication.getName())) {
+            sessionLoginRefresher.switchTo(user.getUsername(), httpRequest, httpResponse);
+        }
 
         return ResponseEntity.ok(profile(user));
     }
@@ -302,25 +302,12 @@ public class UserControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     ResponseEntity<GeneralMessageResponse> changePassword(
         @PathVariable Integer id,
-        @RequestBody @Valid ChangePasswordRequest request,
-        Authentication authentication) {
+        @RequestBody @Valid ChangePasswordRequest request) {
 
         log.info("Changing password for user: {}", id);
-
-        boolean canEditOthers = checkAccessUseCase.checkAccess(
-            authentication.getName(),
-            new PermissionCode[]{MANAGE_USERS},
-            null
-        );
-
-        if (!canEditOthers && !authentication.getName().equals(getUserUseCase.getUserProfile(id).getUsername())) {
-            throw new ForbiddenException("Not authorized to change this user's password");
-        }
-
+        // Who may change whose password is decided in UpdateUserService (spec 0016).
         updateUserUseCase.changePassword(
-            userMapper.toChangePasswordCommand(id, canEditOthers, request.oldPassword(), request.newPassword()),
-            authentication.getName()
-        );
+            userMapper.toChangePasswordCommand(id, request.oldPassword(), request.newPassword()));
 
         return ResponseEntity.ok(new GeneralMessageResponse("Password changed successfully"));
     }

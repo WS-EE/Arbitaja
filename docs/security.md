@@ -31,6 +31,7 @@ The request is refused either way. The wrong status codes are a known bug; see `
 ## Logins and cookies
 
 - Logging in is a form post to `/login-user` (`username`, `password`, `rememberMe`). It sets a session cookie.
+- Sessions are kept in a session registry. Resetting a user's password, renaming them or turning off their password login (by someone else) ends all their sessions; their next request gets `401 Your session was ended. Log in again.` The registry is in memory, so this holds for one backend instance.
 - **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. If `APP_REMEMBER_ME_KEY` is unset, the backend uses a built-in default, so **always set it**.
 - Passwords are stored as bcrypt hashes.
 - The backend logs each login attempt's username, never the password.

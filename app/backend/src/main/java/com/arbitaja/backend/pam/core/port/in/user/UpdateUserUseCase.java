@@ -9,26 +9,20 @@ import lombok.*;
 public interface UpdateUserUseCase {
 
     /**
-     * Update user profile data
-     *
-     * @param command               Command containing update data
-     * @param authenticatedUsername Username of the authenticated user performing the update
-     * @param isAdmin               Whether the authenticated user is an admin
-     * @return Updated UserProfileResponse
+     * Update a user's profile. Your own needs no permission (except turning off your own
+     * password login); someone else's needs MANAGE_USERS and every permission they hold.
+     * Renaming someone else or turning off their login ends their sessions (spec 0016).
      */
-    User updateUserProfile(@NonNull UpdateUserCommand command, @NonNull String authenticatedUsername, boolean isAdmin);
+    User updateUserProfile(@NonNull UpdateUserCommand command);
 
     /**
-     * Change user password
-     *
-     * @param command               Command containing password change data
-     * @param authenticatedUsername Username of the authenticated user
-     * @return true if password was changed successfully
+     * Change a password: your own with the old password; someone else's (a reset) with
+     * MANAGE_USERS and every permission they hold, which also ends their sessions. Audited.
      */
-    boolean changePassword(@NonNull ChangePasswordCommand command, @NonNull String authenticatedUsername);
+    void changePassword(@NonNull ChangePasswordCommand command);
 
     /**
-     * Delete a user
+     * Delete a user. Someone else needs every permission the user holds (spec 0016).
      *
      * @param userId ID of the user to delete
      */
@@ -73,8 +67,7 @@ public interface UpdateUserUseCase {
         @NonNull
         private Integer userId;
 
-        private boolean isAdmin;
-
+        /** Needed for your own password; ignored for a reset of someone else's. */
         private String oldPassword;
 
         @NonNull

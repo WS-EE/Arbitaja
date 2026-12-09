@@ -46,3 +46,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted |
 | 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
+| 0016 | Changing another user's account needs every permission they hold | accepted |

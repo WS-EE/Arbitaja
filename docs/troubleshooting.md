@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-08
+Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException` · Checked against code: 2026-12-09
 
 The API answers errors with `{"error": "...", "message": "..."}`, and the web app shows the `message` in an alert at the top of the page.
 
@@ -23,6 +23,10 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `Authentication required` | 401 | The endpoint needs a permission and no one is logged in (the session expired, or a script called it without a login). | Log in again. |
 | `A role named '<name>' already exists` | 409 | Role names are unique. | Choose another name. |
 | `You can't assign role '<name>': it gives permissions you don't hold yourself (…)`, or `You can't grant these permissions to role '<name>' …` | 403 | No privilege escalation: you can only give permissions you hold yourself. The message lists the ones you lack. | Ask someone who holds them ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators)). |
+| `You can't reset the password of '<name>': they have permissions you don't hold (…)`, also with `change` or `delete` | 403 | No takeover: changing another user's account needs every permission they hold. | Ask someone who holds them ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators)). |
+| `The new password must be at least 8 characters long` | 400 | Passwords set from now on need 8 characters or more. | Choose a longer password. |
+| `Old password is incorrect` | 400 | Changing your own password needs the current one, also for admins. | Enter your current password, or ask another admin to reset it. |
+| `Your session was ended. Log in again.` | 401 | An admin reset your password, renamed you or turned off your password login. | Log in again with the new details. |
 | `You can't give yourself roles` | 403 | Nobody assigns themselves new roles. Removing your own roles is allowed. | Ask another user who can assign roles. |
 | `This change would leave no user who can both assign roles and manage roles …` | 409 | No lock-out: at least one user must keep `ASSIGN_ROLES` and `MANAGE_ROLES`. | Give those permissions to another user first, then repeat the change. |
 | `Role '<name>' can only be assigned globally, not in one competition` / `… can only be assigned in a competition: choose one` | 400 | The role's **Assigned** setting doesn't allow that kind of assignment. | Assign it the other way, or change the role's **Assigned** setting. |
