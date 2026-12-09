@@ -4,12 +4,19 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                         https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        Spec 0018: changesets without a context run everywhere (permissions, roles, the admin).
+        Sample data (the sample school, competitor, competition, criteria, the `competitor` user and
+        noRolesTestUser) is context="dev,test" and never reaches production (APP_ENVIRONMENT).
+        Changing only a context attribute doesn't change a changeset's checksum; never change the
+        content of an applied changeset.
+    -->
 
-    <changeSet id="seed-basic-000-enable-pgcrypto" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-000-enable-pgcrypto" author="heinrich.vannas">
         <sql>CREATE EXTENSION IF NOT EXISTS pgcrypto;</sql>
     </changeSet>
 
-    <changeSet id="seed-basic-001-permission-basic" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-001-permission-basic" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="BASIC"/>
             <column name="key_object" value="basic"/>
@@ -17,7 +24,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-002-permission-admin" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-002-permission-admin" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="ADMIN"/>
             <column name="key_object" value="admin"/>
@@ -25,7 +32,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-003-role-user" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-003-role-user" author="heinrich.vannas">
         <insert tableName="role">
             <column name="name" value="user"/>
             <column name="created_at" valueComputed="CURRENT_TIMESTAMP"/>
@@ -33,7 +40,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-004-role-admin" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-004-role-admin" author="heinrich.vannas">
         <insert tableName="role">
             <column name="name" value="admin"/>
             <column name="created_at" valueComputed="CURRENT_TIMESTAMP"/>
@@ -41,7 +48,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-005-role-relation-admin-user" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-005-role-relation-admin-user" author="heinrich.vannas">
         <insert tableName="role_relation">
             <column name="parent_role_id" valueComputed="(SELECT id FROM role WHERE name = 'admin')"/>
             <column name="child_role_id" valueComputed="(SELECT id FROM role WHERE name = 'user')"/>
@@ -55,7 +62,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-007-personal-data-admin" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-007-personal-data-admin" author="heinrich.vannas">
         <insert tableName="personal_data">
             <column name="full_name" value="Arbitaja"/>
             <column name="email" value="arbitaja@arbitaja.com"/>
@@ -73,7 +80,10 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-009-user-admin" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-009-user-admin" author="heinrich.vannas">
+        <!-- The checksum includes the substituted password, which is only used on the first start:
+             changing the setting later must not stop the backend from starting (spec 0018). -->
+        <validCheckSum>ANY</validCheckSum>
         <insert tableName="user">
             <column name="username" value="${adminUsername}"/>
             <column name="salted_password" valueComputed="crypt('${adminPasswordPlain}', gen_salt('bf'))"/>
@@ -82,6 +92,9 @@
     </changeSet>
 
     <changeSet id="seed-basic-010-user-competitor" author="heinrich.vannas" context="dev,test">
+        <!-- The checksum includes the substituted password, which is only used on the first start:
+             changing the setting later must not stop the backend from starting (spec 0018). -->
+        <validCheckSum>ANY</validCheckSum>
         <insert tableName="user">
             <column name="username" value="${competitorUsername}"/>
             <column name="salted_password" valueComputed="crypt('${competitorPasswordPlain}', gen_salt('bf'))"/>
@@ -91,21 +104,21 @@
 
 
 
-    <changeSet id="seed-basic-011-role-permissions-user-basic" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-011-role-permissions-user-basic" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'BASIC')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'user')"/>
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-012-role-permissions-admin-admin" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-012-role-permissions-admin-admin" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'ADMIN')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'admin')"/>
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-013-user-role-admin" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-013-user-role-admin" author="heinrich.vannas">
         <insert tableName="user_role">
             <column name="user_id" valueComputed="(SELECT id FROM &quot;user&quot; WHERE username = '${adminUsername}')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'admin')"/>
@@ -227,7 +240,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-025-permission-view-dashboard" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-025-permission-view-dashboard" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_DASHBOARD"/>
             <column name="key_object" value="view_dashboard"/>
@@ -235,7 +248,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-026-permission-view-users" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-026-permission-view-users" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_USERS"/>
             <column name="key_object" value="view_users"/>
@@ -243,7 +256,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-027-permission-edit-users" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-027-permission-edit-users" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="EDIT_USERS"/>
             <column name="key_object" value="edit_users"/>
@@ -251,7 +264,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-028-permission-view-signups" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-028-permission-view-signups" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_SIGNUPS"/>
             <column name="key_object" value="view_signups"/>
@@ -259,7 +272,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-029-permission-accept-signups" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-029-permission-accept-signups" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="ACCEPT_SIGNUPS"/>
             <column name="key_object" value="accept_signups"/>
@@ -267,7 +280,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-030-permission-view-roles" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-030-permission-view-roles" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_ROLES"/>
             <column name="key_object" value="view_roles"/>
@@ -275,7 +288,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-031-permission-create-update-roles" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-031-permission-create-update-roles" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="CREATE_UPDATE_ROLES"/>
             <column name="key_object" value="create_update_roles"/>
@@ -283,7 +296,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-032-permission-view-permissions" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-032-permission-view-permissions" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_PERMISSIONS"/>
             <column name="key_object" value="view_permissions"/>
@@ -291,7 +304,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-033-permission-create-update-permissions" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-033-permission-create-update-permissions" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="CREATE_UPDATE_PERMISSIONS"/>
             <column name="key_object" value="create_update_permissions"/>
@@ -299,7 +312,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-034-permission-view-competitions" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-034-permission-view-competitions" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_COMPETITIONS"/>
             <column name="key_object" value="view_competitions"/>
@@ -307,7 +320,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-035-permission-create-update-competitions" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-035-permission-create-update-competitions" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="CREATE_UPDATE_COMPETITIONS"/>
             <column name="key_object" value="create_update_competitions"/>
@@ -315,7 +328,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-036-permission-view_competitors" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-036-permission-view_competitors" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_COMPETITORS"/>
             <column name="key_object" value="view_competitors"/>
@@ -323,7 +336,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-037-permission-create-update-competitors" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-037-permission-create-update-competitors" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="CREATE_UPDATE_COMPETITORS"/>
             <column name="key_object" value="create_update_competitors"/>
@@ -331,7 +344,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-038-role-permissions-admin-all-permission-codes" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-038-role-permissions-admin-all-permission-codes" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'VIEW_DASHBOARD')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'admin')"/>
@@ -386,7 +399,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-039-role-permissions-user-dashboard-and-competitions" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-039-role-permissions-user-dashboard-and-competitions" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'VIEW_DASHBOARD')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'user')"/>
@@ -397,7 +410,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-040-permission-view-schools" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-040-permission-view-schools" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_SCHOOLS"/>
             <column name="key_object" value="view_schools"/>
@@ -405,7 +418,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-041-permission-create-update-schools" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-041-permission-create-update-schools" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="CREATE_UPDATE_SCHOOLS"/>
             <column name="key_object" value="create_update_schools"/>
@@ -413,7 +426,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-042-role-permissions-admin-school-permissions" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-042-role-permissions-admin-school-permissions" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'VIEW_SCHOOLS')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'admin')"/>
@@ -431,7 +444,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-044-permission-view-scoring-dashboard" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-044-permission-view-scoring-dashboard" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="VIEW_SCORING_DASHBOARD"/>
             <column name="key_object" value="view_scoring_dashboard"/>
@@ -439,7 +452,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-045-permission-manage-scoring-criteria" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-045-permission-manage-scoring-criteria" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="MANAGE_SCORING_CRITERIA"/>
             <column name="key_object" value="manage_scoring_criteria"/>
@@ -447,7 +460,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-046-permission-record-scoring-results" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-046-permission-record-scoring-results" author="heinrich.vannas">
         <insert tableName="permission">
             <column name="key" value="RECORD_SCORING_RESULTS"/>
             <column name="key_object" value="record_scoring_results"/>
@@ -455,7 +468,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-047-role-permissions-admin-scoring" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-047-role-permissions-admin-scoring" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'VIEW_SCORING_DASHBOARD')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'admin')"/>
@@ -470,7 +483,7 @@
         </insert>
     </changeSet>
 
-    <changeSet id="seed-basic-048-role-permissions-user-view-scoring-dashboard" author="heinrich.vannas" context="dev,test">
+    <changeSet id="seed-basic-048-role-permissions-user-view-scoring-dashboard" author="heinrich.vannas">
         <insert tableName="role_permissions">
             <column name="permission_id" valueComputed="(SELECT id FROM permission WHERE &quot;key&quot; = 'VIEW_SCORING_DASHBOARD')"/>
             <column name="role_id" valueComputed="(SELECT id FROM role WHERE name = 'user')"/>

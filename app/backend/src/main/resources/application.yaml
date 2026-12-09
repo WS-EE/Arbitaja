@@ -30,6 +30,9 @@ spring:
     open-in-view: true
   liquibase:
     change-log: classpath:/db.changelog/db.changelog-master.xml
+    # production (default): no sample data; dev and test add it (spec 0018). Never leave this empty:
+    # with no context Liquibase runs every changeset, sample accounts included.
+    contexts: ${APP_ENVIRONMENT:production}
     parameters:
       adminUsername: ${ADMIN_USERNAME:admin}
       adminPasswordPlain: ${ADMIN_PASSWORD:admin}
@@ -56,6 +59,11 @@ logging:
       core.Authentication: WARN
 
 app:
+  # production (default), dev or test. Outside production the startup safety checks are off and
+  # Liquibase adds the sample data (spec 0018, docs/operations/configuration.md).
+  environment: ${APP_ENVIRONMENT:production}
+  # Signs the remember-me cookie. Required in production: at least 32 characters, not a known default.
+  REMEMBER_ME_KEY: ${APP_REMEMBER_ME_KEY:}
   # Personal API keys (spec 0005); checked at start-up, see docs/operations/configuration.md
   api-keys:
     default-lifetime-days: ${API_KEY_DEFAULT_LIFETIME_DAYS:90}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Spec 0018: production databases created before the sample data became dev/test-only already
+        have the seeded sample accounts, with known passwords (`competitor`/COMPETITOR_PASSWORD,
+        noRolesTestUser/123). Turn off their password login; an administrator can turn it back on.
+        A fresh production database has neither account, so this changes nothing there.
+    -->
+    <changeSet id="0018-disable-seeded-sample-logins" author="arbitaja" context="production">
+        <sql>
+            UPDATE "user" SET login_enabled = false
+            WHERE username IN ('noRolesTestUser', '${competitorUsername}');
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -14,5 +14,6 @@
     <include file="db.changelog/migration/0005-rbac-4-scope.xml"/>
     <include file="db.changelog/migration/0005-rbac-5-hierarchy.xml"/>
     <include file="db.changelog/migration/0005-rbac-6-sod.xml"/>
+    <include file="db.changelog/migration/0018-production-defaults.xml"/>
 
 </databaseChangeLog>
