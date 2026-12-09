@@ -31,9 +31,8 @@ public interface ManageCompetitionUseCase {
     class UpsertCompetitionCommand {
         @NonNull
         private String name;
-        @NonNull
+        /** May be null here: {@code Competition.validateTimes()} refuses a missing time with 400 (spec 0019). */
         private Timestamp startTime;
-        @NonNull
         private Timestamp endTime;
         private Timestamp scoreShowtime;
         private Boolean publishScores;

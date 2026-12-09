@@ -2,6 +2,7 @@ package com.arbitaja.backend.competition.core.application.competition;
 
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.competition.core.domain.exception.ValidationException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionOrganizer;
@@ -68,6 +69,27 @@ class ManageCompetitionServiceTest {
         assertEquals(11, result.getId());
         assertEquals("Noor Meister", result.getName());
         assertEquals(7, result.getOrganizer().getId());
+    }
+
+    @Test
+    void createAndUpdateRefuseAShowTimeAfterTheEndAndSaveNothing() {
+        ManageCompetitionUseCase.UpsertCompetitionCommand command = ManageCompetitionUseCase.UpsertCompetitionCommand.builder()
+            .name("Late show")
+            .startTime(Timestamp.valueOf("2026-04-06 09:00:00"))
+            .endTime(Timestamp.valueOf("2026-04-06 18:00:00"))
+            .scoreShowtime(Timestamp.valueOf("2026-04-06 20:00:00"))
+            .organizerId(7)
+            .build();
+        CompetitionOrganizer organizer = CompetitionOrganizer.builder().id(7).username("admin").build();
+        when(organizerLookup.findById(7)).thenReturn(Optional.of(organizer));
+        when(competitionRepository.existsByName("Late show")).thenReturn(false);
+        when(competitionRepository.findById(3)).thenReturn(Optional.of(Competition.builder().id(3).build()));
+        when(competitionRepository.existsByNameAndIdNot("Late show", 3)).thenReturn(false);
+
+        assertThrows(ValidationException.class, () -> service.createCompetition(command));
+        assertThrows(ValidationException.class, () -> service.updateCompetition(3, command));
+
+        verify(competitionRepository, never()).save(any(Competition.class));
     }
 
     @Test

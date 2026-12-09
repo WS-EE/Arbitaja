@@ -219,8 +219,12 @@ const saveComp = async() => {
         if (!utcStart || !utcEnd || !utcScoreShow) {
             throw new Error('Invalid date values');
         }
+        // The same rules and messages as the server (spec 0019). Same-format UTC ISO strings compare in time order.
         if (utcEnd <= utcStart) {
-            throw new Error('End time must be after start time');
+            throw new Error('The end time must be after the start time');
+        }
+        if (utcScoreShow < utcStart || utcScoreShow > utcEnd) {
+            throw new Error('The score show time must be between the start and the end time');
         }
 
         competition.value.start_time = utcStart

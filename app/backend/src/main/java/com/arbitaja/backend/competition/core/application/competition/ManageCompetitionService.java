@@ -41,6 +41,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
         }
 
         Competition competition = toDomain(null, command);
+        competition.validateTimes();
         return competitionRepository.save(competition);
     }
 
@@ -56,6 +57,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
         }
 
         Competition competition = toDomain(id, command);
+        competition.validateTimes();
         return competitionRepository.save(competition);
     }
 
