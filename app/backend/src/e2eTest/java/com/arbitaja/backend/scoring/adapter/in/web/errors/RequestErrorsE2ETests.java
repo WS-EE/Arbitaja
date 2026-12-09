@@ -52,6 +52,21 @@ class RequestErrorsE2ETests extends ScoringWebE2EBase {
             "Field 'points' has an invalid value");
     }
 
+    /** Spec 0002, problem 1: bean validation runs and names every missing field by its JSON name. */
+    @Test
+    void missingFieldsAre400NamingTheFields() throws Exception {
+        expectInvalidInput(recordRaw("{}"), "competition_id: must not be null; competitor_id: must not be null; "
+            + "criteria_id: must not be null; points: must not be null");
+    }
+
+    @Test
+    void aSignupUsernameMustBeSavableLater() throws Exception {
+        expectInvalidInput(mockMvc.perform(post("/v2/signup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\": \"J\u00fcri Tamm\", \"password\": \"long-enough-pw\", "
+                    + "\"full_name\": \"J\u00fcri Tamm\", \"email\": \"juri@example.com\"}")),
+            "username: may contain only the letters A-Z and a-z, digits, '.', '_' and '-'");
+    }
+
     @Test
     void aWronglyTypedPathValueIs400() throws Exception {
         expectInvalidInput(mockMvc.perform(get("/v2/competition/abc")), "Invalid value for 'id': expected a number");

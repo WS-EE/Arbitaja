@@ -16,8 +16,12 @@ import lombok.*;
 @Builder
 @ToString
 public class UpdateUserRequest {
+    /** The same rule on signup, so every account can be saved again later (spec 0002). */
+    public static final String USERNAME_PATTERN = "^[a-zA-Z0-9._-]+$";
+    public static final String USERNAME_RULE = "may contain only the letters A-Z and a-z, digits, '.', '_' and '-'";
 
-    @Pattern(regexp = "^[a-zA-Z0-9._-]+$")
+
+    @Pattern(regexp = UpdateUserRequest.USERNAME_PATTERN, message = UpdateUserRequest.USERNAME_RULE)
     private String username;
 
     @JsonProperty("full_name")

@@ -2,7 +2,6 @@ package com.arbitaja.backend.scoring.adapter.in.web.history.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.PositiveOrZero;
 
 public record AddScoringHistoryRequest(
     @NotNull
@@ -14,8 +13,9 @@ public record AddScoringHistoryRequest(
     @NotNull
     @JsonProperty("criteria_id")
     Integer criteriaId,
+    // No @PositiveOrZero: RecordScoringHistoryService refuses negative points with the documented
+    // message "Points given can't be negative" (docs/app/add_history.md), which scripts may match.
     @NotNull
-    @PositiveOrZero
     Double points
 ) {
 }

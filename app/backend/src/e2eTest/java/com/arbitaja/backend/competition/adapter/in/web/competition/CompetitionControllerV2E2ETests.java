@@ -235,7 +235,8 @@ class CompetitionControllerV2E2ETests extends CompetitionWebE2EBase {
     void creatingCompetitionWithoutPermissionIsForbidden() throws Exception {
         mockMvc.perform(post("/v2/competition")
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"x\"}"))
+                // A body that passes validation: a broken one gets 400 before the permission check (spec 0002).
+                .content("{\"name\":\"x\",\"organizer_id\":1}"))
             .andExpect(status().isForbidden());
     }
 

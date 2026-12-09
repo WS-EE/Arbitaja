@@ -1,5 +1,6 @@
 package com.arbitaja.backend.common.web;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +15,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.lang.NonNull;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -81,6 +83,41 @@ public class RequestErrorHandler extends ResponseEntityExceptionHandler {
         @NonNull HttpHeaders headers, @NonNull HttpStatusCode status, @NonNull WebRequest request) {
         String name = ex instanceof MethodArgumentTypeMismatchException mismatch ? mismatch.getName() : ex.getPropertyName();
         return body(status, INVALID_INPUT, "Invalid value for '" + name + "'" + expected(ex.getRequiredType()));
+    }
+
+    /**
+     * A {@code @Valid} body that breaks its annotations: {@code "<field>: <reason>"}, one per field,
+     * using the JSON names scripts send ({@code competition_id}, not {@code competitionId}).
+     */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(@NonNull MethodArgumentNotValidException ex,
+        @NonNull HttpHeaders headers, @NonNull HttpStatusCode status, @NonNull WebRequest request) {
+        Class<?> target = ex.getTarget() == null ? null : ex.getTarget().getClass();
+        String message = ex.getBindingResult().getFieldErrors().stream()
+            .map(error -> jsonName(target, error.getField()) + ": " + error.getDefaultMessage())
+            .distinct()
+            .sorted()
+            .collect(Collectors.joining("; "));
+        if (message.isEmpty()) {
+            message = ex.getBindingResult().getGlobalErrors().stream()
+                .map(error -> String.valueOf(error.getDefaultMessage()))
+                .collect(Collectors.joining("; "));
+        }
+        log.warn("Invalid request body: {}", message);
+        return body(status, INVALID_INPUT, message);
+    }
+
+    /** The JSON property name of a DTO field ({@code @JsonProperty}), or the field name itself. */
+    static String jsonName(Class<?> type, String field) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                JsonProperty property = c.getDeclaredField(field).getAnnotation(JsonProperty.class);
+                return property != null && !property.value().isEmpty() ? property.value() : field;
+            } catch (NoSuchFieldException ignored) {
+                // a field of a superclass, or a nested path such as roles[0].id
+            }
+        }
+        return field;
     }
 
     @Override

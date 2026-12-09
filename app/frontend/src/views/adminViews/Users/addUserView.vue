@@ -46,13 +46,13 @@ const submit = async () => {
             <div class="mb-3 row">
                 <label class="col-sm-3 col-form-label">Full Name</label>
                 <div class="col-sm-9">
-                    <input v-model="form.full_name" type="text" class="form-control" placeholder="Full Name" />
+                    <input v-model="form.full_name" type="text" class="form-control" required placeholder="Full Name" />
                 </div>
             </div>
             <div class="mb-3 row">
                 <label class="col-sm-3 col-form-label">Email</label>
                 <div class="col-sm-9">
-                    <input v-model="form.email" type="email" class="form-control" placeholder="user@example.com" />
+                    <input v-model="form.email" type="email" class="form-control" required placeholder="user@example.com" />
                 </div>
             </div>
             <div class="d-flex justify-content-end gap-2 mb-4">

@@ -22,6 +22,16 @@ class RequestErrorHandlerTest {
         assertEquals(new ErrorResponse("Invalid input", "Can't sort by 'bogus'"), response.getBody());
     }
 
+    record Body(@com.fasterxml.jackson.annotation.JsonProperty("competition_id") Integer competitionId, Double points) {
+    }
+
+    @Test
+    void validationMessagesUseTheJsonFieldNames() {
+        assertEquals("competition_id", RequestErrorHandler.jsonName(Body.class, "competitionId"));
+        assertEquals("points", RequestErrorHandler.jsonName(Body.class, "points"));
+        assertEquals("roles[0].id", RequestErrorHandler.jsonName(Body.class, "roles[0].id"));
+    }
+
     @Test
     void otherDataAccessMisuseStays500WithoutDetails() {
         ResponseEntity<Object> response = handler.handleDataAccessMisuse(

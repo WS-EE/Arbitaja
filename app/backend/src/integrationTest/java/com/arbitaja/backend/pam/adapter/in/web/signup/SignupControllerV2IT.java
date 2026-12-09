@@ -72,7 +72,7 @@ class SignupControllerV2IT {
 
         mockMvc.perform(post("/v2/signup")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+                .content(((com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.valueToTree(request)).put("password", request.getPassword()).toString()))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.userId").value(15))
             .andExpect(jsonPath("$.username").value("new-user"));
