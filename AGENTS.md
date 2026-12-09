@@ -114,7 +114,7 @@ Dev URLs: app `http://localhost:3000/`, API `http://localhost:3000/api/...`, Swa
 
 ## When changing an API
 
-Change the backend DTO/controller (keep `@Operation` annotations and DTO class names stable; the frontend refers to schemas by name), then run `npm run generate:api` against a running backend, then update the typed wrapper in `app/frontend/src/services/api.ts`. If the endpoint must be reachable without login, also add its path to `app.public-apis`.
+Change the backend DTO/controller (keep `@Operation` annotations and DTO class names stable; the frontend refers to schemas by name), then run `npm run generate:api` against a running backend (the dev stack and `dev.env` turn the API docs on; any other backend needs `API_DOCS_ENABLED=true`), then update the typed wrapper in `app/frontend/src/services/api.ts`. If the endpoint must be reachable without login, also add its path to `app.public-apis`.
 
 ## Conventions
 

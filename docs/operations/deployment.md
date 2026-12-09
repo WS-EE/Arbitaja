@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-08
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-09
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -69,7 +69,12 @@ graph TB
 | `backend` | the Spring Boot API, built from `app/backend` |
 | `postgresql` | PostgreSQL 17. Data is stored in `app/database_data/`. |
 
-Swagger UI and `/api-docs` are **not** served in production.
+Swagger UI and the OpenAPI JSON are **not** served in production: the backend turns them off unless `API_DOCS_ENABLED=true` (only the dev profile sets it), and the prod nginx answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404.
+
+The prod nginx also:
+
+- adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` to every response, and a `Content-Security-Policy-Report-Only` header. The CSP only reports for now; switch it to `Content-Security-Policy` in `docker-build/prod/nginx.conf` once every page has been checked in a browser with the console open.
+- passes the client's address (`X-Real-IP`, `X-Forwarded-For`) and the outer proxy's `X-Forwarded-Proto` to the backend.
 
 ## Development
 
@@ -163,8 +168,13 @@ server {
                 proxy_set_header Host $host;
                 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
                 proxy_set_header X-Forwarded-Proto $scheme;
+                add_header Strict-Transport-Security "max-age=31536000" always;
         }
 }
 ```
+
+The `X-Forwarded-Proto` line is required: the backend marks its cookies `Secure`, and uses the header to know the request came over HTTPS. `Strict-Transport-Security` belongs here, on the TLS proxy, not in the app's nginx.
+
+**No TLS at all** (for example a closed venue network reached as `http://10.0.0.5:8080`): browsers drop `Secure` cookies over plain HTTP, so nobody can stay logged in. Set `SESSION_COOKIE_SECURE=false` in `.env` and restart the backend; the session cookie can then be read by anyone on that network, so use TLS whenever you can.
 
 Set `VITE_APP_BASE_URL=https://yourdomain.ee/` in `.env` to the same domain, and rebuild the frontend ([configuration.md](configuration.md)).

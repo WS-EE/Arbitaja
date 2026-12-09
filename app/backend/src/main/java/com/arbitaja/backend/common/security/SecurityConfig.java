@@ -52,6 +52,10 @@ public class SecurityConfig {
     @Value("${app.REMEMBER_ME_KEY:somesecret}")
     private String rememberMeKey;
 
+    /** Same setting as the session cookie (spec 0021). */
+    @Value("${server.servlet.session.cookie.secure:true}")
+    private boolean secureCookies;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(10);
@@ -151,6 +155,7 @@ public class SecurityConfig {
                 .tokenValiditySeconds(30 * 5)
                 .rememberMeCookieName("remember-me")
                 .rememberMeParameter("rememberMe")
+                .useSecureCookie(secureCookies)
                 .key(rememberMeKey)
             )
             .csrf(AbstractHttpConfigurer::disable)

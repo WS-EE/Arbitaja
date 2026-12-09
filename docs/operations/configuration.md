@@ -1,6 +1,6 @@
 # Configuration
 
-Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `pam/adapter/config/ApiKeySettingsConfig` · Checked against code: 2026-12-08
+Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `pam/adapter/config/ApiKeySettingsConfig` · Checked against code: 2026-12-09
 
 All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.env` and edit it. Docker Compose passes the file to the backend and the database. The frontend build reads the `VITE_*` values at build time. `app/.env` is gitignored; never commit it.
 
@@ -34,6 +34,8 @@ These have defaults in `application.yaml`. Add them to `.env` only to change the
 | `SERVER_PORT` | `8080` | backend port inside its container |
 | `SERVER_BASE_PATH` | `/` | backend context path |
 | `API_DOCS_ENDPOINT` | `/api-docs` | path of the OpenAPI JSON |
+| `API_DOCS_ENABLED` | `false` | serve Swagger UI and the OpenAPI JSON. The dev profile sets `true` (needed for `npm run generate:api`); keep it off in production. |
+| `SESSION_COOKIE_SECURE` | `true` | mark the session and remember-me cookies `Secure`, so browsers send them only over HTTPS. Set `false` only when the app is served over plain HTTP (the dev profile does; see [deployment.md](deployment.md#ssl-reverse-proxy)), or nobody can stay logged in. |
 | `COMPETITOR_USERNAME`, `COMPETITOR_PASSWORD` | `competitor` / `123` | the sample competitor account created on first start |
 | `API_KEY_DEFAULT_LIFETIME_DAYS` | `90` | how long a new personal API key is valid when its creator picks no date |
 | `API_KEY_MAX_LIFETIME_DAYS` | `365` | the longest lifetime a new key may have; a later expiry date gets `400` |

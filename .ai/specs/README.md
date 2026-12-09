@@ -51,3 +51,4 @@ Keep this list in step with the files.
 | 0016 | Editing another user's account follows the escalation rule | in-progress |
 | 0018 | Safe defaults for a production start | draft |
 | 0019 | Competition times are checked on the server | draft |
+| 0021 | Production proxy, cookies and headers | in-progress |

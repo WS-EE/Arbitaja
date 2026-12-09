@@ -17,7 +17,7 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 | `/v2/signup` | anyone can ask for an account. Listing and approving signups needs a login and permission keys. |
 | `/v2/scoring/dashboard/**` | the public score chart. The per-criterion results under it still need a login and `VIEW_SCORING_RESULTS`. |
 | `/v2/competition/**` | anyone can list and open competitions. Competitors appear only by their public display name, and the organizer only by full name; full names, aliases and the organizer's username need `VIEW_COMPETITORS` and `VIEW_USERS`. Changing competitions needs a login and `MANAGE_COMPETITIONS`. |
-| `/swagger`, `/swagger-ui/**`, `/api-docs/**` | API documentation. The prod nginx doesn't forward these paths, so they can't be reached in production. |
+| `/swagger`, `/swagger-ui/**`, `/api-docs/**` | API documentation, served only when `API_DOCS_ENABLED=true` (the dev profile). In production the backend has them off, and the prod nginx answers them with 404. |
 | `/health` | the health check |
 
 **On a public path, the endpoint's permission checks still apply.** Without a login, a check that needs a permission key fails, but the answer isn't `401`:
@@ -30,7 +30,7 @@ The request is refused either way. The wrong status codes are a known bug; see `
 
 ## Logins and cookies
 
-- Logging in is a form post to `/login-user` (`username`, `password`, `rememberMe`). It sets a session cookie.
+- Logging in is a form post to `/login-user` (`username`, `password`, `rememberMe`). It sets a session cookie, `Secure; HttpOnly; SameSite=Lax` unless `SESSION_COOKIE_SECURE=false` (then not `Secure`). CSRF tokens are off, so `SameSite=Lax` is what stops other sites from sending logged-in requests.
 - Sessions are kept in a session registry. Resetting a user's password, renaming them or turning off their password login (by someone else) ends all their sessions; their next request gets `401 Your session was ended. Log in again.` The registry is in memory, so this holds for one backend instance.
 - **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. If `APP_REMEMBER_ME_KEY` is unset, the backend uses a built-in default, so **always set it**.
 - Passwords are stored as bcrypt hashes.

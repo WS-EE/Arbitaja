@@ -27,6 +27,10 @@ services:
       - ./backend/target:/opt/arbitaja/target:z
     env_file:
       - ./.env
+    environment:
+      # Dev runs on plain http and needs the API docs for `npm run generate:api` (spec 0021).
+      SESSION_COOKIE_SECURE: "false"
+      API_DOCS_ENABLED: "true"
 
   proxy:
     image: nginx
