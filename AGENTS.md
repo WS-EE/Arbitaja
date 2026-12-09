@@ -23,7 +23,7 @@ Area rules in `.ai/rules/`:
 - `deployment.md` — Docker Compose profiles, nginx routing, environment variables
 - `documentation.md` — always loaded: how to use and maintain the docs, specs and decision records
 
-Skills in `.ai/skills/`: `markdown-standards`, `mermaid-diagrams`, `tasklist-management`, `repository-rules-guide`, `code-review`, `code-simplifier`, `security-check`, `quality-check`, `drawio-svg-diagrams`.
+Skills in `.ai/skills/`: `markdown-standards`, `mermaid-diagrams`, `tasklist-management`, `repository-rules-guide`, `code-review`, `code-simplifier`, `security-check`, `quality-check`, `drawio-svg-diagrams`, `chrome-lite` (only when the user types `/chrome-lite`).
 
 ## Docs, specs and decisions: read first, update always
 
