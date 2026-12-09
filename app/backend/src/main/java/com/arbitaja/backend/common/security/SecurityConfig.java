@@ -1,6 +1,8 @@
 package com.arbitaja.backend.common.security;
 
 import jakarta.servlet.http.HttpServletResponse;
+import com.arbitaja.backend.common.config.AppEnvironment;
+import com.arbitaja.backend.common.config.StartupSafetyChecks;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -49,8 +51,12 @@ public class SecurityConfig {
     @Value("${app.public-apis}")
     private String[] publicApis;
 
-    @Value("${app.REMEMBER_ME_KEY:somesecret}")
-    private String rememberMeKey;
+    /** Checked at startup: required and strong in production (spec 0018). */
+    @Value("${app.REMEMBER_ME_KEY:}")
+    private String configuredRememberMeKey;
+
+    @Value("${app.environment:production}")
+    private String environment;
 
     /** Same setting as the session cookie (spec 0021). */
     @Value("${server.servlet.session.cookie.secure:true}")
@@ -105,11 +111,15 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(
         HttpSecurity http,
         AuthenticationManager authenticationManager,
-        UserDetailsService userDetailsService
+        UserDetailsService userDetailsService,
+        LoginThrottle loginThrottle
     ) throws Exception {
         return http
             .authenticationManager(authenticationManager)
             .addFilterBefore(new LoginLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new LoginThrottleFilter(loginThrottle, (response, message) ->
+                writeError(response, HttpStatus.TOO_MANY_REQUESTS, "Too many requests", message)),
+                UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
                 writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
                 UsernamePasswordAuthenticationFilter.class)
@@ -131,12 +141,16 @@ public class SecurityConfig {
                 .usernameParameter("username")
                 .passwordParameter("password")
                 .successHandler((request, response, authentication) -> {
+                    loginThrottle.recordSuccess(request.getParameter("username"), request.getRemoteAddr());
                     response.setStatus(HttpStatus.OK.value());
                     response.setContentType("application/json");
                     response.getWriter().write("{\"success\":true}");
                 })
-                .failureHandler((request, response, exception) -> writeError(response,
-                    HttpStatus.UNAUTHORIZED, "Invalid username or password", "Invalid username or password"))
+                .failureHandler((request, response, exception) -> {
+                    loginThrottle.recordFailure(request.getParameter("username"), request.getRemoteAddr());
+                    writeError(response, HttpStatus.UNAUTHORIZED, "Invalid username or password",
+                        "Invalid username or password");
+                })
             )
             // A JSON API: answer unauthenticated requests with 401 instead of redirecting to an
             // HTML login page (the browser would follow the redirect and the frontend would
@@ -156,7 +170,7 @@ public class SecurityConfig {
                 .rememberMeCookieName("remember-me")
                 .rememberMeParameter("rememberMe")
                 .useSecureCookie(secureCookies)
-                .key(rememberMeKey)
+                .key(StartupSafetyChecks.rememberMeKey(configuredRememberMeKey, AppEnvironment.parse(environment)))
             )
             .csrf(AbstractHttpConfigurer::disable)
             .build();

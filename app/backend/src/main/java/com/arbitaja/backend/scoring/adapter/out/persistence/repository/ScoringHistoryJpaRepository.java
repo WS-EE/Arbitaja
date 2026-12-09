@@ -4,10 +4,8 @@ import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringHistor
 import com.arbitaja.backend.scoring.adapter.out.persistence.projection.ScoringDashboardRowProjection;
 import com.arbitaja.backend.scoring.adapter.out.persistence.projection.ScoringHistoryWithCriterionProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -57,13 +55,4 @@ public interface ScoringHistoryJpaRepository extends JpaRepository<ScoringHistor
         @Param("competitorId") Integer competitorId
     );
 
-    /**
-     * Bulk-deletes all scoring history rows for a competition. Used by E2E tests to
-     * normalise dashboard fixtures that depend on running totals — production code
-     * should not call this.
-     */
-    @Modifying
-    @Transactional
-    @Query("DELETE FROM ScoringHistoryJpaEntity sh WHERE sh.competitionId = :competitionId")
-    void deleteAllByCompetitionId(@Param("competitionId") Integer competitionId);
 }

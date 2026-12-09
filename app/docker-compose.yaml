@@ -31,6 +31,8 @@ services:
       # Dev runs on plain http and needs the API docs for `npm run generate:api` (spec 0021).
       SESSION_COOKIE_SECURE: "false"
       API_DOCS_ENABLED: "true"
+      # Sample data, and no production startup checks (spec 0018).
+      APP_ENVIRONMENT: dev
 
   proxy:
     image: nginx

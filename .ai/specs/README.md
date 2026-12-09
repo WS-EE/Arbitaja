@@ -50,7 +50,7 @@ Keep this list in step with the files.
 | 0015 | Public competition endpoints stop exposing personal data | done |
 | 0016 | Editing another user's account follows the escalation rule | done |
 | 0017 | Scores only for linked criteria, and the chart and table agree | done |
-| 0018 | Safe defaults for a production start | draft |
+| 0018 | Safe defaults for a production start | done |
 | 0019 | Competition times are checked on the server | draft |
 | 0020 | Conflict of interest follows the person, not a database row | done |
 | 0021 | Production proxy, cookies and headers | done |

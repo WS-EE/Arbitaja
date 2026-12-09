@@ -49,3 +49,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0016 | Changing another user's account needs every permission they hold | accepted |
 | 0017 | Users and competitors are matched by personal data, with email as the guard | accepted |
 | 0018 | A spec is marked done on the branch where it is finished | accepted |
+| 0019 | The backend assumes production, and limits logins per account and real client address | accepted |

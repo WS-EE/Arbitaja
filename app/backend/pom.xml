@@ -326,6 +326,10 @@
                         <include>**/*IT.java</include>
                         <include>**/*E2ETests.java</include>
                     </includes>
+                    <environmentVariables>
+                        <!-- Sample data and no production startup checks (spec 0018) -->
+                        <APP_ENVIRONMENT>test</APP_ENVIRONMENT>
+                    </environmentVariables>
                 </configuration>
                 <executions>
                     <execution>

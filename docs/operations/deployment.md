@@ -74,7 +74,9 @@ Swagger UI and the OpenAPI JSON are **not** served in production: the backend tu
 The prod nginx also:
 
 - adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` to every response, and a `Content-Security-Policy` header that allows only the app's own scripts, styles, images, fonts and API calls (plus inline styles, which PrimeVue and ECharts need). A change that loads anything from another site, or embeds a frame, has to widen the policy in `docker-build/prod/nginx.conf`, or the browser blocks it.
-- passes the client's address (`X-Real-IP`, `X-Forwarded-For`) and the outer proxy's `X-Forwarded-Proto` to the backend.
+- passes the client's address (`X-Real-IP`, `X-Forwarded-For`) and the outer proxy's `X-Forwarded-Proto` to the backend. The backend reads `X-Forwarded-For` from the right and trusts only proxies with private addresses, so the outer proxy must append to the header (`$proxy_add_x_forwarded_for`, as below), and the client can't choose its own address. The login limit depends on it ([../security.md](../security.md#logins-and-cookies)).
+
+The backend starts in production mode and refuses the example `.env` until `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` are changed ([configuration.md](configuration.md)).
 
 ## Development
 

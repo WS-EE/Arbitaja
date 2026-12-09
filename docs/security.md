@@ -32,9 +32,10 @@ The request is refused either way. The wrong status codes are a known bug; see `
 
 - Logging in is a form post to `/login-user` (`username`, `password`, `rememberMe`). It sets a session cookie, `Secure; HttpOnly; SameSite=Lax` unless `SESSION_COOKIE_SECURE=false` (then not `Secure`). CSRF tokens are off, so `SameSite=Lax` is what stops other sites from sending logged-in requests.
 - Sessions are kept in a session registry. Resetting a user's password, renaming them or turning off their password login (by someone else) ends all their sessions; their next request gets `401 Your session was ended. Log in again.` The registry is in memory, so this holds for one backend instance.
-- **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. If `APP_REMEMBER_ME_KEY` is unset, the backend uses a built-in default, so **always set it**.
+- **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. In production the backend won't start without a key of at least 32 characters that isn't the example value ([operations/configuration.md](operations/configuration.md)).
+- **Failed logins are limited.** After 5 wrong passwords for one account from one address within 15 minutes, logins for it from there get `429 Too many failed logins. Try again in 15 minutes.` for 15 minutes. One address gets the same after 20 failures over all accounts, and one account after 30 failures from any address. A successful login clears its count. The counts are in memory (one backend instance) and a restart clears them. The client address is the real one: the backend reads `X-Forwarded-For` from the right and trusts only proxies on private networks (`.ai/decisions/0019.*`).
 - Passwords are stored as bcrypt hashes.
-- The backend logs each login attempt's username, never the password.
+- The backend logs each login attempt's username and address, never the password.
 - A user whose **Can log in with a password** is off (`login_enabled = false`, for script accounts) gets `401` on login. Their API keys still work.
 
 ## The API keys
@@ -59,7 +60,7 @@ The production site is same-origin (the frontend and `/api` are served from one 
 
 ## Before going live
 
-- [ ] Set strong values for `POSTGRES_PASSWORD`, `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` **before the first start** ([operations/configuration.md](operations/configuration.md)).
-- [ ] Delete or re-password the seeded test accounts, `competitor` (password `123`) and `noRolesTestUser` (password `123`). The seed data is applied in every environment, production included.
+- [ ] Set strong values for `POSTGRES_PASSWORD`, `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` **before the first start** ([operations/configuration.md](operations/configuration.md)). The backend refuses weak `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` values, but not a weak `POSTGRES_PASSWORD`.
+- [ ] Leave `APP_ENVIRONMENT` unset. Production gets no sample accounts; on a server set up before December 2026, the `competitor` and `noRolesTestUser` accounts (password `123`) are kept but their login is turned off. Delete them under **Admin → Users** if nothing uses them.
 - [ ] Serve the site only over HTTPS through the reverse proxy ([operations/deployment.md](operations/deployment.md)), and keep port 8080 closed to the outside.
 - [ ] Use the `prod` profile. The `dev` profile exposes Swagger and the Vite dev server.
