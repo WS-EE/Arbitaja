@@ -12,12 +12,11 @@ Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS
 - **Usernames are unique.** The database refuses a second user with the same name.
 - **Profiles and passwords.** Users can change their own profile and password; their own password always needs the current one, even for admins. Changing someone else's profile, username, login or password, or deleting them, needs `MANAGE_USERS` **and** every permission that user holds ([no takeover](#rules-for-administrators), `.ai/decisions/0016.*`). A new password needs at least 8 characters. Resetting someone's password, renaming them or turning off their login ends their open sessions; renaming yourself keeps yours.
 - **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators).
-- **Seeded accounts.** On first start the database gets three accounts:
-  - the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`
+- **Seeded accounts.** On first start the database gets the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Dev and test databases (`APP_ENVIRONMENT`) also get two sample accounts:
   - a sample competitor, from `COMPETITOR_USERNAME` and `COMPETITOR_PASSWORD` (default `competitor` / `123`)
   - `noRolesTestUser` / `123`
 
-  Change or delete the last two on a live server; see [../security.md](../security.md).
+  A production server set up before these became dev-only still has them, with their login turned off; see [../security.md](../security.md).
 
 ## How permissions work
 

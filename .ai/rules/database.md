@@ -18,16 +18,17 @@ app/backend/src/main/resources/db.changelog/
   db.changelog-master.xml        includes the files below, in this order
   create/changelog.xml           schema: generated changesets (ids like 1773649464411-N, author "heinrich.vannas (generated)")
                                  plus hand-written ones (e.g. add-scoring-history-dashboard-index)
-  data/seed-basic-data.xml       seed data: changesets seed-basic-NNN-<description>, context="dev,test"
+  data/seed-basic-data.xml       seed data: changesets seed-basic-NNN-<description>; sample data has context="dev,test"
   migration/0005-rbac-*.xml      spec 0005 (RBAC), one file per phase: schema and data migrations of tables the seed data writes
+  migration/0018-production-defaults.xml   context production: turns off the sample accounts' login on old production databases
 ```
 
 Rules:
 
 - **Never edit a changeset that has already been applied.** Liquibase checksums them, and startup fails on databases that already ran it. Add a new changeset instead: append it to `create/changelog.xml` for schema changes of tables the seed data doesn't touch, or to `data/seed-basic-data.xml` for seed data, using the next `seed-basic-NNN` number.
 - **A change to a table the seed data writes goes in a file under `migration/`, included after the seed data.** On a fresh database every file runs in master order, so a rename in `create/changelog.xml` would run before the seed changesets that still use the old names, and they would fail. Each migration starts with a `preConditions onFail="HALT"` check that stops with a readable message if existing data breaks the new constraints (duplicate names, `NULL`s).
-- `ADMIN_USERNAME`/`ADMIN_PASSWORD` are part of the seed changeset's checksum: a backend started with different values against a database seeded with others fails validation.
-- No `spring.liquibase.contexts` is configured, so the `dev,test` context on the seed changesets does **not** restrict them. Seed data is applied in every environment, including prod.
+- **Contexts:** `spring.liquibase.contexts` is `APP_ENVIRONMENT` (`production` by default, `dev`, `test`; `decisions/0019.*`). A changeset without a context runs everywhere: use that for anything production needs (permissions, roles, the admin, schema). Sample data gets `context="dev,test"`. Changing only a changeset's `context` attribute doesn't change its checksum. Never leave `contexts` empty: Liquibase then runs every changeset, sample accounts included.
+- The admin and competitor user changesets substitute passwords, which changes their checksum, so they carry `<validCheckSum>ANY</validCheckSum>`: a changed `ADMIN_PASSWORD` after the first start is ignored instead of stopping the backend. Add the same to any new changeset that substitutes a setting.
 - Seed passwords are hashed in SQL with `crypt('...', gen_salt('bf'))`, which needs the `pgcrypto` extension (`seed-basic-000`). Liquibase parameters `${adminUsername}`, `${adminPasswordPlain}`, `${competitorUsername}`, `${competitorPasswordPlain}` come from `application.yaml` and the env.
 - After changing the schema, update the JPA entities in **every** module that maps the table (`*/adapter/out/persistence/entity/*JpaEntity`). Several tables, such as `school`, `personal_data`, `competition` and `competitor`, are mapped separately by more than one module.
 - `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-07.
@@ -38,7 +39,7 @@ Rules:
 
 - Permissions: the seed changesets insert the old keys, and `migration/0005-rbac-1-core.xml` maps them to the current ones (one operation on one object type) and removes the keys that gated nothing. After the migrations the `permission` rows match `PermissionCode` exactly. The key → role table, and the old → new key map, are in `docs/admin/users-roles-permissions.md`; update it when a changeset changes grants.
 - Roles `user`, `admin` and `scorer` (all `is_system`; `scorer` comes from `0005-rbac-3-api-keys.xml` and holds only `RECORD_SCORING_RESULTS`), plus `judge` and `organiser` (competition scope, not system roles, from `0005-rbac-4-scope.xml`), and the hierarchy from `0005-rbac-5-hierarchy.xml` (admin > organiser > judge > scorer and user; admin > user; `scorer` assignable anywhere). The permission checks follow it, so judge holds only `VIEW_UNPUBLISHED_RESULTS` and organiser only `MANAGE_COMPETITIONS` themselves. `admin` still holds every key directly (including `ASSIGN_ROLES` and `VIEW_AUDIT_LOG` from `0005-rbac-2-admin.xml` and `MANAGE_API_KEYS` from `0005-rbac-3-api-keys.xml`); `user` gets `VIEW_COMPETITIONS` and `VIEW_SCORING_RESULTS`.
-- Users: the admin (`ADMIN_USERNAME`/`ADMIN_PASSWORD`), a competitor user (`COMPETITOR_USERNAME`/`COMPETITOR_PASSWORD`, default `competitor`/`123`), and `noRolesTestUser`/`123` for permission tests. There is also sample school `RandomSchool`, personal data, a competitor, and scoring group structures.
+- Users: the admin (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, everywhere). Dev and test only: a competitor user (`COMPETITOR_USERNAME`/`COMPETITOR_PASSWORD`, default `competitor`/`123`), `noRolesTestUser`/`123` for permission tests, the sample school `RandomSchool`, a competitor, the competition `Noor meister`, four criteria and scoring group structures. In production the admin's personal data has no school.
 
 ## Data model
 
