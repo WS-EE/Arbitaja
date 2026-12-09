@@ -5,7 +5,12 @@ import com.arbitaja.backend.competition.adapter.util.CompetitionWebMapper;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.port.in.competition.GetCompetitionUseCase;
 import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
+import com.arbitaja.backend.competition.core.port.in.security.CheckCompetitionPermissionUseCase;
+import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -22,6 +27,7 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,12 +45,15 @@ class CompetitionControllerV2IT {
     @Mock
     private CompetitionWebMapper mapper;
 
+    @Mock
+    private CheckCompetitionPermissionUseCase checkPermissionUseCase;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         CompetitionControllerV2 controller = new CompetitionControllerV2(
-            getCompetitionUseCase, manageCompetitionUseCase, mapper
+            getCompetitionUseCase, manageCompetitionUseCase, mapper, checkPermissionUseCase
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
@@ -61,8 +70,8 @@ class CompetitionControllerV2IT {
 
         when(getCompetitionUseCase.getCompetitionsPaged(eq(""), eq(""), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(competition1, competition2), pageable, 2));
-        when(mapper.toResponse(competition1)).thenReturn(response1);
-        when(mapper.toResponse(competition2)).thenReturn(response2);
+        when(mapper.toResponse(eq(competition1), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response1);
+        when(mapper.toResponse(eq(competition2), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response2);
 
         mockMvc.perform(get("/v2/competition"))
             .andExpect(status().isOk())
@@ -81,7 +90,7 @@ class CompetitionControllerV2IT {
 
         when(getCompetitionUseCase.getCompetitionsPaged(eq("Alpha"), eq(""), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(competition), pageable, 1));
-        when(mapper.toResponse(competition)).thenReturn(response);
+        when(mapper.toResponse(eq(competition), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response);
 
         mockMvc.perform(get("/v2/competition").param("search", "Alpha"))
             .andExpect(status().isOk())
@@ -97,7 +106,7 @@ class CompetitionControllerV2IT {
 
         when(getCompetitionUseCase.getCompetitionsPaged(eq(""), eq("ONGOING"), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(competition), pageable, 1));
-        when(mapper.toResponse(competition)).thenReturn(response);
+        when(mapper.toResponse(eq(competition), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response);
 
         mockMvc.perform(get("/v2/competition").param("status", "ONGOING"))
             .andExpect(status().isOk())
@@ -122,11 +131,45 @@ class CompetitionControllerV2IT {
         CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of());
 
         when(getCompetitionUseCase.getCompetitionsByCompetitorId(3)).thenReturn(List.of(competition));
-        when(mapper.toResponse(competition)).thenReturn(response);
+        when(mapper.toResponse(eq(competition), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response);
 
         mockMvc.perform(get("/v2/competition/competitor/3"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].id").value(6))
             .andExpect(jsonPath("$[0].name").value("Regional"));
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void getCompetitionByIdGivesLoggedInViewerWhatCheckAccessAllows() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("staff", null, List.of()));
+        Competition competition = Competition.builder().id(6).name("Regional").build();
+        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of());
+        when(getCompetitionUseCase.getCompetitionById(6)).thenReturn(competition);
+        when(checkPermissionUseCase.assertUserHasPermissions(eq("staff"),
+            eq(new CompetitionPermissionCode[]{CompetitionPermissionCode.VIEW_COMPETITORS}), isNull())).thenReturn(true);
+        when(checkPermissionUseCase.assertUserHasPermissions(eq("staff"),
+            eq(new CompetitionPermissionCode[]{CompetitionPermissionCode.VIEW_USERS}), isNull())).thenReturn(false);
+        when(mapper.toResponse(eq(competition), eq(new CompetitionWebMapper.Viewer(true, false)))).thenReturn(response);
+
+        mockMvc.perform(get("/v2/competition/6"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(6));
+    }
+
+    @Test
+    void getCompetitionByIdGivesAnonymousViewerThePublicView() throws Exception {
+        Competition competition = Competition.builder().id(6).name("Regional").build();
+        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of());
+        when(getCompetitionUseCase.getCompetitionById(6)).thenReturn(competition);
+        when(mapper.toResponse(eq(competition), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response);
+
+        mockMvc.perform(get("/v2/competition/6"))
+            .andExpect(status().isOk());
     }
 }

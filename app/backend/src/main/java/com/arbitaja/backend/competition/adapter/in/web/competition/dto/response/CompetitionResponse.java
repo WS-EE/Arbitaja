@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.adapter.in.web.competition.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 import java.sql.Timestamp;
@@ -22,6 +23,7 @@ public record CompetitionResponse(
     OrganizerResponse organizer,
     Set<CompetitorResponse> competitors
 ) {
+    /** {@code username} is filled only for viewers with VIEW_USERS (spec 0015). */
     public record OrganizerResponse(
         @NotNull
         Integer id,
@@ -31,9 +33,17 @@ public record CompetitionResponse(
     ) {
     }
 
+    /**
+     * {@code display_name} follows the competitor's public display type and is always filled;
+     * {@code full_name} and {@code alias} only for viewers with VIEW_COMPETITORS (spec 0015).
+     * Named in OpenAPI so it doesn't clash with the competitor module's {@code CompetitorResponse}.
+     */
+    @Schema(name = "CompetitionCompetitorResponse")
     public record CompetitorResponse(
         @NotNull
         Integer id,
+        @JsonProperty("display_name")
+        String displayName,
         @JsonProperty("full_name")
         String fullName,
         String alias

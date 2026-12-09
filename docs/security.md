@@ -1,6 +1,6 @@
 # Security
 
-Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-07
+Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-09
 
 ## How requests are let in
 
@@ -16,7 +16,7 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 | `/login-user` | logging in |
 | `/v2/signup` | anyone can ask for an account. Listing and approving signups needs a login and permission keys. |
 | `/v2/scoring/dashboard/**` | the public score chart. The per-criterion results under it still need a login and `VIEW_SCORING_RESULTS`. |
-| `/v2/competition/**` | anyone can list and open competitions. Changing them needs a login and `MANAGE_COMPETITIONS`. |
+| `/v2/competition/**` | anyone can list and open competitions. Competitors appear only by their public display name, and the organizer only by full name; full names, aliases and the organizer's username need `VIEW_COMPETITORS` and `VIEW_USERS`. Changing competitions needs a login and `MANAGE_COMPETITIONS`. |
 | `/swagger`, `/swagger-ui/**`, `/api-docs/**` | API documentation. The prod nginx doesn't forward these paths, so they can't be reached in production. |
 | `/health` | the health check |
 

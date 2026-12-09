@@ -20,6 +20,8 @@ Competitions live under `/v2/competition`:
 
 - `GET /v2/competition` (paged; `search`, `status`, `page`, `size`, `sort`)
 - `GET /v2/competition/{id}`
+
+  Both are public. Each competitor carries `display_name` (from `public_display_name_type`, `CompetitionCompetitor.displayName`); `full_name` and `alias` are filled only for callers with `VIEW_COMPETITORS`, and `organizer.username` only with `VIEW_USERS` (`CompetitionWebMapper.Viewer`, spec 0015). Every endpoint returning `CompetitionResponse` applies the same rule.
 - `GET /v2/competition/by-name?name=...`
 - `GET /v2/competition/competitor/{competitorId}`: every competition the competitor is in, newest first
 - `POST /v2/competition`

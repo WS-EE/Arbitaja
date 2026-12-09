@@ -26,18 +26,30 @@ public class CompetitionWebMapper {
             .build();
     }
 
-    public CompetitionResponse toResponse(Competition competition) {
+    /**
+     * What the person asking may see of a competition's people (spec 0015). Competitions are
+     * public, so the default is the least: display names and the organizer's full name.
+     */
+    public record Viewer(boolean seesCompetitorDetails, boolean seesOrganizerUsername) {
+        public static final Viewer PUBLIC = new Viewer(false, false);
+    }
+
+    public CompetitionResponse toResponse(Competition competition, Viewer viewer) {
         CompetitionResponse.OrganizerResponse organizer = null;
         if (competition.getOrganizer() != null) {
             organizer = new CompetitionResponse.OrganizerResponse(
                 competition.getOrganizer().getId(),
                 competition.getOrganizer().getFullName(),
-                competition.getOrganizer().getUsername()
+                viewer.seesOrganizerUsername() ? competition.getOrganizer().getUsername() : null
             );
         }
 
         Set<CompetitionResponse.CompetitorResponse> competitors = competition.getCompetitors().stream()
-            .map(c -> new CompetitionResponse.CompetitorResponse(c.getId(), c.getFullName(), c.getAlias()))
+            .map(c -> new CompetitionResponse.CompetitorResponse(
+                c.getId(),
+                c.displayName(),
+                viewer.seesCompetitorDetails() ? c.getFullName() : null,
+                viewer.seesCompetitorDetails() ? c.getAlias() : null))
             .collect(Collectors.toSet());
 
         return new CompetitionResponse(

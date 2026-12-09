@@ -1,6 +1,6 @@
 # Users, roles and permissions
 
-Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-07
+Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-09
 
 Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS 359-2012). Spec `.ai/specs/0005.*` describes the whole model and the phases it is built in; this page describes what works today.
 
@@ -95,7 +95,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | Key | Operation on object | Allows | Scopable | Default roles |
 | :--- | :--- | :--- | :--- | :--- |
 | `ACCESS_ADMIN_PANEL` | access `admin_panel` | the admin panel (`/admin/…` pages) | no | admin |
-| `VIEW_USERS` | view `user` | list and view users and their role assignments (`GET /v2/user`, `/v2/user/{id}`, `/v2/user/{id}/roles`); a user's effective permissions, together with `VIEW_PERMISSIONS`; a role's users, together with `VIEW_ROLES` | no | admin |
+| `VIEW_USERS` | view `user` | list and view users and their role assignments (`GET /v2/user`, `/v2/user/{id}`, `/v2/user/{id}/roles`); a user's effective permissions, together with `VIEW_PERMISSIONS`; a role's users, together with `VIEW_ROLES`; see the organizer's username in competition responses | no | admin |
 | `MANAGE_USERS` | manage `user` | create users directly, edit or delete any user, change their passwords | no | admin |
 | `ASSIGN_ROLES` | assign `role` | give users roles and take them away (**Admin → Users → Edit**), within the [rules for administrators](#rules-for-administrators) | no | admin |
 | `VIEW_SIGNUPS` | view `signup` | list pending signups | no | admin |
@@ -108,7 +108,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `VIEW_AUDIT_LOG` | view `audit_event` | read the audit log (**Admin → Users → Audit log**) | no | admin |
 | `VIEW_COMPETITIONS` | view `competition` | look up competitions by name or by competitor. Listing and opening competitions needs no login at all. | yes | admin, user |
 | `MANAGE_COMPETITIONS` | manage `competition` | create, edit and delete competitions, and manage their competitors and criteria links | yes | admin |
-| `VIEW_COMPETITORS` | view `competitor` | list and view competitors | no | admin |
+| `VIEW_COMPETITORS` | view `competitor` | list and view competitors; see competitors' full names and aliases in competition responses (others see only the public display name) | no | admin |
 | `MANAGE_COMPETITORS` | manage `competitor` | create, edit and delete competitors | no | admin |
 | `VIEW_SCHOOLS` | view `school` | list and view schools | no | admin |
 | `MANAGE_SCHOOLS` | manage `school` | create, edit and delete schools | no | admin |

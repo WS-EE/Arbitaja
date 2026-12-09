@@ -47,5 +47,6 @@ Keep this list in step with the files.
 | 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
 | 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
 | 0014 | Page the tables that still list everything (issue #37) | draft |
+| 0015 | Public competition endpoints stop exposing personal data | in-progress |
 | 0018 | Safe defaults for a production start | draft |
 | 0019 | Competition times are checked on the server | draft |

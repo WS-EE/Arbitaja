@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-07
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-09
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -13,7 +13,7 @@ Choose **Admin → Schools** and add every school that competitors and users bel
 Competitors are added from a competition's **Edit Competitors** page (step 4). Each competitor has:
 
 - a full name, email and school
-- a **public display name type**, which decides what the public sees on the results: the full name (`1`), the school name (`2`) or an alias (`3`)
+- a **public display name type**, which decides what the public sees on the results and on the competition pages: the full name (`1`), the school name (`2`) or an alias (`3`). Only people with `VIEW_COMPETITORS` see a competitor's full name and alias regardless of this setting.
 
 Display names are not unique. Two competitors from the same school, shown by school name, look identical on the chart, but the app keeps them apart by their id.
 

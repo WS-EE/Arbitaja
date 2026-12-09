@@ -1550,6 +1550,13 @@ export interface components {
             /** Format: int32 */
             organizer_id: number;
         };
+        CompetitionCompetitorResponse: {
+            /** Format: int32 */
+            id: number;
+            display_name?: string;
+            full_name?: string;
+            alias?: string;
+        };
         CompetitionResponse: {
             /** Format: int32 */
             id: number;
@@ -1562,7 +1569,7 @@ export interface components {
             score_showtime?: string;
             publish_scores?: boolean;
             organizer?: components["schemas"]["OrganizerResponse"];
-            competitors?: components["schemas"]["CompetitorResponse"][];
+            competitors?: components["schemas"]["CompetitionCompetitorResponse"][];
         };
         OrganizerResponse: {
             /** Format: int32 */
