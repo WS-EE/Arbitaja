@@ -54,7 +54,7 @@ Keep this list in step with the files.
 | 0005 | Full role-based access control (RBAC) (issue #7) | done |
 | 0006 | Swagger shows only what the API needs (issue #18) | done |
 | 0007 | Admins add users, including admins (issue #23) | done |
-| 0008 | Open the competition chart or table full screen (issue #26) | ready |
+| 0008 | Open the competition chart or table full screen (issue #26) | done |
 | 0009 | Dashboard auto refresh and float totals (issue #27) | done |
 | 0010 | Score chart draws the totals the backend returns (issue #33) | done |
 | 0011 | Show criterion points per competitor (issue #34) | done |

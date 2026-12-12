@@ -18,10 +18,12 @@ import { seriesStyles } from './chartStyles'
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent])
 
 // The parent (competitionShow) fetches the results and refreshes them; this component only draws.
+// `large` is for full screen on a projector (spec 0008): bigger text, markers and lines.
 const props = defineProps<{
     results: CompetitorDashboardResponse[]
     startTime?: string
     endTime?: string
+    large?: boolean
 }>()
 
 type TooltipParam = { color: string; seriesName: string; value: [string | number, number] }
@@ -32,6 +34,7 @@ const chartOption = computed(() => {
     )
     const maxTimestamp = timestamps.length ? Math.max(...timestamps) : undefined
     const styles = seriesStyles(props.results.map(c => c.competitor_id))
+    const fontSize = props.large ? 20 : 12
 
     return {
         animation: false,
@@ -43,6 +46,7 @@ const chartOption = computed(() => {
         },
         tooltip: {
             trigger: 'axis',
+            textStyle: { fontSize },
             axisPointer: { type: 'cross' },
             // ECharts inserts this string as HTML, so every value from the API is escaped.
             formatter(params: TooltipParam[]) {
@@ -57,6 +61,9 @@ const chartOption = computed(() => {
         legend: {
             bottom: 0,
             type: 'scroll',
+            textStyle: { fontSize },
+            itemWidth: props.large ? 40 : 25,
+            itemHeight: props.large ? 20 : 14,
         },
         xAxis: {
             type: 'time',
@@ -65,13 +72,17 @@ const chartOption = computed(() => {
             max: props.endTime,
             name: 'Timestamp',
             nameLocation: 'middle',
-            nameGap: 30,
+            nameGap: props.large ? 45 : 30,
+            nameTextStyle: { fontSize },
+            axisLabel: { fontSize },
         },
         yAxis: {
             type: 'value',
             name: 'Points',
             nameLocation: 'middle',
-            nameGap: 40,
+            nameGap: props.large ? 60 : 40,
+            nameTextStyle: { fontSize },
+            axisLabel: { fontSize },
         },
         series: props.results.map((competitor) => {
             const sorted = [...(competitor.results ?? [])]
@@ -91,9 +102,9 @@ const chartOption = computed(() => {
                 type: 'line',
                 step: 'end',
                 symbol: style?.symbol,
-                symbolSize: 6,
+                symbolSize: props.large ? 10 : 6,
                 color: style?.color,
-                lineStyle: { type: style?.lineType, width: 2 },
+                lineStyle: { type: style?.lineType, width: props.large ? 3 : 2 },
                 // Hovering a line or its legend entry fades the others.
                 emphasis: { focus: 'series' },
                 data,
@@ -104,9 +115,11 @@ const chartOption = computed(() => {
 </script>
 
 <template>
+    <!-- The chart needs a real height: vue-echarts draws at height 100%, which comes out 0 under a min-height only.
+         In full screen it takes the screen's height below the heading. -->
     <VChart
         class="w-100"
-        style="min-height: 420px;"
+        :style="{ height: large ? 'calc(100vh - 7rem)' : '420px' }"
         :option="chartOption"
         autoresize
     />
