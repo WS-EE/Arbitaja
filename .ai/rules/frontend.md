@@ -7,7 +7,7 @@ paths:
 
 # Frontend (Vue 3 + TypeScript + Vite)
 
-Every `.vue` file uses `<script setup lang="ts">`. `tsconfig.json` is `strict` with `noUnusedLocals` and `noUnusedParameters`, and `@/*` → `src/*`. Libraries: vue-router 4, **Pinia** (state), axios, **PrimeVue 4** (Aura theme; used for some inputs and buttons) on top of **Bootstrap 5** + bootstrap-icons (layout and most styling), **ECharts via vue-echarts** (the score chart), vue-spinner.
+Every `.vue` file uses `<script setup lang="ts">`. `tsconfig.json` is `strict` with `noUnusedLocals` and `noUnusedParameters`, and `@/*` → `src/*`. Libraries: vue-router 5, **Pinia 4** (state), axios, **Bootstrap 5** + bootstrap-icons (layout and all styling), **ECharts 6 via vue-echarts** (the score chart), VueUse 15, vue-spinner, built with Vite 8. There is no component library: PrimeVue was removed because version 5 needs a commercial licence (`decisions/0021.*`); use Bootstrap classes on plain elements. TypeScript stays on 5.9: `openapi-typescript` 7 needs 5.x and `vue-tsc` can't drive TypeScript 7, so Dependabot ignores TypeScript majors. VueUse 15's `useNow` has no `interval` option; pass `scheduler: (tick) => useIntervalFn(tick, ms)`.
 
 ## Commands
 

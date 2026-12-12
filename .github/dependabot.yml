@@ -1,0 +1,48 @@
+# Dependency update pull requests (spec 0025). Security alerts are a repository setting and are on.
+# Pull requests go to devel, the integration branch. Patch and minor updates arrive as one pull
+# request per ecosystem; each major update comes alone, because it can need code changes.
+# How to review them: docs/contributing.md.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /app/backend
+    target-branch: devel
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "maintain"
+    groups:
+      backend-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /app/frontend
+    target-branch: devel
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "maintain"
+    groups:
+      frontend-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # openapi-typescript 7 accepts only TypeScript 5 (spec 0025). Remove this when it accepts 6 or 7.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directories:
+      - /app/docker-build
+      - /app/docker-build/dev
+      - /app/docker-build/prod
+    target-branch: devel
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "maintain"
+    groups:
+      images-minor-and-patch:
+        update-types: [minor, patch]

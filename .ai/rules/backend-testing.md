@@ -33,7 +33,10 @@ All unit, architecture and controller IT tests pass. The only expected failures 
 ./mvnw verify                                 # + failsafe (*IT, *E2ETests) + JaCoCo report
 ./mvnw verify -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=ScoringHistoryControllerV2IT   # one failsafe test
 ./mvnw test-compile failsafe:integration-test -Dit.test='*IT'                                              # only the controller ITs
+./mvnw package -DskipITs                       # build without failsafe; since failsafe 3.6 -DskipTests no longer skips it
 ```
+
+Spring Boot 4 split the test support into modules: the pom pulls `spring-boot-starter-webmvc-test`, `-security-test` and `-data-jpa-test`. `@AutoConfigureMockMvc` is `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`, and Jackson is version 3, so tests import `tools.jackson.databind.*` (`ObjectMapper`, `JsonNode`), not `com.fasterxml.jackson.databind`. Jackson 3 writes `OffsetDateTime` values with `Z` for UTC (`2026-12-12T10:00:00Z`), not `+00:00`.
 
 E2E tests need `APP_ENVIRONMENT=test` (no production startup checks); the failsafe plugin sets it in `pom.xml`, so set it yourself when running them from an IDE. Without it the context fails with `Unsafe setting APP_REMEMBER_ME_KEY`. The tests don't use the sample data `test` adds. E2E tests connect to the datasource from `application.yaml` (default `localhost:5432/arbitaja`, user `postgres`, password `admin`; override with `POSTGRES_*` env vars). Liquibase creates and seeds the schema when the context starts. Use a test database, never one whose data you need. The compose `db` service does not publish port 5432 to the host, so either run Postgres yourself or add a port mapping locally. (`SchoolControllerV2E2EIT` ends in `IT`, so the `*IT` run above also picks it up and fails without a DB.)
 

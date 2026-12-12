@@ -51,3 +51,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0018 | A spec is marked done on the branch where it is finished | accepted |
 | 0019 | The backend assumes production, and limits logins per account and real client address | accepted |
 | 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
+| 0021 | Dependencies stay on free licences and current versions, with pinned images | accepted |

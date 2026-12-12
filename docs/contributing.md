@@ -1,10 +1,10 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-09
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-12
 
 ## How the code is organised
 
-- **Backend:** Spring Boot 3.4 on Java 21, in `app/backend`. It is split into three modules built as ports and adapters (hexagonal):
+- **Backend:** Spring Boot 4.2 on Java 25, in `app/backend`. It is split into three modules built as ports and adapters (hexagonal):
   - `pam`: users, signups, roles and permissions
   - `competition`: competitions, competitors and schools
   - `scoring`: criteria, score history and dashboards
@@ -26,7 +26,7 @@ graph TB
         Pam["🏗️ «service»<br/>pam<br/>users, signups, roles, permissions"]
         Common["🔧 «service»<br/>common<br/>security config, /health, errors<br/>used by every module"]
     end
-    Database["🗄️ «database server»<br/>PostgreSQL 17"]
+    Database["🗄️ «database server»<br/>PostgreSQL 19"]
 
     %% Permission checks go through PAM
     Competition -->|"«uses» permission check"| Pam
@@ -72,6 +72,10 @@ npm run build    # type-check and production build; type errors fail it
 ```
 
 There is no frontend test suite or linter.
+
+## Updating dependencies
+
+Dependabot opens pull requests for Maven, npm and Docker image updates against `devel`; minor and patch updates come grouped. Before merging one, run `./mvnw verify` (with a test PostgreSQL) and `npm run build`, and for an image update build both compose profiles. Take Java and Node majors only when they are LTS, and keep `java.version` in `pom.xml` and the Temurin images on the same major. TypeScript majors are ignored until `openapi-typescript` and `vue-tsc` support them. A new PostgreSQL major needs the dump and restore in [operations/maintenance.md](operations/maintenance.md#moving-from-postgresql-17-to-19).
 
 ## Changing the API
 
