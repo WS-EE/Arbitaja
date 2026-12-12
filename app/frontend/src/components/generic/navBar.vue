@@ -109,6 +109,9 @@ const userLogout = async () => {
                 </div>
                 <div class="offcanvas-body">
                     <ul class="navbar-nav">
+                        <li v-if="isLoggedIn && userStore.switchableRoles.length" class="nav-item rounded col-auto d-flex justify-content-center align-items-center m-1">
+                            <RoleSwitcher />
+                        </li>
                         <li class="nav-item rounded m-1">
                         <RouterLink
                         to="/home"
@@ -131,16 +134,13 @@ const userLogout = async () => {
                         </li>
                     </ul>
                     <div class="row ms-auto flex-row-reverse">
-                        <div class="col-2 d-flex justify-content-center align-items-center m-1 me-4"
+                        <div class="d-flex justify-content-center align-items-center m-1 me-4"
                         :class="[
-                                (isLoggedIn) ? 'col-2' : 'col-4'
+                                (isLoggedIn) ? 'col-4' : 'col-4'
                             ]"
                         >
                             <button v-if="isLoggedIn" type="button" class="btn btn-outline-dark" @click="userLogout">Logout</button>
                             <RouterLink  v-if="!isLoggedIn" class="btn btn-outline-dark align-content-center" to="/login">Login</RouterLink>
-                        </div>
-                        <div v-if="isLoggedIn && userStore.switchableRoles.length" class="col-auto d-flex justify-content-center align-items-center m-1">
-                            <RoleSwitcher />
                         </div>
                         <div class="col-auto d-flex justify-content-center nav-item rounded align-items-center m-1">
                             <button type="button" class="btn github align-content-center nav-link rounded" data-bs-toggle="modal" data-bs-target="#LicenseBackdrop">

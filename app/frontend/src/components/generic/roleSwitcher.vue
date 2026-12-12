@@ -28,7 +28,7 @@ const toggle = async (roleId: number) => {
 
 <template>
   <div class="dropdown">
-    <button class="btn btn-outline-dark dropdown-toggle" type="button" data-bs-toggle="dropdown"
+    <button class="btn nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown"
             data-bs-auto-close="outside" aria-expanded="false" :disabled="isSaving">
       <i class="bi bi-person-badge me-1"></i>Roles
       <span class="badge text-bg-secondary ms-1">{{ store.activeRoleIds.length }}/{{ store.switchableRoles.length }}</span>
