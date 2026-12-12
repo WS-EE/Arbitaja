@@ -1135,14 +1135,46 @@ export interface components {
     schemas: {
         UpdateUserRequest: {
             username?: string;
-            email?: string;
             full_name?: string;
+            /** Format: email */
+            email: string;
             /** Format: int32 */
             school_id?: number;
             login_enabled?: boolean;
         };
         ForbiddenException: {
+            message?: string;
             cause?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1155,6 +1187,21 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             };
             stackTrace?: {
@@ -1169,9 +1216,38 @@ export interface components {
                 nativeMethod?: boolean;
             }[];
             /** @enum {string} */
-            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "103 CHECKPOINT" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "302 MOVED_TEMPORARILY" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "305 USE_PROXY" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 PAYLOAD_TOO_LARGE" | "413 REQUEST_ENTITY_TOO_LARGE" | "414 URI_TOO_LONG" | "414 REQUEST_URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "419 INSUFFICIENT_SPACE_ON_RESOURCE" | "420 METHOD_FAILURE" | "421 DESTINATION_LOCKED" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
-            message?: string;
+            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 CONTENT_TOO_LARGE" | "413 PAYLOAD_TOO_LARGE" | "414 URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "421 MISDIRECTED_REQUEST" | "422 UNPROCESSABLE_CONTENT" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
             suppressed?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1184,12 +1260,58 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             }[];
             localizedMessage?: string;
         };
         EntityNotFoundException: {
+            message?: string;
             cause?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1202,6 +1324,21 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             };
             stackTrace?: {
@@ -1216,9 +1353,38 @@ export interface components {
                 nativeMethod?: boolean;
             }[];
             /** @enum {string} */
-            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "103 CHECKPOINT" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "302 MOVED_TEMPORARILY" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "305 USE_PROXY" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 PAYLOAD_TOO_LARGE" | "413 REQUEST_ENTITY_TOO_LARGE" | "414 URI_TOO_LONG" | "414 REQUEST_URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "419 INSUFFICIENT_SPACE_ON_RESOURCE" | "420 METHOD_FAILURE" | "421 DESTINATION_LOCKED" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
-            message?: string;
+            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 CONTENT_TOO_LARGE" | "413 PAYLOAD_TOO_LARGE" | "414 URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "421 MISDIRECTED_REQUEST" | "422 UNPROCESSABLE_CONTENT" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
             suppressed?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1231,18 +1397,26 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             }[];
             localizedMessage?: string;
         };
         PersonalDataResponse: {
-            /**
-             * @description Email address of the user
-             * @example john.doe@example.com
-             */
-            email?: string;
-            /** @description School details of the user */
-            school?: components["schemas"]["SchoolResponse"];
             /**
              * Format: int32
              * @description Personal data id
@@ -1254,6 +1428,13 @@ export interface components {
              * @example John Doe
              */
             full_name?: string;
+            /**
+             * @description Email address of the user
+             * @example john.doe@example.com
+             */
+            email?: string;
+            /** @description School details of the user */
+            school?: components["schemas"]["SchoolResponse"];
         };
         RoleResponse: {
             /** Format: int32 */
@@ -1294,10 +1475,10 @@ export interface components {
             username: string;
             /** @description Every role the user holds, globally or in a competition, once each. Where each applies, and who granted it: GET /v2/user/{id}/roles */
             roles: components["schemas"]["RoleResponse"][];
-            /** @description The permission keys the user holds globally: their global roles' keys and those of every role below them in the hierarchy (competition roles don't count). Keys per competition, and those of the session's active roles: GET /v2/user/me/session */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
             /** @description false: the user can't log in with a password (script accounts); personal API keys still work */
             login_enabled: boolean;
+            /** @description The permission keys the user holds globally: their global roles' keys and those of every role below them in the hierarchy (competition roles don't count). Keys per competition, and those of the session's active roles: GET /v2/user/me/session */
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
             /** @description Personal data of the user */
             personal_data: components["schemas"]["PersonalDataResponse"];
         };
@@ -1317,7 +1498,38 @@ export interface components {
             competition_id?: number;
         };
         EntityInUseException: {
+            message?: string;
             cause?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1330,6 +1542,21 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             };
             stackTrace?: {
@@ -1344,9 +1571,38 @@ export interface components {
                 nativeMethod?: boolean;
             }[];
             /** @enum {string} */
-            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "103 CHECKPOINT" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "302 MOVED_TEMPORARILY" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "305 USE_PROXY" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 PAYLOAD_TOO_LARGE" | "413 REQUEST_ENTITY_TOO_LARGE" | "414 URI_TOO_LONG" | "414 REQUEST_URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "419 INSUFFICIENT_SPACE_ON_RESOURCE" | "420 METHOD_FAILURE" | "421 DESTINATION_LOCKED" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
-            message?: string;
+            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 CONTENT_TOO_LARGE" | "413 PAYLOAD_TOO_LARGE" | "414 URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "421 MISDIRECTED_REQUEST" | "422 UNPROCESSABLE_CONTENT" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
             suppressed?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1359,6 +1615,21 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             }[];
             localizedMessage?: string;
@@ -1452,7 +1723,7 @@ export interface components {
             changed_at?: string;
         };
         ScoringCriterionUpsertRequest: {
-            name?: string;
+            name: string;
             description?: string;
             is_manual?: boolean;
             /** Format: double */
@@ -1488,13 +1759,13 @@ export interface components {
             criteria_template_id?: number;
         };
         SchoolUpsertRequest: {
-            name?: string;
+            name: string;
         };
         AddPermissionToRoleRequest: {
             permissionIds: number[];
         };
         CreateRoleRequest: {
-            name?: string;
+            name: string;
             description?: string;
             permissionIds?: number[];
             /**
@@ -1518,7 +1789,7 @@ export interface components {
             seniors: components["schemas"]["RoleRefResponse"][];
         };
         CompetitorUpsertRequest: {
-            alias?: string;
+            alias: string;
             /** Format: int32 */
             public_display_name_type: number;
             /** Format: int32 */
@@ -1541,7 +1812,7 @@ export interface components {
             personal_data?: components["schemas"]["PersonalDataResponse"];
         };
         CompetitionUpsertRequest: {
-            name?: string;
+            name: string;
             /** Format: date-time */
             start_time: string;
             /** Format: date-time */
@@ -1651,13 +1922,45 @@ export interface components {
         SignupRequest: {
             username: string;
             password: string;
-            email?: string;
             full_name: string;
+            /** Format: email */
+            email: string;
             /** Format: int32 */
             school_id?: number;
         };
         DuplicateEntityException: {
+            message?: string;
             cause?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1670,6 +1973,21 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             };
             stackTrace?: {
@@ -1684,9 +2002,38 @@ export interface components {
                 nativeMethod?: boolean;
             }[];
             /** @enum {string} */
-            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "103 CHECKPOINT" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "302 MOVED_TEMPORARILY" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "305 USE_PROXY" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 PAYLOAD_TOO_LARGE" | "413 REQUEST_ENTITY_TOO_LARGE" | "414 URI_TOO_LONG" | "414 REQUEST_URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "419 INSUFFICIENT_SPACE_ON_RESOURCE" | "420 METHOD_FAILURE" | "421 DESTINATION_LOCKED" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
-            message?: string;
+            status?: "100 CONTINUE" | "101 SWITCHING_PROTOCOLS" | "102 PROCESSING" | "103 EARLY_HINTS" | "200 OK" | "201 CREATED" | "202 ACCEPTED" | "203 NON_AUTHORITATIVE_INFORMATION" | "204 NO_CONTENT" | "205 RESET_CONTENT" | "206 PARTIAL_CONTENT" | "207 MULTI_STATUS" | "208 ALREADY_REPORTED" | "226 IM_USED" | "300 MULTIPLE_CHOICES" | "301 MOVED_PERMANENTLY" | "302 FOUND" | "303 SEE_OTHER" | "304 NOT_MODIFIED" | "307 TEMPORARY_REDIRECT" | "308 PERMANENT_REDIRECT" | "400 BAD_REQUEST" | "401 UNAUTHORIZED" | "402 PAYMENT_REQUIRED" | "403 FORBIDDEN" | "404 NOT_FOUND" | "405 METHOD_NOT_ALLOWED" | "406 NOT_ACCEPTABLE" | "407 PROXY_AUTHENTICATION_REQUIRED" | "408 REQUEST_TIMEOUT" | "409 CONFLICT" | "410 GONE" | "411 LENGTH_REQUIRED" | "412 PRECONDITION_FAILED" | "413 CONTENT_TOO_LARGE" | "413 PAYLOAD_TOO_LARGE" | "414 URI_TOO_LONG" | "415 UNSUPPORTED_MEDIA_TYPE" | "416 REQUESTED_RANGE_NOT_SATISFIABLE" | "417 EXPECTATION_FAILED" | "418 I_AM_A_TEAPOT" | "421 MISDIRECTED_REQUEST" | "422 UNPROCESSABLE_CONTENT" | "422 UNPROCESSABLE_ENTITY" | "423 LOCKED" | "424 FAILED_DEPENDENCY" | "425 TOO_EARLY" | "426 UPGRADE_REQUIRED" | "428 PRECONDITION_REQUIRED" | "429 TOO_MANY_REQUESTS" | "431 REQUEST_HEADER_FIELDS_TOO_LARGE" | "451 UNAVAILABLE_FOR_LEGAL_REASONS" | "500 INTERNAL_SERVER_ERROR" | "501 NOT_IMPLEMENTED" | "502 BAD_GATEWAY" | "503 SERVICE_UNAVAILABLE" | "504 GATEWAY_TIMEOUT" | "505 HTTP_VERSION_NOT_SUPPORTED" | "506 VARIANT_ALSO_NEGOTIATES" | "507 INSUFFICIENT_STORAGE" | "508 LOOP_DETECTED" | "509 BANDWIDTH_LIMIT_EXCEEDED" | "510 NOT_EXTENDED" | "511 NETWORK_AUTHENTICATION_REQUIRED";
             suppressed?: {
+                cause?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    suppressed?: {
+                        stackTrace?: {
+                            classLoaderName?: string;
+                            moduleName?: string;
+                            moduleVersion?: string;
+                            methodName?: string;
+                            fileName?: string;
+                            /** Format: int32 */
+                            lineNumber?: number;
+                            className?: string;
+                            nativeMethod?: boolean;
+                        }[];
+                        message?: string;
+                        localizedMessage?: string;
+                    }[];
+                    localizedMessage?: string;
+                };
                 stackTrace?: {
                     classLoaderName?: string;
                     moduleName?: string;
@@ -1699,6 +2046,21 @@ export interface components {
                     nativeMethod?: boolean;
                 }[];
                 message?: string;
+                suppressed?: {
+                    stackTrace?: {
+                        classLoaderName?: string;
+                        moduleName?: string;
+                        moduleVersion?: string;
+                        methodName?: string;
+                        fileName?: string;
+                        /** Format: int32 */
+                        lineNumber?: number;
+                        className?: string;
+                        nativeMethod?: boolean;
+                    }[];
+                    message?: string;
+                    localizedMessage?: string;
+                }[];
                 localizedMessage?: string;
             }[];
             localizedMessage?: string;
@@ -1716,8 +2078,9 @@ export interface components {
         };
         ApproveSignupRequest: {
             username?: string;
-            email?: string;
             full_name?: string;
+            /** Format: email */
+            email?: string;
             /** Format: int32 */
             school_id?: number;
         };
@@ -1913,7 +2276,7 @@ export interface components {
             competition_id?: number;
             /** @description Names at the time of the event: actor_username, username, role_name, permission_key, ... */
             details?: {
-                [key: string]: Record<string, never>;
+                [key: string]: unknown;
             };
         };
         PagedResponseAuditEventResponse: {
