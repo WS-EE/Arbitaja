@@ -1,5 +1,5 @@
 # production stage
-FROM nginx:1.30.9-alpine
+FROM nginx:1.31.0-alpine
 COPY ./nginx.conf /etc/nginx/conf.d/arbitaja.conf
 RUN rm /etc/nginx/conf.d/default.conf
 EXPOSE 80

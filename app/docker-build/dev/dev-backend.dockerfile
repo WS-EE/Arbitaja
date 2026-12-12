@@ -1,4 +1,4 @@
-FROM maven:3.10.2-eclipse-temurin-25
+FROM maven:3-eclipse-temurin-27
 WORKDIR /opt/arbitaja/
 COPY ./pom.xml /opt/arbitaja/
 RUN mvn dependency:copy-dependencies

@@ -1,4 +1,4 @@
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+FROM maven:3-eclipse-temurin-27 AS build
 WORKDIR /app
 COPY ./pom.xml /app
 COPY ./src /app/src
