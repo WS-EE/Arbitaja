@@ -56,3 +56,6 @@ operations on `ScoringHistoryJpaRepository`:
   linear-time client-side aggregation.
 - `findLatestPerCompetitorAndCriterion` — one query for the per-criterion result grid.
 - `findLatestPerCriterionForCompetitor` — same idea scoped to a single competitor.
+
+All three take the same viewer cutoff from `GetScoringDashboardService.cutoffFor`, so the
+chart and the per-criterion results always count the same scores (spec 0026).

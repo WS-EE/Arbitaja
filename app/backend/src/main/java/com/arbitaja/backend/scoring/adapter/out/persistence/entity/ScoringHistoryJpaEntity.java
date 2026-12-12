@@ -71,6 +71,7 @@ import org.hibernate.proxy.HibernateProxy;
             LEFT JOIN "user" u ON u.id = sh.added_by_user_id
             WHERE sh.competition_id = :competitionId
               AND sh.competitor_id IS NOT NULL
+              AND sh.created_at <= :cutoff
             ORDER BY sh.competitor_id, sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
             """,
         resultSetMapping = "ScoringHistoryWithCriterionMapping"
@@ -92,6 +93,7 @@ import org.hibernate.proxy.HibernateProxy;
             LEFT JOIN "user" u ON u.id = sh.added_by_user_id
             WHERE sh.competition_id = :competitionId
               AND sh.competitor_id = :competitorId
+              AND sh.created_at <= :cutoff
             ORDER BY sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
             """,
         resultSetMapping = "ScoringHistoryWithCriterionMapping"

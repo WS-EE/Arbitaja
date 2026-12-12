@@ -29,13 +29,14 @@ public interface ScoringDashboardQueryPort {
 
     /**
      * Loads, in a single query, the most recent score for every (competitor, criterion)
-     * pair within a competition.
+     * pair within a competition, counting only scores recorded up to {@code cutoff}, the same
+     * cutoff the chart uses for that viewer (spec 0026).
      */
-    List<ScoringHistoryEntry> findLatestPerCompetitorAndCriterion(@NonNull Integer competitionId);
+    List<ScoringHistoryEntry> findLatestPerCompetitorAndCriterion(@NonNull Integer competitionId, @NonNull Timestamp cutoff);
 
     /**
      * Loads, in a single query, the most recent score for a single competitor for every
-     * criterion within a competition.
+     * criterion within a competition, up to {@code cutoff} (spec 0026).
      */
-    List<ScoringHistoryEntry> findLatestPerCriterionForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId);
+    List<ScoringHistoryEntry> findLatestPerCriterionForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Timestamp cutoff);
 }

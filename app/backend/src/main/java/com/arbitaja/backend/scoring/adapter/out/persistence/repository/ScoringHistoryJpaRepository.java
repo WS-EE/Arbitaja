@@ -43,7 +43,8 @@ public interface ScoringHistoryJpaRepository extends JpaRepository<ScoringHistor
      */
     @Query(name = "ScoringHistoryJpaEntity.findLatestPerCompetitorAndCriterion", nativeQuery = true)
     List<ScoringHistoryWithCriterionProjection> findLatestPerCompetitorAndCriterion(
-        @Param("competitionId") Integer competitionId
+        @Param("competitionId") Integer competitionId,
+        @Param("cutoff") Timestamp cutoff
     );
 
     /**
@@ -52,7 +53,8 @@ public interface ScoringHistoryJpaRepository extends JpaRepository<ScoringHistor
     @Query(name = "ScoringHistoryJpaEntity.findLatestPerCriterionForCompetitor", nativeQuery = true)
     List<ScoringHistoryWithCriterionProjection> findLatestPerCriterionForCompetitor(
         @Param("competitionId") Integer competitionId,
-        @Param("competitorId") Integer competitorId
+        @Param("competitorId") Integer competitorId,
+        @Param("cutoff") Timestamp cutoff
     );
 
 }
