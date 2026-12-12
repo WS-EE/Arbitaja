@@ -9,7 +9,7 @@ Guidance for coding agents (Claude Code, Codex and others) working in this repos
 | `AGENTS.md` | this file | loaded through `.claude/CLAUDE.md`, which imports it | read it first |
 | `.ai/rules/*.md` | one rule per area | loaded through the `.claude/rules` symlink: rules with `paths:` frontmatter when you touch matching files, `documentation.md` always | read `documentation.md`, then every rule whose `paths:` match the files you change |
 | `.ai/skills/*/SKILL.md` | reusable workflows (formatting, diagrams, review, quality check) | loaded through the `.claude/skills` symlink | read the skill when its description fits the task |
-| `.ai/specs/`, `.ai/decisions/` | planned work and decision records | read when a rule or this file says so | the same |
+| `.ai/specs/`, `.ai/decisions/` | planned work and decision records; finished, dropped and superseded ones are in each folder's `inactive/` | read when a rule or this file says so | the same |
 
 Keep `.claude/` as links only: put new rules and skills in `.ai/`, never in `.claude/`.
 

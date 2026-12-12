@@ -8,8 +8,8 @@ This file has no `paths:` frontmatter, so it loads in every session. Follow it f
 | :--- | :--- | :--- |
 | `AGENTS.md` | project overview, commands, checks, how the agent docs load | always |
 | `.ai/rules/*.md` | how each area works today and the rules for changing it | when you touch files matching the rule's `paths:` |
-| `.ai/specs/` | what to build next: one file per feature or change | the `ready` and `in-progress` ones, before working in their area |
-| `.ai/decisions/` | why things are the way they are, and the risk of changing them | the `accepted` ones a rule links to, before changing that area |
+| `.ai/specs/` | what to build next: one file per feature or change; finished and dropped specs are in `.ai/specs/inactive/` | the `ready` and `in-progress` ones, before working in their area |
+| `.ai/decisions/` | why things are the way they are, and the risk of changing them; superseded records are in `.ai/decisions/inactive/` | the `accepted` ones a rule links to, before changing that area |
 | `.ai/skills/` | reusable workflows: formatting, diagrams, task lists, rules, review, security, quality check | when a skill's description fits the task |
 
 `.ai/` is the only source (`decisions/0009.*`). `.claude/` holds nothing but links for Claude Code: `CLAUDE.md` imports `AGENTS.md`, and `rules` and `skills` are symlinks to `.ai/`. Add and edit files in `.ai/` only. Rules stay `.md` files with `paths:` frontmatter, because that is the format Claude Code loads; see the `repository-rules-guide` skill.
@@ -17,10 +17,10 @@ This file has no `paths:` frontmatter, so it loads in every session. Follow it f
 Specs and decision records are named `NNNN.status.short-name.md`. The status in the name tells you whether a file applies without opening it:
 
 - **Applies:** decisions `accepted`; specs `ready` and `in-progress`.
-- **History only:** decisions `superseded`; specs `done` and `dropped`. Read these only to learn why something changed.
+- **History only:** decisions `superseded`, and specs `done` and `dropped`. They live in the `inactive/` folder of `.ai/decisions/` and `.ai/specs/` (`decisions/0022.*`). Read these only to learn why something changed.
 - **Not decided yet:** decisions `proposed`; specs `draft`.
 
-When a status changes, rename the file and update the folder's index. Refer to records by number (`decisions/0003.*`) so references survive the rename.
+When a status changes, rename the file and update the folder's index; a spec that becomes `done` or `dropped`, or a decision that becomes `superseded`, also moves to its folder's `inactive/` (a reopened spec moves back). Refer to records by number (`decisions/0003.*`) so references survive the rename.
 
 ## `docs/` and `.ai/`: one place per fact
 
@@ -66,8 +66,8 @@ All Markdown here (`docs/`, `.ai/`, `AGENTS.md`, READMEs) follows the `markdown-
 - **Don't copy a fact that has a `docs/` page into a rule; link it.** Two copies drift.
 - **If the docs and the code disagree, the code is the truth.** Fix the doc, and tell the user it was wrong.
 - **Record a decision** in `.ai/decisions/` when you choose between real alternatives that a later agent might undo without knowing why: a behaviour that looks like a bug but is intended, a safety check, a trade-off the user accepted, or a constraint from outside the code. Link it from the rule that describes the behaviour (`see decisions/NNNN.*`).
-- **Changing a decision:** don't edit its reasoning to fit. Write a new `accepted` record that says what changed and that the user accepted the risk, then rename the old one to `.superseded.` with `Superseded by: NNNN` in its header.
-- **Update the spec** you worked from: tick off what's done, note deviations, and rename it to its new status (see `.ai/specs/README.md`).
+- **Changing a decision:** don't edit its reasoning to fit. Write a new `accepted` record that says what changed and that the user accepted the risk, then rename the old one to `.superseded.`, move it to `.ai/decisions/inactive/`, and put `Superseded by: NNNN` in its header.
+- **Update the spec** you worked from: tick off what's done, note deviations, and rename it to its new status, moving it to `inactive/` when it is `done` or `dropped` (see `.ai/specs/README.md`).
 - Keep rules descriptive and short: what is true now and what to do. History and reasons go in decision records, not in rules.
 
 ## Why these documentation rules exist
@@ -78,4 +78,5 @@ These are decisions too. Change them only with the user's agreement.
 - **Docs are updated in the same change as the code:** agents act on the docs without re-deriving everything. During the hexagonal refactor, stale docs (an old `api/v1/` endpoint value, the claim that `/health` needed a login) sent work in the wrong direction. Docs that lag behind the code cause wrong changes, not just confusion.
 - **Reference facts live once, in `docs/`, and rules link to them** (`decisions/0008.*`): both audiences read the same text, so it can't drift into two versions. The risk is that an agent misses a fact it no longer sees in a rule, which is why the area map above is in this always-loaded file.
 - **The status is in the file name:** an agent can see from `ls` which specs and decisions apply, without opening finished or superseded files and mistaking them for current rules.
+- **Inactive files move to `inactive/`** (`decisions/0022.*`): every `done` or `dropped` spec and every `superseded` decision moves there in the change that gives it that status, so the main folders list only what applies or is still to be decided. A decision replaced only in part stays `accepted` with `Partly superseded by:` until nothing of it applies. The two READMEs give a check that shows any file in the wrong folder.
 - **Reasons go in decision records, and a change against one asks the user first:** several behaviours here look wrong but are deliberate, such as deletes that refuse instead of cascading, or the protected `user` role. Without the reason, a future agent "fixes" them and brings back the bug or data loss they prevent. Asking the user turns a silent regression into an informed choice.

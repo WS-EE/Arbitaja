@@ -10,7 +10,23 @@ Why the project is the way it is. Each record states a decision, the reason for 
 | :--- | :--- | :--- |
 | `accepted` | **Yes.** It describes how things must be now. | You change anything in its area. |
 | `proposed` | Not yet. It is waiting for the user's decision. | The user asks about it. |
-| `superseded` | **No.** It is history, replaced by the record named in its header. | You need to know why something used to be different. |
+| `superseded` | **No.** It is history, replaced by the record named in its header. Always in `inactive/`. | You need to know why something used to be different. |
+
+## Folders: active and inactive
+
+- **`.ai/decisions/`** holds the records that apply or wait for a decision: `accepted` and `proposed`.
+- **`.ai/decisions/inactive/`** holds the `superseded` records. They are history: read one only to learn why something used to be different (`decisions/0022.*`).
+
+Every `superseded` record is in `inactive/`, without exception, and every record in `inactive/` is `superseded`. A record that a newer one replaces only **in part** stays `accepted` in the main folder; add `Partly superseded by: NNNN` to its header and say which part. It moves once nothing of it applies any more.
+
+References use the number only (`decisions/0003.*`), so they stay valid in either folder; look in both.
+
+Check that nothing is in the wrong folder (both commands print nothing):
+
+```bash
+ls .ai/decisions/*.superseded.* 2>/dev/null
+ls .ai/decisions/inactive/ | grep -v '\.superseded\.'
+```
 
 To see what applies: `ls .ai/decisions/*.accepted.*`
 
@@ -21,7 +37,7 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 - Before changing behaviour covered by an `accepted` record, read it. If your change goes against it, tell the user what the decision protects and the risk the record names, and get their agreement first (see `rules/documentation.md`).
 - Records are not rewritten to fit a new direction. To reverse one:
   1. Write a new `accepted` record that says what changed, why, and that the user accepted the risk, with `Supersedes: NNNN` in its header.
-  2. Rename the old file from `.accepted.` to `.superseded.`, and add `Superseded by: NNNN` to its header.
+  2. Rename the old file from `.accepted.` to `.superseded.`, move it to `inactive/` (`git mv`), and add `Superseded by: NNNN` to its header.
   3. Update the index below and any rule that refers to the old number.
 - Write a record when a choice between real alternatives would be easy to undo without knowing the reason: deliberate "odd" behaviour, safety checks, accepted trade-offs, outside constraints. Routine code choices don't need one.
 - Link the record from the rule that describes the behaviour: `(see decisions/NNNN.*)`.
@@ -52,3 +68,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0019 | The backend assumes production, and limits logins per account and real client address | accepted |
 | 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
 | 0021 | Dependencies stay on free licences and current versions, with pinned images | accepted |
+| 0022 | Done and dropped specs, and superseded decisions, live in `inactive/` folders | accepted |

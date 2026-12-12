@@ -11,8 +11,22 @@ One file per feature or change, written before the work starts, so the user and 
 | `draft` | Not yet | Being written or discussed. Don't implement it unless the user asks. |
 | `ready` | **Yes, next work** | The user agreed to it, and it can be picked up. |
 | `in-progress` | **Yes, being built** | Someone is implementing it; the header names the branch. Read it before touching the same area. |
-| `done` | No (history) | Finished on the branch it was built on: implemented, and its acceptance criteria checked or explained. The header names that branch and its commits (or the PR, once there is one), and the file lists deviations. It doesn't wait for the merge (`decisions/0018.*`). Current behaviour is in `.ai/rules/`, not here. |
-| `dropped` | No | Not doing it; one line says why, so it isn't proposed again without that context. |
+| `done` | No (history), in `inactive/` | Finished on the branch it was built on: implemented, and its acceptance criteria checked or explained. The header names that branch and its commits (or the PR, once there is one), and the file lists deviations. It doesn't wait for the merge (`decisions/0018.*`). Current behaviour is in `.ai/rules/`, not here. |
+| `dropped` | No, in `inactive/` | Not doing it; one line says why, so it isn't proposed again without that context. |
+
+## Folders: active and inactive
+
+- **`.ai/specs/`** holds the active specs: `draft`, `ready` and `in-progress`. `ls .ai/specs` shows only work that is planned or underway.
+- **`.ai/specs/inactive/`** holds the `done` and `dropped` specs. They are history: read one only to learn why something was built the way it was (`decisions/0022.*`).
+
+A spec moves to `inactive/` in the same commit that renames it to `done` or `dropped` (`git mv`), and moves back if it is reopened. Every `done` and `dropped` spec is in `inactive/`, and every spec in `inactive/` is `done` or `dropped`. References use the number only (`specs/0017.*`), so they stay valid in either folder; look in both.
+
+Check that nothing is in the wrong folder (both commands print nothing):
+
+```bash
+ls .ai/specs/*.done.* .ai/specs/*.dropped.* 2>/dev/null
+ls .ai/specs/inactive/ | grep -Ev '\.(done|dropped)\.'
+```
 
 To see what is planned or underway: `ls .ai/specs/*.ready.* .ai/specs/*.in-progress.*`
 
@@ -23,7 +37,7 @@ To see what is planned or underway: `ls .ai/specs/*.ready.* .ai/specs/*.in-progr
 - Starting a spec: rename it `ready` → `in-progress` and fill in the branch.
 - Finishing a spec:
   - tick the acceptance criteria you met and write down deviations
-  - rename it to `done` on the branch you finished it on, in that branch's own commits, and fill in `Done in:` with the branch and commits (or the PR); don't wait for the merge
+  - rename it to `done` and move it to `inactive/` (`git mv`) on the branch you finished it on, in that branch's own commits, and fill in `Done in:` with the branch and commits (or the PR); don't wait for the merge
   - update `.ai/rules/` for any behaviour that changed (see `rules/documentation.md`)
 - A spec that makes a lasting design choice should also get a decision record in `.ai/decisions/`. The spec says what to build; the decision record says why, and it outlives the spec.
 
@@ -40,13 +54,13 @@ Keep this list in step with the files.
 | 0005 | Full role-based access control (RBAC) (issue #7) | done |
 | 0006 | Swagger shows only what the API needs (issue #18) | done |
 | 0007 | Admins add users, including admins (issue #23) | done |
-| 0008 | Open the competition chart or table full screen (issue #26) | draft |
+| 0008 | Open the competition chart or table full screen (issue #26) | ready |
 | 0009 | Dashboard auto refresh and float totals (issue #27) | done |
-| 0010 | Score chart draws the totals the backend returns (issue #33) | ready |
+| 0010 | Score chart draws the totals the backend returns (issue #33) | done |
 | 0011 | Show criterion points per competitor (issue #34) | done |
 | 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
 | 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
-| 0014 | Page the tables that still list everything (issue #37) | draft |
+| 0014 | Page the tables that still list everything (issue #37) | ready |
 | 0015 | Public competition endpoints stop exposing personal data | done |
 | 0016 | Editing another user's account follows the escalation rule | done |
 | 0017 | Scores only for linked criteria, and the chart and table agree | done |
@@ -55,6 +69,10 @@ Keep this list in step with the files.
 | 0020 | Conflict of interest follows the person, not a database row | done |
 | 0021 | Production proxy, cookies and headers | done |
 | 0022 | E2E tests make their own data instead of taking "the first" row | done |
-| 0023 | Scoring agents check competitors' work and record points | draft |
-| 0024 | Admins delete a competition's scores | draft |
+| 0023 | Scoring agents check competitors' work and record points | ready |
+| 0024 | Score history, archiving, and deleting competitions with scores | ready |
 | 0025 | Update every dependency to its latest version | done |
+| 0026 | Per-criterion results use the same cutoff as the chart | ready |
+| 0027 | Editing competition times leaves scores outside them | ready |
+| 0028 | Chart colours stay distinct with many competitors | ready |
+| 0029 | View, edit and delete a competition's score history (merged into 0024) | dropped |
