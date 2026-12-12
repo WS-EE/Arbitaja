@@ -35,7 +35,7 @@ services:
       APP_ENVIRONMENT: dev
 
   proxy:
-    image: nginx
+    image: arbitaja/dev/proxy
     container_name: dev_proxy
     restart: always
     depends_on:
@@ -80,14 +80,16 @@ services:
 
   # Generic Docker compose
   db:
-    image: arbitaja/postgres:17
+    image: arbitaja/postgres:19
     container_name: postgresql
     restart: always
     profiles: 
       - dev
       - prod
     volumes:
-      - ./database_data:/var/lib/postgresql/data:Z
+      # PostgreSQL 18+ images keep their data in /var/lib/postgresql/<major>/docker, so the data is in
+      # database_data/19/docker. A mount at /var/lib/postgresql/data would be ignored (spec 0025).
+      - ./database_data:/var/lib/postgresql:Z
     build:
       context: ./docker-build
       dockerfile: postgres.dockerfile 

@@ -1,4 +1,4 @@
-FROM node:lts-alpine
+FROM node:26.15.0-alpine
 
 # Set working directory
 WORKDIR /opt/arbitaja-frontend/
