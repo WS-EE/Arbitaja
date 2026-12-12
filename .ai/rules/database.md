@@ -21,6 +21,13 @@ app/backend/src/main/resources/db.changelog/
   data/seed-basic-data.xml       seed data: changesets seed-basic-NNN-<description>; sample data has context="dev,test"
   migration/0005-rbac-*.xml      spec 0005 (RBAC), one file per phase: schema and data migrations of tables the seed data writes
   migration/0018-production-defaults.xml   context production: turns off the sample accounts' login on old production databases
+  migration/0024-score-history-and-archiving.xml   spec 0024: six keys, the organiser change, corrections, the deleted-rows
+                                 archive and change batches, archive and soft-delete marks on competitions
+  migration/0023-scoring-agents.xml        spec 0023: drops the old plan's tables and columns, target hosts, scripts,
+                                 agents, checks, runs, holds, agent keys, the three check and agent keys
+                                 (included after 0024, which it builds on)
+  migration/0030-agent-routing-and-competition-admin.xml   spec 0030: scoring_agent.is_default, scoring_check.agent_mode,
+                                 the scopable ACCESS_COMPETITION_ADMIN key for admin and organiser
 ```
 
 Rules:
@@ -31,36 +38,44 @@ Rules:
 - The admin and competitor user changesets substitute passwords, which changes their checksum, so they carry `<validCheckSum>ANY</validCheckSum>`: a changed `ADMIN_PASSWORD` after the first start is ignored instead of stopping the backend. Add the same to any new changeset that substitutes a setting.
 - Seed passwords are hashed in SQL with `crypt('...', gen_salt('bf'))`, which needs the `pgcrypto` extension (`seed-basic-000`). Liquibase parameters `${adminUsername}`, `${adminPasswordPlain}`, `${competitorUsername}`, `${competitorPasswordPlain}` come from `application.yaml` and the env.
 - After changing the schema, update the JPA entities in **every** module that maps the table (`*/adapter/out/persistence/entity/*JpaEntity`). Several tables, such as `school`, `personal_data`, `competition` and `competitor`, are mapped separately by more than one module.
-- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-07.
+- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-12.
 - `app/docker-build/arbitaja.sql` is the **old** init script. The postgres image (`docker-build/postgres.dockerfile`) no longer copies it, so it is not applied. Don't treat it as current; Liquibase is.
 - To reset a dev DB: stop the stack and delete `app/database_data/`. Liquibase rebuilds and reseeds it on the next backend start.
 
 ## Seeded data (`seed-basic-data.xml`)
 
 - Permissions: the seed changesets insert the old keys, and `migration/0005-rbac-1-core.xml` maps them to the current ones (one operation on one object type) and removes the keys that gated nothing. After the migrations the `permission` rows match `PermissionCode` exactly. The key → role table, and the old → new key map, are in `docs/admin/users-roles-permissions.md`; update it when a changeset changes grants.
-- Roles `user`, `admin` and `scorer` (all `is_system`; `scorer` comes from `0005-rbac-3-api-keys.xml` and holds only `RECORD_SCORING_RESULTS`), plus `judge` and `organiser` (competition scope, not system roles, from `0005-rbac-4-scope.xml`), and the hierarchy from `0005-rbac-5-hierarchy.xml` (admin > organiser > judge > scorer and user; admin > user; `scorer` assignable anywhere). The permission checks follow it, so judge holds only `VIEW_UNPUBLISHED_RESULTS` and organiser only `MANAGE_COMPETITIONS` themselves. `admin` still holds every key directly (including `ASSIGN_ROLES` and `VIEW_AUDIT_LOG` from `0005-rbac-2-admin.xml` and `MANAGE_API_KEYS` from `0005-rbac-3-api-keys.xml`); `user` gets `VIEW_COMPETITIONS` and `VIEW_SCORING_RESULTS`.
-- Users: the admin (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, everywhere). Dev and test only: a competitor user (`COMPETITOR_USERNAME`/`COMPETITOR_PASSWORD`, default `competitor`/`123`), `noRolesTestUser`/`123` (no test uses it any more), the sample school `RandomSchool`, a competitor, the competition `Noor meister`, four criteria and scoring group structures. In production the admin's personal data has no school.
+- Roles `user`, `admin` and `scorer` (all `is_system`; `scorer` comes from `0005-rbac-3-api-keys.xml` and holds only `RECORD_SCORING_RESULTS`), plus `judge` and `organiser` (competition scope, not system roles, from `0005-rbac-4-scope.xml`), and the hierarchy from `0005-rbac-5-hierarchy.xml` (admin > organiser > judge > scorer and user; admin > user; `scorer` assignable anywhere), changed by `0024-score-history-and-archiving.xml`: organiser no longer inherits judge but user, and holds its keys directly (`decisions/0023.*`). The permission checks follow it. Who holds which key now is in `docs/admin/users-roles-permissions.md`. `admin` still holds every key directly (including `ASSIGN_ROLES` and `VIEW_AUDIT_LOG` from `0005-rbac-2-admin.xml` and `MANAGE_API_KEYS` from `0005-rbac-3-api-keys.xml`); `user` gets `VIEW_COMPETITIONS` and `VIEW_SCORING_RESULTS`.
+- Users: the admin (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, everywhere). Dev and test only: a competitor user (`COMPETITOR_USERNAME`/`COMPETITOR_PASSWORD`, default `competitor`/`123`), `noRolesTestUser`/`123` (no test uses it any more), the sample school `RandomSchool`, a competitor, the competition `Noor meister` and four criteria (its sample scoring groups were removed by `0023-scoring-agents.xml`). In production the admin's personal data has no school.
 
 ## Data model
 
 - **Identity / PAM:**
   - `user` (username, bcrypt `salted_password`, `personal_data_id`, `login_enabled`: `false` blocks password login, for script accounts)
-  - `api_key` (spec 0005 phase 3): personal API keys. `key_hash` (SHA-256 hex, unique), `key_prefix`, optional `competition_id`, `expires_at` (required, `CHECK expires_at > created_at`), `revoked_at`, `last_used_at`, `created_by_user_id` (nullable, cleared when that user is deleted). The old `api_token` table and `user.default_token_id` were dropped; `scoring_agent.token_id` and `agent_proxy.token_id` now point at `api_key`. `ApiKeyJpaEntity` reads the owner's and creator's usernames through the read-only `UsernameRefJpaEntity`: a `@Formula` can't name the `"user"` table, because Hibernate prefixes quoted identifiers in formulas with the entity alias.
+  - `api_key` (spec 0005 phase 3, `kind` from spec 0023): personal (`score`) and agent keys. `key_hash` (SHA-256 hex, unique), `key_prefix`, optional `competition_id`, `expires_at` (required, `CHECK expires_at > created_at`), `revoked_at`, `last_used_at`, `created_by_user_id` (nullable, cleared when that user is deleted). The old `api_token` table and `user.default_token_id` were dropped. `ApiKeyJpaEntity` reads the owner's and creator's usernames through the read-only `UsernameRefJpaEntity`: a `@Formula` can't name the `"user"` table, because Hibernate prefixes quoted identifiers in formulas with the entity alias.
   - `signup_user` (pending registrations that an admin approves into users)
   - `personal_data` (full_name, email, school_id; shared by users and competitors), `school`
   - RBAC (spec 0005): `role` (unique `name`, `description`, `is_system`, `assignable_scope`), `permission` (unique `key`, `operation` × `object_type` unique, `scopable`), `role_permission` (unique per role and permission), `user_role` (optional `competition_id` → competition: `NULL` is a global assignment; unique per user, role and competition with `NULLS NOT DISTINCT`), `role_hierarchy` (`senior_role_id` inherits `junior_role_id`; no self-links or duplicates; the `role_hierarchy_no_cycle` trigger from `0005-rbac-5-hierarchy.xml` refuses cycles and pairs already implied, so insert seeded pairs junior-first and never a pair the graph implies). `user_role.granted_by_user_id` → user records the grantor; deleting a user sets it to `NULL` on the assignments they granted (`UserRoleRepositoryPort.clearGrantor`). Three triggers from `0005-rbac-4-scope.xml` (`user_role_scope_check`, `role_permission_scope_check`, `role_scope_check`) refuse rows that break `role.assignable_scope`; the services check the same first, so a trigger error means a service check is missing.
   - `sod_constraint` (unique `name`, `kind` static/dynamic, `cardinality` ≥ 2) and `sod_constraint_role` (spec 0005 phase 6): separation-of-duties sets, read and written with native SQL in `SodConstraintPersistenceAdapter` (no JPA entities). None are seeded.
   - `audit_event` (spec 0005 phase 2): append-only trail of administrative functions. `actor_user_id`, `target_user_id`, `role_id`, `permission_id` and `competition_id` are plain ids **without** foreign keys, so the trail outlives deletes and never blocks one; `details` (jsonb) holds the names at the time.
 - **Competitions:**
-  - `competition` (name, start_time, end_time, `score_showtime`, `publish_scores`, `organizer_id` → user (a display and contact field: it grants nothing), `scoring_criteria_group_main_id` → scoring_groups_structure)
+  - `competition` (name, start_time, end_time, `score_showtime`, `publish_scores`, `organizer_id` → user (a display and contact field: it grants nothing), `archived_at`/`archived_by_user_id`, `deleted_at`/`deleted_by_user_id` (soft delete, spec 0024), `agent_scoring_closed_at`/`agent_scoring_closed_by_user_id` (spec 0023); the user ids have no foreign keys). Every lookup skips rows with `deleted_at`.
   - `competitor` (`public_display_name_type`: 1 full name / 2 school name / 3 alias; alias, personal_data_id)
-  - `competitor_competition` (join table)
+  - `competitor_competition` (join table, with the competitor's check `variables` in that competition, `jsonb`, and `agent_id`, the competitor's own scoring agent for `competitor_default` checks, `null` for the default one)
 - **Scoring:**
-  - `scoring_criteria` (name, description, `total_points`, `is_manual`, `is_generalized`, `expected_result`, `is_template`, `criteria_template_id` → self, `visibility_level`, `scoring_host_id`)
+  - `scoring_criteria` (name, description, `total_points`, `is_manual`, `expected_result`, `visibility_level`). The template columns, `is_generalized` and `scoring_host_id` were dropped by spec 0023.
   - `competition_scoring_criteria` (criterion ↔ competition). Removing a criterion or competitor *from a competition* only deletes this link row (or the `competitor_competition` row), not the criterion or competitor itself.
-  - `scoring_history` (competitor, competition, criterion, `points_given`, `result`, `created_at`, `deleted_at`, `added_by_user_id`). It is append-only: the latest row per (competitor, criterion) is the current score. It is indexed for the dashboard queries.
-  - `criteria_dependency`, `scoring_logical_groups` + `logical_group_link`, `scoring_groups_structure` (tree via `scoring_parent_group_id`, `dynamic_variables` jsonb), `scoring_host`
-- **Agents (planned, not used yet):** `scoring_agent`, `scoring_agent_transport`, `script`, `agent_proxy`. The tables exist in Liquibase, but no JPA entities map them yet.
+  - `scoring_history` (competitor, competition, criterion, `points_given`, `result` (`TEXT`; an agent's cut standard output), `created_at`, `added_by_user_id`, `replaces_id` (unique, a correction's replaced row), `corrected_at`, `scoring_check_id`, `scoring_host_id`; the old `deleted_at` stays unused). It is append-only: the latest row per (competitor, criterion) that isn't replaced is the current score. It is indexed for the dashboard queries.
+  - `scoring_history_deleted`: deleted score rows with every column plus `deleted_at`, `deleted_by_user_id`, `deletion_batch_id`, no foreign keys, until the purge (`decisions/0027.*`). `scoring_history_change_batch` and `scoring_history_change_batch_row` record each delete and restore for the Score changes view.
+  - `criteria_dependency` (unused, kept)
+- **Checks and agents (spec 0023):**
+  - `scoring_host`: a target host (`competition_id`, unique `name`, `address` and `jump_address` with `{{placeholders}}`)
+  - `script` (`competition_id`, unique `name`, `type` = the interpreter, `script` = the body (`TEXT`), `sha256`)
+  - `scoring_agent` (`competition_id`, unique `name`, `user_id` → the agent's script account, `enabled`, `allowed_addresses`, `round_interval_seconds` ≥ 30, `concurrency` 1–64, `last_seen_at`, `agent_version`, `is_default` (spec 0030: at most one per competition, partial unique index `scoring_agent_one_default`))
+  - `scoring_check` (one per competition and criterion: `agent_mode` (`competitor_default`, `competition_default`, `agent`; spec 0030, `decisions/0032.*`) and `agent_id` (set exactly when the mode is `agent`, `CHECK scoring_check_agent_mode_agent`), `script_id`, `target_host_id` (nullable; `CHECK scoring_check_ssh_has_target` requires it for `ssh`), `transport`, `match_rule`, `expected_output`, `timeout_seconds` 1–300, `args`)
+  - `scoring_check_run`: only the latest run per check and competitor (`run_id` unique, `outcome`, `points`, `stdout`, `stderr`, times)
+  - `scoring_hold` (at most one open hold per competitor and criterion, a partial unique index on `released_at IS NULL`)
+  - `api_key.kind` (`score` or `agent`; an agent key must have a `competition_id`)
 
 ## Query notes
 

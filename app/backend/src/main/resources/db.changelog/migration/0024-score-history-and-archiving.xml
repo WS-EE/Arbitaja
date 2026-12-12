@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0024: score history, corrections, deleting scores, archiving and deleting competitions.
+    Six permission keys and their default grants; organisers stop inheriting judge
+    (decisions/0023.*); correction rows (scoring_history.replaces_id); an archive table for deleted
+    score rows; archive and soft-delete marks on competitions.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="0024-01-permissions" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('VIEW_SCORING_HISTORY', 'View scoring history', 'view', 'scoring_history', true,
+               'See every recorded score of a competition and the Score changes view.'),
+              ('EDIT_SCORING_HISTORY', 'Correct scores', 'update', 'scoring_history', true,
+               'Correct a recorded score; the correction is added as a new row and the old one stays visible.'),
+              ('DELETE_SCORING_RESULTS', 'Delete scores', 'delete', 'scoring_result', true,
+               'Delete and restore recorded scores of a competition, one at a time or by filter.'),
+              ('ARCHIVE_COMPETITIONS', 'Archive competitions', 'archive', 'competition', true,
+               'Archive a finished competition with published scores, which makes it read-only.'),
+              ('UNARCHIVE_COMPETITIONS', 'Unarchive competitions', 'unarchive', 'competition', false,
+               'Make an archived competition editable again.'),
+              ('RESTORE_COMPETITIONS', 'Restore competitions', 'restore', 'competition', false,
+               'List deleted competitions and restore them until they are purged.')
+            ON CONFLICT (key) DO NOTHING;
+
+            -- admin holds every key directly
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name = 'admin' AND p.key IN ('VIEW_SCORING_HISTORY', 'EDIT_SCORING_HISTORY',
+                'DELETE_SCORING_RESULTS', 'ARCHIVE_COMPETITIONS', 'UNARCHIVE_COMPETITIONS', 'RESTORE_COMPETITIONS')
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+            -- judge views and corrects (and records, through scorer)
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name = 'judge' AND p.key IN ('VIEW_SCORING_HISTORY', 'EDIT_SCORING_HISTORY')
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <!--
+        organiser stops inheriting judge (decisions/0023.*): it runs, views and archives a
+        competition, but doesn't add, correct or delete scores. It now inherits user and holds its
+        keys directly. Existing organiser assignments get the new rights through the role.
+        organiser isn't a system role, so an admin may have renamed or changed it: every statement
+        matches the seeded name and pairs only, and organiser → user is added only if organiser
+        doesn't already reach user another way (the hierarchy trigger refuses implied pairs).
+    -->
+    <changeSet id="0024-02-organiser-without-judge" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            DELETE FROM role_hierarchy
+              WHERE senior_role_id = (SELECT id FROM role WHERE name = 'organiser')
+                AND junior_role_id = (SELECT id FROM role WHERE name = 'judge');
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name = 'organiser' AND p.key IN ('MANAGE_COMPETITIONS', 'ARCHIVE_COMPETITIONS',
+                'VIEW_UNPUBLISHED_RESULTS', 'VIEW_SCORING_HISTORY')
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+            INSERT INTO role_hierarchy (senior_role_id, junior_role_id)
+              SELECT s.id, j.id FROM role s, role j
+              WHERE s.name = 'organiser' AND j.name = 'user'
+                AND NOT EXISTS (
+                  WITH RECURSIVE below(role_id) AS (
+                      SELECT rh.junior_role_id FROM role_hierarchy rh WHERE rh.senior_role_id = s.id
+                      UNION
+                      SELECT rh.junior_role_id FROM role_hierarchy rh JOIN below b ON rh.senior_role_id = b.role_id
+                  )
+                  SELECT 1 FROM below WHERE role_id = j.id);
+
+            UPDATE role SET description = 'Runs one competition: edits it and its competitors, sees its results and score history, and archives it.',
+                            changed_at = now()
+              WHERE name = 'organiser'
+                AND description = 'Runs one competition: edits it and its competitors, and judges it.';
+        </sql>
+    </changeSet>
+
+    <!--
+        Corrections are append-only: a correction is a new row with the replaced row's score time
+        and replaces_id pointing at it. A row can be replaced once (unique), so two people
+        correcting the same row at once can't both succeed.
+    -->
+    <changeSet id="0024-03-scoring-history-corrections" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE scoring_history
+              ADD COLUMN replaces_id integer,
+              ADD COLUMN corrected_at timestamptz,
+              ADD CONSTRAINT scoring_history_replaces_unique UNIQUE (replaces_id),
+              ADD CONSTRAINT scoring_history_replaces_fk FOREIGN KEY (replaces_id) REFERENCES scoring_history (id);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE scoring_history DROP COLUMN replaces_id, DROP COLUMN corrected_at;</sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        Deleted score rows move here until the purge, with their original ids, so a restore puts
+        them back unchanged. No foreign keys: an archived row never blocks a delete. The unused
+        scoring_history.deleted_at isn't copied; deleted_at here is when the row was deleted.
+        Each delete or restore is one batch in scoring_history_change_batch, for the Score changes
+        view, with the ids of the rows it moved.
+    -->
+    <changeSet id="0024-04-scoring-history-deleted" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            CREATE TABLE scoring_history_change_batch (
+              id uuid PRIMARY KEY,
+              competition_id integer NOT NULL,
+              kind varchar(16) NOT NULL CHECK (kind IN ('deleted', 'restored')),
+              filter jsonb,
+              row_count integer NOT NULL,
+              user_id integer,
+              created_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE INDEX scoring_history_change_batch_competition_idx ON scoring_history_change_batch (competition_id, created_at);
+
+            CREATE TABLE scoring_history_change_batch_row (
+              batch_id uuid NOT NULL REFERENCES scoring_history_change_batch (id),
+              row_id integer NOT NULL,
+              PRIMARY KEY (batch_id, row_id)
+            );
+
+            CREATE TABLE scoring_history_deleted (
+              id integer PRIMARY KEY,
+              competition_id integer,
+              competitor_id integer,
+              scoring_criteria_id integer,
+              points_given float8,
+              result text,
+              created_at timestamp without time zone,
+              added_by_user_id integer,
+              scoring_host_id integer,
+              replaces_id integer,
+              corrected_at timestamptz,
+              deleted_at timestamptz NOT NULL,
+              deleted_by_user_id integer,
+              deletion_batch_id uuid NOT NULL
+            );
+            CREATE INDEX scoring_history_deleted_competition_idx ON scoring_history_deleted (competition_id);
+            CREATE INDEX scoring_history_deleted_batch_idx ON scoring_history_deleted (deletion_batch_id);
+            CREATE INDEX scoring_history_deleted_deleted_at_idx ON scoring_history_deleted (deleted_at);
+        </sql>
+        <rollback>
+            <sql>
+                DROP TABLE scoring_history_deleted;
+                DROP TABLE scoring_history_change_batch_row;
+                DROP TABLE scoring_history_change_batch;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        Archived: read-only. Deleted: hidden everywhere until the purge removes it, and restorable
+        until then. User references have no foreign key, so they never block deleting a user.
+    -->
+    <changeSet id="0024-05-competition-archive-and-delete" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE competition
+              ADD COLUMN archived_at timestamptz,
+              ADD COLUMN archived_by_user_id integer,
+              ADD COLUMN deleted_at timestamptz,
+              ADD COLUMN deleted_by_user_id integer,
+              ADD CONSTRAINT competition_deleted_only_when_archived CHECK (deleted_at IS NULL OR archived_at IS NOT NULL);
+            CREATE INDEX competition_deleted_at_idx ON competition (deleted_at) WHERE deleted_at IS NOT NULL;
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE competition DROP COLUMN archived_at, DROP COLUMN archived_by_user_id,
+                  DROP COLUMN deleted_at, DROP COLUMN deleted_by_user_id;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
