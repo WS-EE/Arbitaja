@@ -1,0 +1,91 @@
+server:
+  port: ${SERVER_PORT:8080}
+  # Behind nginx and an outer TLS proxy: trust X-Forwarded-* for the client address and scheme
+  # (spec 0021). The backend port is never published, so only nginx can send them. `web-server` is
+  # Tomcat's RemoteIpValve: it reads X-Forwarded-For from the right and skips only trusted (private
+  # network) proxies, so a client can't choose its own address by adding the header itself; the
+  # login throttle depends on that (spec 0018, decisions/0019.*).
+  request:
+    header:
+      forwarded:
+        strategy: web-server
+        naming: x-forwarded
+  servlet:
+    context-path: ${SERVER_BASE_PATH:/}
+    session:
+      cookie:
+        # Secure by default; dev over plain http sets SESSION_COOKIE_SECURE=false (spec 0021).
+        secure: ${SESSION_COOKIE_SECURE:true}
+        http-only: true
+        same-site: lax
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_URL:localhost:5432}/${POSTGRES_DB:arbitaja}
+    username: ${POSTGRES_USERNAME:postgres}
+    password: ${POSTGRES_PASSWORD:admin}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      auto-commit: true
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: true
+  liquibase:
+    change-log: classpath:/db.changelog/db.changelog-master.xml
+    # production (default): no sample data; dev and test add it (spec 0018). Never leave this empty:
+    # with no context Liquibase runs every changeset, sample accounts included.
+    contexts: ${APP_ENVIRONMENT:production}
+    parameters:
+      adminUsername: ${ADMIN_USERNAME:admin}
+      adminPasswordPlain: ${ADMIN_PASSWORD:admin}
+      competitorUsername: ${COMPETITOR_USERNAME:competitor}
+      competitorPasswordPlain: ${COMPETITOR_PASSWORD:123}
+
+springdoc:
+  # Off unless API_DOCS_ENABLED=true (dev only): prod would otherwise serve them at /api/api-docs (spec 0021).
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+    path: ${API_DOCS_ENDPOINT:/api-docs}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
+    path: /swagger
+    disable-swagger-default-url: true
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: info
+    org.springframework.security:
+      web.authentication: WARN
+      web.access: WARN
+      core.Authentication: WARN
+
+app:
+  # production (default), dev or test. Outside production the startup safety checks are off and
+  # Liquibase adds the sample data (spec 0018, docs/operations/configuration.md).
+  environment: ${APP_ENVIRONMENT:production}
+  # Signs the remember-me cookie. Required in production: at least 32 characters, not a known default.
+  REMEMBER_ME_KEY: ${APP_REMEMBER_ME_KEY:}
+  # Personal API keys (spec 0005); checked at start-up, see docs/operations/configuration.md
+  api-keys:
+    default-lifetime-days: ${API_KEY_DEFAULT_LIFETIME_DAYS:90}
+    max-lifetime-days: ${API_KEY_MAX_LIFETIME_DAYS:365}
+    expiry-warning-days: ${API_KEY_EXPIRY_WARNING_DAYS:14}
+    max-active-per-user: ${API_KEY_MAX_ACTIVE_PER_USER:10}
+  VITE_APP_BASE_URL: ${VITE_APP_BASE_URL:http://localhost:3000}
+  BASE_URL: ${VITE_APP_BASE_URL:http://localhost:8080}
+  BASE_PATH: ${VITE_APP_API_ENDPOINT:/}
+  public-apis:
+    "/login-user,
+    /v2/signup,
+    /v2/scoring/dashboard/**,
+    /v2/competition/**,
+    /swagger-ui/**,
+    /swagger/**,
+    /api-docs/**,
+    /health"

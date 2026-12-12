@@ -1,2 +1,2 @@
-FROM postgres:17
-COPY ./arbitaja.sql /docker-entrypoint-initdb.d/
+FROM postgres:19.0
+EXPOSE 5432

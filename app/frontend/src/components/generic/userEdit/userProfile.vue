@@ -1,67 +1,151 @@
-<script setup>
+<script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
+
+// import ref and onmount
+import { onMounted, ref, computed, watch } from 'vue';
+import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
+import { useUserStore } from "@/stores/userStore";
+import {apiClient, UserProfileResponse, SchoolResponse, UpdateUserRequest, RoleResponse, RoleAssignmentResponse, RoleAssignmentRequest, CompetitionResponse} from '@/services/api'
+
+const store = useUserStore();
+
+const userEditRequest = ref<UpdateUserRequest>({} as UpdateUserRequest)
+
 // Use props to get user profile
 const props = defineProps({
     user: {
-        type: Object,
+        type: Object as () => UserProfileResponse,
         required: true
-    },
-    isAdmin: {
-        type: Boolean,
-        default: false,
-    },
+    }
 })
 
 const emit = defineEmits(['userUpdate'])
 
-// import ref and onmount
-import { onMounted, ref, computed } from 'vue';
-import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
+// Edit a copy: props.user can be the shared user store's data (own profile), which must
+// only change after a successful save.
+const cloneUser = (source: UserProfileResponse): UserProfileResponse => JSON.parse(JSON.stringify(source))
+const user = ref<UserProfileResponse>(cloneUser(props.user))
+watch(() => props.user, (value) => { user.value = cloneUser(value) })
 
 // Get school list
-import axios from 'axios';
-const allSchools = ref(''); 
+const allSchools = ref<SchoolResponse[]>([]);
+const allRoles = ref<RoleResponse[]>([]);
+// Global assignments are checkboxes; competition assignments (judge, organiser, ...) a list.
+const selectedRoleIds = ref<number[]>([]);
+const scopedAssignments = ref<RoleAssignmentRequest[]>([]);
+const assignments = ref<RoleAssignmentResponse[]>([]);
+const competitions = ref<CompetitionResponse[]>([]);
+const newScopedRoleId = ref<number | null>(null);
+const newScopedCompetitionId = ref<number | null>(null);
+const globalRoles = computed(() => allRoles.value.filter(r => r.assignable_scope !== 'competition'));
+const competitionRoles = computed(() => allRoles.value.filter(r => r.assignable_scope !== 'global'));
 
 // Set user parameters to empty
-const userid = ref('')
-const fullName = ref('')
-const email = ref('')
-const username = ref('')
-const roles = ref('')
-const school = ref('')
-const successAlert = ref('')
+const isAdmin = computed(() => store.hasPrivilege('MANAGE_USERS'))
+// Changing roles is its own permission; the backend also refuses roles with permissions you
+// don't hold, and new roles for yourself. Saving replaces every assignment, so the editor also
+// needs VIEW_USERS to load the current ones (competition assignments included) first.
+const canSeeAssignments = computed(() => store.hasPrivilege('VIEW_USERS'))
+const canAssignRoles = computed(() => store.hasPrivilege('ASSIGN_ROLES') && store.hasPrivilege('VIEW_ROLES') && canSeeAssignments.value)
+// API keys: your own on your profile (creating needs RECORD_SCORING_RESULTS), anyone's with
+// MANAGE_API_KEYS on the admin user page.
+const isOwnProfile = computed(() => props.user.id === store.id)
+const showApiKeys = computed(() => isOwnProfile.value || store.hasPrivilege('MANAGE_API_KEYS'))
+const canCreateApiKeys = computed(() => isOwnProfile.value ? store.hasPrivilegeInAnyScope('RECORD_SCORING_RESULTS') : true)
+// login_enabled comes only from the admin user endpoints; the own profile (from the store) has none.
+const canSetLoginEnabled = computed(() => isAdmin.value && user.value.login_enabled !== undefined)
 const isLoading = ref(true)
 
 const getSchools = async() => {
     try {
-        const response = await axios.get('school/all/get')
-        allSchools.value = response.data
+        const response = await apiClient.schools.list({ size: 500 });
+        if(!response.success){
+          throw new Error(response.error.message || 'Unknown error')
+        }
+        allSchools.value = response.data.content;
     } catch(error) {
-        showAlert('Couldn\'t get data for all the schools. Error:' + error, 'danger', 9000)
+        showAlert('Couldn\'t get data for all the schools.\n' + errorMessage(error), 'danger', 9000)
     }
 }
 
+const getRoles = async () => {
+    try {
+        const response = await apiClient.roles.list({ size: 500 });
+        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        allRoles.value = response.data.content;
+        const competitionResponse = await apiClient.competitions.list({ size: 500 });
+        if (!competitionResponse.success) throw new Error(competitionResponse.error.message || 'Unknown error');
+        competitions.value = competitionResponse.data.content;
+    } catch (error) {
+        showAlert('Couldn\'t load roles.\n' + errorMessage(error), 'danger', 9000);
+    }
+};
+
+const getAssignments = async () => {
+    const response = await apiClient.users.roles(props.user.id);
+    if (response.success) {
+        assignments.value = response.data;
+        selectedRoleIds.value = response.data.filter(a => a.competition_id == null).map(a => a.role_id);
+        scopedAssignments.value = response.data
+            .filter(a => a.competition_id != null)
+            .map(a => ({ role_id: a.role_id, competition_id: a.competition_id }));
+    }
+};
+
+const globalAssignments = computed(() => assignments.value.filter(a => a.competition_id == null));
+const competitionAssignments = computed(() => assignments.value.filter(a => a.competition_id != null));
+const roleName = (roleId: number): string =>
+    allRoles.value.find(r => r.id === roleId)?.name ?? assignments.value.find(a => a.role_id === roleId)?.role_name ?? `role ${roleId}`;
+const competitionName = (competitionId?: number): string =>
+    competitions.value.find(c => c.id === competitionId)?.name
+    ?? assignments.value.find(a => a.competition_id === competitionId)?.competition_name
+    ?? `competition ${competitionId}`;
+
+const addScopedAssignment = () => {
+    if (newScopedRoleId.value == null || newScopedCompetitionId.value == null) return;
+    const exists = scopedAssignments.value.some(a =>
+        a.role_id === newScopedRoleId.value && a.competition_id === newScopedCompetitionId.value);
+    if (!exists) {
+        scopedAssignments.value.push({ role_id: newScopedRoleId.value, competition_id: newScopedCompetitionId.value });
+    }
+    newScopedRoleId.value = null;
+    newScopedCompetitionId.value = null;
+};
+
+const removeScopedAssignment = (index: number) => {
+    scopedAssignments.value.splice(index, 1);
+};
+
+const grantedBy = (roleId: number, competitionId?: number): string => {
+    const assignment = assignments.value.find(a => a.role_id === roleId && a.competition_id == competitionId);
+    if (!assignment) return '';
+    const date = assignment.created_at ? new Date(assignment.created_at).toLocaleDateString() : '';
+    return assignment.granted_by_username
+        ? `granted by ${assignment.granted_by_username}${date ? ' on ' + date : ''}`
+        : (date ? `since ${date}` : '');
+};
+
+const saveRoles = async () => {
+    try {
+        const response = await apiClient.users.overwriteUserRoles(props.user.id, [
+            ...selectedRoleIds.value.map(roleId => ({ role_id: roleId })),
+            ...scopedAssignments.value,
+        ]);
+        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        if (canSeeAssignments.value) await getAssignments();
+        showAlert('Roles updated successfully.', 'success');
+    } catch (error) {
+        showAlert('Couldn\'t update roles.\n' + errorMessage(error), 'danger', 9000);
+    }
+};
 
 onMounted(async () => {
-    // Try getting school data
-    await getSchools();
-
-    // Try getting user data
-    try {
-        // Get user parameters from cookies
-        const userParameters = props.user;
-
-        // Map out cookie parameters
-        userid.value = userParameters.id
-        fullName.value = userParameters.personal_data.full_name
-        email.value = userParameters.personal_data.email
-        username.value = userParameters.username
-        roles.value = userParameters.roles
-        school.value = userParameters.personal_data.school
-    } catch(error) {
-        showAlert('<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i>Error!</h4><hr><p>Couldn\'t get user data! </p class=mb-0><p>Error:' + error + '</p>', 'danger', 4500);
-    } finally {
-        isLoading.value = false
-    }
+  // Try getting school data
+  await getSchools();
+  if (canAssignRoles.value) await getRoles();
+  if (canSeeAssignments.value) await getAssignments();
+  isLoading.value = false;
 });
 
 // Filter schools based on search
@@ -71,89 +155,65 @@ const searchSchools = ref('');
 const filteredSchools = computed(() => {
   const query = searchSchools.value.toLowerCase()
   return allSchools.value.filter(school =>
-    school.name.toLowerCase().includes(query)
+    school.name?.toLowerCase().includes(query)
   )
 })
 
 // Save and discard functions
 const saveProfile = (async () =>{
     try {
-        // Update data with PUT request
-        const response = await axios.put('user/profile/edit', {
-            id: userid.value,
-            username: username.value,
-            personal_data: {
-                full_name: fullName.value,
-                email: email.value,
-                school: {
-                  id: school.value.id
-                }
-            },
-        })
+      const response = await apiClient.users.update(props.user?.id, getEditRequestFromProfile());
 
-        // On positive response load new data.
-        if (response.status === 200){
+      if(!response.success){
+        throw new Error(response.error.message || 'Unknown error')
+      }
 
-            // Set new parameters from reponse.data
-            const newUserParameters = response.data
+      user.value = cloneUser(response.data)
+      emit('userUpdate', response.data)
 
-            // Map out parameters
-            fullName.value = newUserParameters.personal_data.full_name
-            email.value = newUserParameters.personal_data.email
-            username.value = newUserParameters.username
-            roles.value = newUserParameters.roles
-            school.value = newUserParameters.personal_data.school
+      // Display a success message to user
+      showAlert('Success!\nChanges have been saved.', 'success')
 
-            // Display a success message to user
-            showAlert('<h4 class=alert-heading>Success!</h4><hr><p class=mb-0>Changes have been saved.</p>', 'success')
-
-            // emit pack the changes to the profile
-            emit('userUpdate', newUserParameters)
-        }
     } catch (error) {
-        showAlert('<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i><strong>Failed to save changes!</strong></h4><hr><p class=mb-0>Error: ' + error + '</p><p class=mb-0>For more information check console log.</p>', 'danger', 6000)
+        showAlert('Failed to save changes!.\n' + errorMessage(error) + '\nFor more information check console log.', 'danger', 6000)
     }
 });
 function discardChanges(){
     try {
-        // Get current values in cookies
-        const prevParameters = props.user;
-
-        // Set the old values
-        fullName.value = prevParameters.personal_data.full_name
-        email.value = prevParameters.personal_data.email
-        username.value = prevParameters.username
-        roles.value = prevParameters.roles
-        school.value = prevParameters.personal_data.school
+        user.value = cloneUser(props.user)
 
         // Tell user that changes were discarded
-        showAlert('<i class="me-2 bi bi-trash"></i><strong>Changes were discarded</strong>', 'warning', 3000)
+        showAlert('Changes were discarded', 'warning', 3000)
     } catch (error) {
-        showAlert('<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i>Error!</h4><hr><p class=mb-0>Error: ' + error + '</p>', 'danger')
+        showAlert('Error!.\n' + errorMessage(error) + '', 'danger')
     }
 }
 
 // Change school function.
-function changeSchool(id, name){
-    school.value = { id: id, name: name }
+function changeSchool(id: number, name?: string){
+  if(!user.value.personal_data) {
+    throw new Error('User personal data is undefined')
+  }
+    user.value.personal_data.school = { id: id, name: name }
 }
 
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
+import { useRouter } from 'vue-router';
+const router = useRouter();
 
-import displayAlert from '@/components/generic/displayAlert.vue';
-import router from '@/router';
-
-function showAlert(message, type, timeout){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
+function getEditRequestFromProfile() {
+  userEditRequest.value = {
+    full_name: user.value.personal_data?.full_name || '',
+    email: user.value.personal_data?.email || '',
+    school_id: user.value.personal_data?.school?.id || undefined,
+    username: user.value.username,
+    login_enabled: canSetLoginEnabled.value ? user.value.login_enabled : undefined,
+  }
+  return userEditRequest.value
 }
 
 // Import password reset
 import changePassword from './changePassword.vue';
+import apiKeysCard from '@/components/generic/apiKeys/apiKeysCard.vue';
 
 </script>
 
@@ -162,8 +222,6 @@ import changePassword from './changePassword.vue';
         <PulseLoader />
     </div>
     <div v-else>
-        <!-- Alert when needed -->
-        <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
         <div class="container p-3 container-bottom">
             <h1 class="">User Profile</h1>
             <hr>
@@ -180,7 +238,7 @@ import changePassword from './changePassword.vue';
                         class="form-control"
                         name=""
                         id="fullName"
-                        v-model="fullName"
+                        v-model="user.personal_data!.full_name"
                     />
                 </div>
             </div>
@@ -192,7 +250,7 @@ import changePassword from './changePassword.vue';
                     <input
                         type="email"
                         class="form-control"
-                        v-model="email"
+                        v-model="user.personal_data!.email"
                         id="email"
                     />
                 </div>
@@ -206,19 +264,21 @@ import changePassword from './changePassword.vue';
                     <!-- Default dropright button -->
                     <div class="btn-group">
                         <button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                            {{ school.name }}
+                            {{ user.personal_data!.school?.name || '' }}
                         </button>
                         <ul class="dropdown-menu">
                             <!-- Search bar for schools -->
-                            <div class="input-group rounded">
-                                <input type="search" class="form-control rounded ms-1 me-1" 
-                                    placeholder="Search" aria-label="Search" aria-describedby="search-addon"
-                                    v-model="searchSchools"
-                                />
-                            </div>
+                            <li class="px-2 py-1">
+                                <div class="input-group rounded">
+                                    <input type="search" class="form-control rounded ms-1 me-1"
+                                        placeholder="Search" aria-label="Search" aria-describedby="search-addon"
+                                        v-model="searchSchools"
+                                    />
+                                </div>
+                            </li>
                             <!-- Dropdown menu links -->
                             <li 
-                                v-for="school in filteredSchools" 
+                                v-for="school in filteredSchools" :key="school.id"
                                 @click="changeSchool(school.id, school.name)" 
                                 class="dropdown-item"
                             >
@@ -234,7 +294,7 @@ import changePassword from './changePassword.vue';
                     <p>Password</p>
                 </div>
                 <div class="col">
-                    <changePassword :isAdmin="props.isAdmin" :userId="userid"/>
+                    <changePassword :isAdmin="isAdmin" :userId="user.id"/>
                 </div>
             </div>
 
@@ -248,27 +308,111 @@ import changePassword from './changePassword.vue';
                     <input
                         type="text"
                         class="form-control"
-                        v-model="username"
+                        v-model="user.username"
                         id="username"
                     />
                 </div>
             </div>
 
-            <!-- List roles given to the user -->
-            <div class="row pt-3">
+            <div v-if="canSetLoginEnabled" class="row pt-3">
                 <div class="col">
-                    <label for="">System Roles</label>
+                    <label for="loginEnabled" class="form-label">Password login</label>
                 </div>
                 <div class="col">
-                    <!-- Horizontal under breakpoint -->
-                    <ul class="list-group list-group-horizontal">
-                        <li v-for="role in roles" class="list-group-item disabled">{{ role.name }}</li>
-                    </ul>          
+                    <div class="form-check">
+                        <input id="loginEnabled" v-model="user.login_enabled" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="loginEnabled">Can log in with a password</label>
+                    </div>
+                    <div class="form-text">Turn off for script accounts: their API keys keep working.</div>
                 </div>
             </div>
+
+            <!-- Roles: global ones, then those limited to one competition -->
+            <div class="row pt-3">
+                <div class="col">
+                    <label>Roles</label>
+                    <div class="form-text">A competition role (judge, organiser) counts only in its competition.</div>
+                </div>
+                <div class="col">
+                    <div v-if="canAssignRoles">
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <div
+                                v-for="role in globalRoles"
+                                :key="role.id"
+                                class="form-check"
+                            >
+                                <input
+                                    class="form-check-input"
+                                    type="checkbox"
+                                    :id="'role-' + role.id"
+                                    :value="role.id"
+                                    v-model="selectedRoleIds"
+                                />
+                                <label class="form-check-label" :for="'role-' + role.id">
+                                    {{ role.name }}
+                                    <small v-if="grantedBy(role.id)" class="text-muted">({{ grantedBy(role.id) }})</small>
+                                </label>
+                            </div>
+                        </div>
+
+                        <ul v-if="scopedAssignments.length" class="list-group mb-2">
+                            <li
+                                v-for="(assignment, index) in scopedAssignments"
+                                :key="assignment.role_id + '-' + assignment.competition_id"
+                                class="list-group-item d-flex justify-content-between align-items-center"
+                            >
+                                <span>
+                                    {{ roleName(assignment.role_id) }} in {{ competitionName(assignment.competition_id) }}
+                                    <small v-if="grantedBy(assignment.role_id, assignment.competition_id)" class="text-muted">
+                                        ({{ grantedBy(assignment.role_id, assignment.competition_id) }})
+                                    </small>
+                                </span>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    :aria-label="'Remove ' + roleName(assignment.role_id)"
+                                    @click="removeScopedAssignment(index)"
+                                ><i class="bi bi-x"></i></button>
+                            </li>
+                        </ul>
+
+                        <div v-if="competitionRoles.length" class="input-group input-group-sm mb-2">
+                            <select v-model="newScopedRoleId" class="form-select" aria-label="Competition role">
+                                <option :value="null" disabled>Competition role…</option>
+                                <option v-for="role in competitionRoles" :key="role.id" :value="role.id">{{ role.name }}</option>
+                            </select>
+                            <select v-model="newScopedCompetitionId" class="form-select" aria-label="Competition">
+                                <option :value="null" disabled>in competition…</option>
+                                <option v-for="competition in competitions" :key="competition.id" :value="competition.id">{{ competition.name }}</option>
+                            </select>
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary"
+                                :disabled="newScopedRoleId == null || newScopedCompetitionId == null"
+                                @click="addScopedAssignment"
+                            >Add</button>
+                        </div>
+                        <button @click.prevent="saveRoles" class="btn btn-sm btn-outline-primary">Save Roles</button>
+                    </div>
+                    <ul v-else-if="canSeeAssignments" class="list-group">
+                        <li v-for="assignment in globalAssignments" :key="assignment.id" class="list-group-item disabled">
+                            {{ assignment.role_name }}
+                            <small v-if="grantedBy(assignment.role_id)" class="text-muted">({{ grantedBy(assignment.role_id) }})</small>
+                        </li>
+                        <li v-for="assignment in competitionAssignments" :key="assignment.id" class="list-group-item disabled">
+                            {{ assignment.role_name }} in {{ assignment.competition_name }}
+                        </li>
+                    </ul>
+                    <ul v-else class="list-group list-group-horizontal">
+                        <li v-for="role in user.roles" :key="role.id" class="list-group-item disabled">{{ role.name }}</li>
+                    </ul>
+                </div>
+            </div>
+
+            <apiKeysCard v-if="showApiKeys" :userId="isOwnProfile ? undefined : user.id" :canCreate="canCreateApiKeys" />
         </div>
         <!-- Action Buttons -->
-        <div class="container d-flex justify-content-end align-items-end pt-3 pb-3">
+        <div class="container d-flex justify-content-end align-items-end pt-3 pb-4 mb-3">
             <button @click.prevent="saveProfile" class="btn btn-success me-3">Save<i class="ms-1 bi bi-floppy"></i></button>
             <button @click="discardChanges" class="btn btn-outline-danger me-3">Discard<i class="ms-1 bi bi-trash"></i></button>
             <button v-if="isAdmin" @click="router.back()" class="btn btn-outline-dark me-3">Go Back</button>

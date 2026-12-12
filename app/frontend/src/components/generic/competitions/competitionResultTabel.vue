@@ -1,158 +1,76 @@
-<script setup>
-// define props
-const props = defineProps({
-    competitionId: {
-        default: ''
-    },
-    insertedResults: {
-        type: Object
-    },
-    refreshInterval: {
-        type: Number,
-        default: 30000
-    },
-    autoRefresh: {
-        type: Boolean,
-        default: false
-    }
-})
-// Import vue modules
-import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import type { CompetitorDashboardResponse } from '@/services/api'
+import { formatScore } from './formatScore'
+import competitorCriteriaResults from './competitorCriteriaResults.vue'
 
-// Import axios
-import axios from 'axios';
+// The parent (competitionShow) fetches the results and refreshes them; this component only lists them.
+// With showDetails, each row can be expanded to show the competitor's points per criterion.
+const props = defineProps<{
+    results: CompetitorDashboardResponse[]
+    competitionId: number
+    showDetails: boolean
+    refreshKey: number
+}>()
 
-// Import pulseloader
-import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
+const sortedCompetitors = computed(() =>
+    [...props.results].sort((a, b) => (b.total_score ?? 0) - (a.total_score ?? 0))
+)
 
-// Set result ref variable
-const results = ref([]);
-const isLoadingResults = ref(true)
+const columnCount = computed(() => (props.showDetails ? 4 : 3))
 
-// Get results
-const getCompetitionResults = async(competitionId) => {
-    try {
-        // Set Loading value to true
-        isLoadingResults.value = true
-
-        // Get the results
-        const response = await axios.get(
-            'dashboard/competition/history', 
-            { 
-                params: {
-                    competition_id: ''+competitionId 
-                }
-            }
-        )
-
-        // Set results
-        results.value = response.data.competitors
-
-    } catch (error) {
-        showAlert('Couldn\'t get competitors for the user tabel. Error:' + error, 'warning')
-    } finally {
-        isLoadingResults.value = false
-    }
-};
-
-// onMount get results
-onMounted(async() => {
-    try {
-        // If results are not set by props, get them ourselves
-        if (props.insertedResults === undefined) {
-            // Get results via API
-            await getCompetitionResults(props.competitionId)
-        } else {
-            // Set inserted results for the tabel
-            results.value = props.insertedResults
-        }
-
-        // Start autoupdate
-        if (props.autoRefresh) {
-            startAutoRefresh()
-        }
-    } catch (error) {
-        showAlert("Could't get results for the tabel", 'warning')
-    } finally {
-        isLoadingResults.value = false
-    }
-});
-
-// Auto-refresh handling
-let intervalHandle = null
-
-watch(() => props.autoRefresh, (newVal) => {
-    if (newVal) {
-        startAutoRefresh()
-    } else {
-        stopAutoRefresh()
-    }
-})
-
-watch(() => props.refreshInterval, () => {
-    startAutoRefresh();
-})
-
-function startAutoRefresh() {
-    stopAutoRefresh() // Clear any existing one
-
-    intervalHandle = setInterval(() => {
-        getCompetitionResults(props.competitionId)
-    }, props.refreshInterval)
+const openRows = ref(new Set<number>())
+const toggle = (competitorId: number) => {
+    const rows = new Set(openRows.value)
+    if (!rows.delete(competitorId)) rows.add(competitorId)
+    openRows.value = rows
 }
-
-function stopAutoRefresh() {
-    if (intervalHandle !== null) {
-        clearInterval(intervalHandle)
-        intervalHandle = null
-    }
-}
-
-onUnmounted(() => {
-    stopAutoRefresh() // Clean up interval on component destroy
-})
-
-// Sort competitors
-const sortedComptitors = computed(() => {
-    return [...results.value].sort((a, b) =>  b.total_score - a.total_score);
-});
-
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message, type, timeout){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-}
-
+const isOpen = (competitorId: number) => props.showDetails && openRows.value.has(competitorId)
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
-    <!-- show Loading when tabel not ready -->
-    <div v-if="isLoadingResults" class="position-absolute top-50 start-50">
-        <PulseLoader />
-    </div>
-    <!-- Table -->
-    <table v-else class="table table-striped mt-3">
+    <table class="table mt-3">
         <thead>
-            <th scope="col">#</th>
-            <th scope="col">Name</th>
-            <th scope="col">Total Points</th>
+            <tr>
+                <th scope="col">#</th>
+                <th scope="col">Name</th>
+                <th scope="col">Total Points</th>
+                <th v-if="showDetails" scope="col"><span class="visually-hidden">Details</span></th>
+            </tr>
         </thead>
         <tbody>
-            <tr v-for="(competitor, index) in sortedComptitors">
-                <th scope="row">{{ index + 1 }}</th>
-                <td>{{ competitor.name }}</td>
-                <td>{{ competitor.total_score }}</td>
+            <template v-for="(competitor, index) in sortedCompetitors" :key="competitor.competitor_id">
+                <tr :class="{ 'table-active': isOpen(competitor.competitor_id) }">
+                    <th scope="row">{{ index + 1 }}</th>
+                    <td>{{ competitor.name }}</td>
+                    <td>{{ formatScore(competitor.total_score) }}</td>
+                    <td v-if="showDetails" class="text-end">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            :aria-expanded="isOpen(competitor.competitor_id)"
+                            :aria-controls="'criteria-' + competitor.competitor_id"
+                            @click="toggle(competitor.competitor_id)"
+                        >
+                            <i class="bi" :class="isOpen(competitor.competitor_id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                            Criteria
+                        </button>
+                    </td>
+                </tr>
+                <tr v-if="isOpen(competitor.competitor_id)" :id="'criteria-' + competitor.competitor_id">
+                    <td></td>
+                    <td :colspan="columnCount - 1">
+                        <competitorCriteriaResults
+                            :competition-id="competitionId"
+                            :competitor-id="competitor.competitor_id"
+                            :refresh-key="refreshKey"
+                        />
+                    </td>
+                </tr>
+            </template>
+            <tr v-if="!sortedCompetitors.length">
+                <td :colspan="columnCount" class="text-muted text-center">No results yet</td>
             </tr>
         </tbody>
     </table>
-    
 </template>

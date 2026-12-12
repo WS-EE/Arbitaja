@@ -1,0 +1,15 @@
+package com.arbitaja.backend.pam.adapter.in.web.shared.dto.response;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class GeneralMessageResponse {
+    String message;
+}
+

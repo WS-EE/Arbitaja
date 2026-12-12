@@ -1,61 +1,174 @@
-# How to add points to competitor in a competition.
+# Recording points from external tools
 
-## Info
-You require 4 parameters and 1 http header
+Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler` · Checked against code: 2026-12-09
 
-Parameters:
-  - competition_id
-  - criteria_id
-  - competitor_id
-  - points
-> All parameters can be seen on the `competition edit` page under the `admin panel`
+Outside tools such as curl, Ansible and test scripts use this endpoint, so the request and response shapes below are a contract. Changing them breaks those tools.
+
+## The request
+
+`POST /api/v2/scoring/history` with a JSON body and a personal API key in a header. The key replaces a login: the score is recorded **as the key's user**, who needs `RECORD_SCORING_RESULTS` in that competition: the global `scorer` role, or the `judge` role in that competition. Nobody may record in a competition they compete in. How to get a key is under [Getting an API key](#getting-an-api-key).
 
 Header:
-  - X-API-KEY
-> This is the `API_KEY` parameter in the `.env` file.
+
+- `X-API-KEY`: your personal API key (it starts with `arb_`).
+- `Content-Type: application/json`
+
+Body (all fields required):
+
+- `competition_id`
+- `competitor_id`
+- `criteria_id`
+- `points`: a number from `0` up to the criterion's total points. Decimals are allowed.
+
+Each request adds one record to the scoring history. The competitor's current score for that criterion is the **latest** record, not a sum, so send the competitor's full score for the criterion, not the points to add. To correct a mistake, send the right value again.
+
+## Finding the IDs
+
+- **In the admin panel:** open the competition under **Admin → Competitions**. The edit pages show the IDs of its competitors and criteria.
+- **From the API, without logging in:**
+  - `GET /api/v2/competition?search=<name>` lists competitions with their `id`, times and `competitors` (each with an `id`).
+  - `GET /api/v2/competition/<id>` returns one competition.
+  - Criterion IDs need a login with `MANAGE_SCORING_CRITERIA`: `GET /api/v2/scoring/criteria/by-competition/<competition id>`.
+
+## Responses
+
+Errors have a JSON body `{"error": "...", "message": "..."}`. The `message` is written for people; scripts should act on the status code.
+
+```mermaid
+---
+title: Checks on POST /api/v2/scoring/history, in order
+---
+graph TB
+    Request["🤖 «service»<br/>Script sends JSON + X-API-KEY"]
+    Key["🔧 X-API-KEY an active key?"]
+    Fields["🔧 All four fields present?"]
+    Limit["🔧 Key not limited to another competition?"]
+    Allowed["🔐 Key's user may record here?"]
+    Competition["🗄️ Competition exists?"]
+    Criterion["🗄️ Criterion exists?"]
+    Linked["🗄️ Criterion part of the competition?"]
+    Points["🔧 0 ≤ points ≤ total points?"]
+    Competitor["🗄️ Competitor exists?"]
+    Enrolled["🗄️ Competitor in the competition?"]
+    Running["🔧 Competition running now?"]
+    Created["💾 201 Created<br/>history entry added"]
+    E401["401 key missing / unknown / revoked / expired"]
+    E400F["400 missing field: must not be null"]
+    E403["403 Forbidden"]
+    E404["404 … not found"]
+    E400["400 Points / not active"]
+
+    Request --> Key
+    Key -->|"yes"| Fields
+    Key -->|"no"| E401
+    Fields -->|"yes"| Limit
+    Fields -->|"no"| E400F
+    Limit -->|"yes"| Allowed
+    Limit -->|"no"| E403
+    Allowed -->|"yes"| Competition
+    Allowed -->|"no"| E403
+    Competition -->|"yes"| Criterion
+    Competition -->|"no"| E404
+    Criterion -->|"yes"| Linked
+    Criterion -->|"no"| E404
+    Linked -->|"yes"| Points
+    Linked -->|"no"| E404
+    Points -->|"yes"| Competitor
+    Points -->|"no"| E400
+    Competitor -->|"yes"| Enrolled
+    Competitor -->|"no"| E404
+    Enrolled -->|"yes"| Running
+    Enrolled -->|"no"| E404
+    Running -->|"yes"| Created
+    Running -->|"no"| E400
+
+    classDef check fill:#f8f9fa,stroke:#495057,stroke-width:2px
+    classDef ok fill:#e8f5e9,stroke:#2e7d32,stroke-width:3px,color:#111111
+    classDef err fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#111111
+    classDef tool fill:#f8f9fa,stroke:#ffcc02,stroke-width:2px
+
+    class Key,Fields,Limit,Allowed,Competition,Criterion,Linked,Points,Competitor,Enrolled,Running check
+    class Created ok
+    class E401,E400F,E403,E404,E400 err
+    class Request tool
+```
+
+| Status | When | `message` |
+| :--- | :--- | :--- |
+| `201 Created` | the score was recorded | (no error) The body is the new history entry. |
+| `401 Unauthorized` | the `X-API-KEY` header is missing. A login session doesn't count: this endpoint takes only keys. | `A personal API key is required in the X-API-KEY header` |
+| `401 Unauthorized` | the key is wrong, revoked or expired, or its user was deleted | `The API key is unknown, revoked or expired` |
+| `403 Forbidden` | the key is limited to another competition | `This API key is limited to competition <id>` |
+| `403 Forbidden` | the key's user doesn't have `RECORD_SCORING_RESULTS` (any more) | `Missing permission RECORD_SCORING_RESULTS in competition <id>` |
+| `400 Bad Request` | the points are below 0 or above the criterion's total | `Points given have to be between 0 and <total>` |
+| `400 Bad Request` | the points are below 0, for a criterion without a total | `Points given can't be negative` |
+| `400 Bad Request` | the competition isn't running (see below) | `Competition is not active` |
+| `404 Not Found` | an ID doesn't exist | `Competition not found with id: <id>`, `Scoring criterion not found with id: <id>` or `Competitor not found with id: <id>` |
+| `404 Not Found` | the criterion isn't part of that competition | `Scoring criterion <id> is not part of competition <id>` |
+| `404 Not Found` | the competitor isn't in that competition | `Competitor <id> is not assigned to competition <id>` |
+| `400 Bad Request` | the body isn't valid JSON | `The request body is not valid JSON` |
+| `400 Bad Request` | a field has the wrong type, such as `"points": "ten"` | `Field 'points' has an invalid value` |
+| `400 Bad Request` | a body field is missing or `null` | `<field>: must not be null` for each one, e.g. `competition_id: must not be null; points: must not be null` |
+
+**Only the competition's criteria count.** A score is accepted only for a criterion linked to the competition. If a criterion is unlinked later, its scores stay in the history but no longer count, on the chart or in the table; linking it again brings them back.
+
+**When a competition is running.** It is running from its start time to its end time, both included, by the server's clock. Before the start or after the end, every request gets `400 Competition is not active`. Scripts that run late can't backfill scores.
 
 ## Examples
-These are just examples. You might use `https` instead of `http`.
 
-The url which is used (`arbitaja.ee`) might also differe based on what the environmental variable `VITE_APP_BASE_URL` was set.
-
-This variable is used in generation of the frontend and also in [CORS](https://en.wikipedia.org/wiki/Cross-origin_resource_sharing) on the backend.
+The host (`arbitaja.ee` below) is the server's public address, the `VITE_APP_BASE_URL` it was built with. Use `https` if the server sits behind the SSL proxy.
 
 ### cURL
-This is an example with test data on how to do it with curl.
+
 ```bash
-curl 'http://arbitaja.ee/api/v1/competition/criteria/history/add?competition_id=35&criteria_id=30&competitor_id=47&points=2' \
-    -X 'POST' \
-    -H 'X-API-KEY: 'arbitaja_generic_api_key'
-```
-Or if you want to sepratelly bring out the http params add the `-G` option
-```bash 
-curl -X 'POST' -G 'http://arbitaja.ee/api/v1/competition/criteria/history/add' \
-    -d competition_id=35 \
-    -d criteria_id=30 \
-    -d competitor_id=47 \
-    -d points=2 \
-    -H 'X-API-KEY: arbitaja_generic_api_key'
+curl -X POST 'https://arbitaja.ee/api/v2/scoring/history' \
+    -H "X-API-KEY: $ARBITAJA_API_KEY" \
+    -H 'Content-Type: application/json' \
+    -d '{"competition_id": 35, "competitor_id": 47, "criteria_id": 30, "points": 2}'
 ```
 
 ### Ansible
-You can also use ansible tasks to add history.
 
-Like so:
-> This is from the ansible task section of the playbook
+This goes in the tasks section of the playbook:
+
 ```yaml
 - name: Add competition criteria history
   ansible.builtin.uri:
-    url: "http://arbitaja.ee/api/v1/competition/criteria/history/add"
+    url: "https://arbitaja.ee/api/v2/scoring/history"
     method: POST
     headers:
-      X-API-KEY: "arbitaja_generic_api_key"
+      X-API-KEY: "{{ arbitaja_api_key }}"
     body:
       competition_id: 35
-      criteria_id: 30
       competitor_id: 47
+      criteria_id: 30
       points: 2
-    body_format: form-urlencoded
+    body_format: json
+    status_code: 201
     return_content: yes
   delegate_to: localhost
 ```
+
+Keep the key out of the playbook: put `arbitaja_api_key` in Ansible Vault or pass it as an extra variable.
+
+## Getting an API key
+
+Every key belongs to one user and records scores as that user, so the scoring history shows who recorded each score.
+
+- **Your own key:** log in, open your profile (`/userProfile`), and create a key under **API keys**. You need `RECORD_SCORING_RESULTS` (the global `scorer` role, or `judge` in a competition) to create one. A judge must limit the key to their competition.
+- **A key for a script:** an admin with `MANAGE_API_KEYS` creates a user for the script, gives it the `scorer` role, turns off **Can log in with a password** on its user page, and creates the key there. The script account can't log in, but its keys work.
+
+When you create a key:
+
+- **Copy it at once.** The full key is shown only once; Arbitaja stores only a hash. Lists show its first characters (`arb_…`).
+- **Name it** after what uses it, for example `Ansible network checks`.
+- **Optionally limit it to one competition.** A limited key gets `403` in every other competition.
+- **It expires.** The default lifetime is 90 days and the maximum 365, unless the server's settings say otherwise ([../operations/configuration.md](../operations/configuration.md)). An "expires soon" badge shows on the profile 14 days before. To rotate without downtime, create the new key, switch the script to it, then revoke the old one.
+
+A key works only on this endpoint: it can't log in or call any other API. Revoke a key that may have leaked at once, on your profile or, for admins, under **Admin → Users → API keys**. A revoked or expired key stops working at once, and so does a key whose user loses `RECORD_SCORING_RESULTS` or is deleted.
+
+Each user may have 10 active keys at once by default. The old shared `API_KEY` setting no longer exists; a server that still sets it logs a warning at start-up and ignores it.
+
+## Removed endpoint
+
+The old `POST /api/v1/competition/criteria/history/add?competition_id=...`, which took query or form parameters, has been removed. Scripts that used it must switch to the JSON request above.

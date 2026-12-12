@@ -1,12 +1,19 @@
-<script setup>
+<script setup lang="ts">
+
+import { ScoringCriterionResponse } from '@/services/api';
+// Import components
+import addEditCriteria from '@/components/admin/competitions/EditCriterias/addEditCriteria.vue'
+import removeCriteria from '@/components/admin/competitions/EditCriterias/removeCriteria.vue';
+
+
 // Set props
 const props = defineProps({ 
     criterias: {
-        type: Object,
+        type: Array as () => Array<ScoringCriterionResponse>,
         required: true
     },
-    competitionId: {
-        type: String,
+    competition_id: {
+        type: Number,
         required: true
     },
     addActions: {
@@ -14,9 +21,11 @@ const props = defineProps({
         default: false
     }
 })
-// Import components
-import addEditCriteria from '@/components/admin/competitions/EditCriterias/addEditCriteria.vue'
-import removeCriteria from '@/components/admin/competitions/EditCriterias/removeCriteria.vue';
+
+// Define emits
+const emit = defineEmits<{
+    tableChanged: []
+}>();
 
 // Send event when changed removed
 const onEditCriteria = () => {
@@ -36,17 +45,19 @@ const onRemoveCriteria = () => {
     <!-- Table -->
     <table class="table table-striped mt-3">
         <thead>
-            <th scope="col">ID</th>
-            <th scope="col">Name</th>
-            <th scope="col">Max Points</th>
-            <th scope="col" class="d-none d-lg-table-cell">Description</th>
-            <th scope="col" v-if="addActions">Actions</th>
+            <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Name</th>
+                <th scope="col">Max Points</th>
+                <th scope="col" class="d-none d-lg-table-cell">Description</th>
+                <th scope="col" v-if="addActions">Actions</th>
+            </tr>
         </thead>
         <tbody>
-            <tr v-for="criteria in criterias">
+            <tr v-for="criteria in criterias" :key="criteria.id">
                 <th scope="row">{{ criteria.id }}</th>
                 <td>{{ criteria.name }}</td>
-                <td>{{ criteria.totalPoints }}</td>
+                <td>{{ criteria.total_points }}</td>
                 <td class="d-none d-lg-table-cell">{{ criteria.description }}</td>
                 <td v-if="addActions">
                     <addEditCriteria
@@ -56,15 +67,16 @@ const onRemoveCriteria = () => {
                         :modalHeader="'Edit criteria ' + criteria.name"
                         :useButtonNameAsModalHeader="false"
                         :isAdd="false"
-                        :competitionId="competitionId"
-                        addButtonDivClass="btn btn-dark me-1 bi bi-pencil" 
+                        :competition_id="competition_id"
+                        addButtonDivClass="btn btn-dark me-1 bi bi-pencil"
                         @addEditCriteria="onEditCriteria()"
                     />
                     <removeCriteria
                         addButtonDivClass="btn btn-danger bi bi-trash"
-                        modalId="DeleteModal"
+                        :modalId="'deleteCriteria' + criteria.id"
                         :criteriaId="criteria.id"
                         :criteriaName="criteria.name"
+                        :competition_id="competition_id"
                         @removeCriteria="onRemoveCriteria()"
                     />
                 </td>

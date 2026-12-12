@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0005, phase 5: hierarchical RBAC.
+    CheckAccess now follows role_hierarchy (a senior role has its juniors' permissions, in the
+    scope of the assignment). The trigger keeps the graph acyclic and free of redundant pairs,
+    and the seeded roles get the hierarchy the spec describes.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        role_hierarchy_no_cycle: a new pair must not close a cycle (the senior is reachable from
+        the junior) and must not be implied already (the junior is reachable from the senior).
+        The services check the same and answer 409 first. The table lock serializes concurrent
+        changes, which could otherwise each pass the check and together form a cycle.
+    -->
+    <changeSet id="rbac-5-01-hierarchy-trigger" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0005 phase 5: role_hierarchy contains a cycle. Remove one of its pairs, then restart.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">
+                WITH RECURSIVE reach(start_id, role_id) AS (
+                    SELECT senior_role_id, junior_role_id FROM role_hierarchy
+                    UNION
+                    SELECT r.start_id, rh.junior_role_id FROM reach r JOIN role_hierarchy rh ON rh.senior_role_id = r.role_id
+                )
+                SELECT COUNT(*) FROM reach WHERE start_id = role_id
+            </sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            CREATE FUNCTION role_hierarchy_no_cycle() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+              LOCK TABLE role_hierarchy IN SHARE ROW EXCLUSIVE MODE;
+              IF EXISTS (
+                  WITH RECURSIVE below(role_id) AS (
+                      SELECT NEW.junior_role_id
+                      UNION
+                      SELECT rh.junior_role_id FROM role_hierarchy rh JOIN below b ON rh.senior_role_id = b.role_id
+                      WHERE rh.id &lt;&gt; NEW.id
+                  )
+                  SELECT 1 FROM below WHERE role_id = NEW.senior_role_id) THEN
+                RAISE EXCEPTION 'Role % inheriting role % would create a cycle', NEW.senior_role_id, NEW.junior_role_id
+                  USING ERRCODE = 'check_violation';
+              END IF;
+              IF EXISTS (
+                  WITH RECURSIVE below(role_id) AS (
+                      SELECT rh.junior_role_id FROM role_hierarchy rh
+                      WHERE rh.senior_role_id = NEW.senior_role_id AND rh.id &lt;&gt; NEW.id
+                      UNION
+                      SELECT rh.junior_role_id FROM role_hierarchy rh JOIN below b ON rh.senior_role_id = b.role_id
+                      WHERE rh.id &lt;&gt; NEW.id
+                  )
+                  SELECT 1 FROM below WHERE role_id = NEW.junior_role_id) THEN
+                RAISE EXCEPTION 'Role % already inherits role % through another role', NEW.senior_role_id, NEW.junior_role_id
+                  USING ERRCODE = 'check_violation';
+              END IF;
+              RETURN NEW;
+            END $$;
+            CREATE TRIGGER role_hierarchy_no_cycle BEFORE INSERT OR UPDATE ON role_hierarchy
+              FOR EACH ROW EXECUTE FUNCTION role_hierarchy_no_cycle();
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+                DROP TRIGGER role_hierarchy_no_cycle ON role_hierarchy;
+                DROP FUNCTION role_hierarchy_no_cycle();
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!--
+        The seeded hierarchy: judge inherits scorer and user, organiser inherits judge, admin
+        inherits organiser (admin already inherits user). scorer may now also be assigned in one
+        competition. judge and organiser then drop the copies of their juniors' keys that phase 4
+        gave them, but only where the junior really provides the key. admin keeps every key
+        directly, so editing or deleting organiser (not a system role) never weakens admin.
+        Pairs whose roles were renamed or deleted are skipped.
+    -->
+    <changeSet id="rbac-5-02-seeded-hierarchy" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            UPDATE role SET assignable_scope = 'any', changed_at = now()
+              WHERE name = 'scorer' AND is_system AND assignable_scope = 'global';
+
+            INSERT INTO role_hierarchy (senior_role_id, junior_role_id)
+              SELECT s.id, j.id FROM role s, role j
+              WHERE s.name = 'judge' AND j.name = 'scorer'
+                AND NOT EXISTS (SELECT 1 FROM role_hierarchy WHERE senior_role_id = s.id AND junior_role_id = j.id);
+            INSERT INTO role_hierarchy (senior_role_id, junior_role_id)
+              SELECT s.id, j.id FROM role s, role j
+              WHERE s.name = 'judge' AND j.name = 'user'
+                AND NOT EXISTS (SELECT 1 FROM role_hierarchy WHERE senior_role_id = s.id AND junior_role_id = j.id);
+            INSERT INTO role_hierarchy (senior_role_id, junior_role_id)
+              SELECT s.id, j.id FROM role s, role j
+              WHERE s.name = 'organiser' AND j.name = 'judge'
+                AND NOT EXISTS (SELECT 1 FROM role_hierarchy WHERE senior_role_id = s.id AND junior_role_id = j.id);
+            INSERT INTO role_hierarchy (senior_role_id, junior_role_id)
+              SELECT s.id, j.id FROM role s, role j
+              WHERE s.name = 'admin' AND j.name = 'organiser'
+                AND NOT EXISTS (SELECT 1 FROM role_hierarchy WHERE senior_role_id = s.id AND junior_role_id = j.id);
+
+            DELETE FROM role_permission rp USING role r, permission p
+              WHERE rp.role_id = r.id AND rp.permission_id = p.id
+                AND r.name = 'judge' AND p.key = 'RECORD_SCORING_RESULTS'
+                AND EXISTS (SELECT 1 FROM role_hierarchy rh JOIN role s ON s.id = rh.junior_role_id
+                            JOIN role_permission sp ON sp.role_id = s.id
+                            WHERE rh.senior_role_id = r.id AND s.name = 'scorer' AND sp.permission_id = p.id);
+            DELETE FROM role_permission rp USING role r, permission p
+              WHERE rp.role_id = r.id AND rp.permission_id = p.id
+                AND r.name = 'organiser' AND p.key IN ('VIEW_UNPUBLISHED_RESULTS', 'RECORD_SCORING_RESULTS')
+                AND EXISTS (SELECT 1 FROM role_hierarchy rh JOIN role j ON j.id = rh.junior_role_id
+                            WHERE rh.senior_role_id = r.id AND j.name = 'judge');
+        </sql>
+        <rollback>
+            <sql>
+                INSERT INTO role_permission (role_id, permission_id)
+                  SELECT r.id, p.id FROM role r, permission p
+                  WHERE ((r.name = 'judge' AND p.key = 'RECORD_SCORING_RESULTS')
+                      OR (r.name = 'organiser' AND p.key IN ('VIEW_UNPUBLISHED_RESULTS', 'RECORD_SCORING_RESULTS')))
+                    AND NOT EXISTS (SELECT 1 FROM role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+                DELETE FROM role_hierarchy rh USING role s, role j
+                  WHERE rh.senior_role_id = s.id AND rh.junior_role_id = j.id
+                    AND ((s.name = 'judge' AND j.name IN ('scorer', 'user'))
+                      OR (s.name = 'organiser' AND j.name = 'judge')
+                      OR (s.name = 'admin' AND j.name = 'organiser'));
+                UPDATE role SET assignable_scope = 'global' WHERE name = 'scorer' AND is_system;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

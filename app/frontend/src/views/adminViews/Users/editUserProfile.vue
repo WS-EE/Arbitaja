@@ -1,36 +1,35 @@
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue';
-
-// Get user ID we are editing
 import { useRoute } from 'vue-router';
-const route = useRoute();
-const userID = route.params.id
-
-// import loading
-const isLoading = ref(true)
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-
-// Get the user we want to edit
 import userProfile from '@/components/generic/userEdit/userProfile.vue';
-import axios from 'axios';
-const user = ref([])
+import { apiClient, UserProfileResponse } from '@/services/api'
 
-onMounted(async() =>{
-    try {
-        const response = await axios('/user/profile/get', { params: { id: userID }})
+// Get the user we are editing
+const route = useRoute();
+const userID = Number(route.params.id)
+
+const isLoading = ref(true)
+const loadError = ref('')
+const user = ref<UserProfileResponse>()
+
+onMounted(async () => {
+    const response = await apiClient.users.details(userID)
+    if (response.success) {
         user.value = response.data
-    } catch(e) {
-
-    } finally {
-        isLoading.value = false 
+    } else {
+        loadError.value = response.error.message
     }
+    isLoading.value = false
 })
 </script>
 
 <template>
-    <!-- Main content-->
     <div v-if="isLoading" class="position-absolute top-50 start-50">
         <PulseLoader />
     </div>
-    <userProfile v-else :user="user" :isAdmin=true />
+    <div v-else-if="!user" class="container p-3">
+        <div class="alert alert-danger">Couldn't load user {{ userID }}: {{ loadError }}</div>
+    </div>
+    <userProfile v-else :user="user" />
 </template>

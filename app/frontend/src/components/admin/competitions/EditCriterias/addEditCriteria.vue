@@ -1,6 +1,9 @@
-<script setup>
+<script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
 import { ref, onMounted } from 'vue';
-import axios from 'axios';
+import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
+
 const props = defineProps({
     modalId: {
         type: String,
@@ -25,16 +28,16 @@ const props = defineProps({
         type: Boolean,
         required: true
     },
-    competitionId: {
-        type: String,
-        required: true
+    competition_id: {
+        type: Number,
+        default: 0,
     },
     criteria: {
         type: Object,
         default: {
             name: '',
             description: '',
-            totalPoints: '',
+            total_points: '',
         }
     }
 })
@@ -47,52 +50,48 @@ const isLoading = ref(true)
 const emit = defineEmits(['addEditCriteria'])
 
 // Create either linked competitor or a "dummy" competitor
-const addEditCriteria = async(addEditCriteria, competitionId) => {
+const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, competition_id: number, scoringCriteriaId?: number) => {
     try {
-        // Set CompetitionId for the object
-        modalCriteria.value.competitionId = competitionId
+        // Set competition_id for the object
+        modalCriteria.value.competition_id = competition_id
         
         // Make the api call
         if (props.isAdd) {
-            // create and object for the new criteria
-            const newCriteria = {
-                name: addEditCriteria.name,
-                description: addEditCriteria.description,
-                totalPoints: addEditCriteria.totalPoints,
-                competitionId: competitionId
-            }
         
             // add the new criteria
-            await axios.post('scoring/criteria/add', newCriteria)
+            const response = await apiClient.scoring.criteria.create(addEditCriteria)
+            if (!response.success) {
+                throw new Error(response.error.message || 'Unknown error');
+            }
 
             // show alert of success
-            await showAlert(props.buttonName + ' <strong>' + addEditCriteria.name + '</strong> was a success.', 'success')
+            await showAlert(props.buttonName + ' ' + addEditCriteria.name + ' was a success.', 'success')
 
             // Add empty value to fields
             modalCriteria.value.id = ''
             modalCriteria.value.name = ''
-            modalCriteria.value.totalPoints = ''
+            modalCriteria.value.total_points = ''
             modalCriteria.value.description = ''
 
         } else {
-            const updateCriteria = {
-                id: addEditCriteria.id,
-                name: addEditCriteria.name,
-                description: addEditCriteria.description,
-                totalPoints: addEditCriteria.totalPoints
+            if(!scoringCriteriaId) {
+                throw new Error('No scoring criteria id provided for editing')
             }
-            // Register the item with personal data
-            await axios.put('scoring/criteria/update', updateCriteria)
+             // Register the item with personal data
+             const response = await apiClient.scoring.criteria.update(scoringCriteriaId, addEditCriteria)
+             if (!response.success) {
+                throw new Error(response.error.message || 'Unknown error');
+            }
 
             // Edit alert success
-            await showAlert('Editing criteria <strong>' + addEditCriteria.name + '</strong> was a success.', 'success')
+            await showAlert('Editing criteria ' + addEditCriteria.name + ' was a success.', 'success')
         }
 
         // Notify table changed
         emit('addEditCriteria');
         
     } catch(e) {
-        showAlert('Couldn\'t ' + props.buttonName + '. <br> Error: ' + e + '<br>' + e.response.data.error, 'danger', 9000)
+        showAlert('Couldn\'t ' + props.buttonName + '.\n' + errorMessage(e), 'danger', 9000)
     }
 }
 
@@ -106,24 +105,9 @@ onMounted(() => {
     }
 })
 
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message, type, timeout){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-}
-
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
     <!-- Button trigger modal -->
     <button
         v-if="!isLoading"
@@ -192,7 +176,7 @@ function showAlert(message, type, timeout){
                                 type="number"
                                 placeholder="1.5"
                                 id="criteriaName"
-                                class="rounded p-1 form-control" v-model="modalCriteria.totalPoints">
+                                class="rounded p-1 form-control" v-model="modalCriteria.total_points">
                         </div>
                     </div>
                     <div class="row mt-2 mb-2">
@@ -200,22 +184,21 @@ function showAlert(message, type, timeout){
                             <label for="fullName" class="form-label">Description</label>
                         </div>
                         <div class="col">
-                            <input 
-                                type="texarea"
+                            <textarea
                                 placeholder="This is an awesome criteria"
                                 id="criteriaName"
-                                class="rounded p-1 form-control" v-model="modalCriteria.description">
+                                class="rounded p-1 form-control"
+                                v-model="modalCriteria.description"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button v-if="isAdd" @click.prevent="addEditCriteria(modalCriteria, props.competitionId)" type="button" class="btn btn-success" data-bs-dismiss="modal">Add</button>
-                    <button v-else @click.prevent="addEditCriteria(modalCriteria, props.competitionId)" type="button" class="btn btn-success" data-bs-dismiss="modal">Edit</button>
+                    <button v-if="isAdd" @click.prevent="addEditCriteria(modalCriteria, props.competition_id)" type="button" class="btn btn-success" data-bs-dismiss="modal">Add</button>
+                    <button v-else @click.prevent="addEditCriteria(modalCriteria, props.competition_id, modalCriteria.id)" type="button" class="btn btn-success" data-bs-dismiss="modal">Edit</button>
                     <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
     </div>
 </template>
-
 

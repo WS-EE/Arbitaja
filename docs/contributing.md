@@ -1,0 +1,106 @@
+# Contributing
+
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-12
+
+## How the code is organised
+
+- **Backend:** Spring Boot 4.2 on Java 25, in `app/backend`. It is split into three modules built as ports and adapters (hexagonal):
+  - `pam`: users, signups, roles and permissions
+  - `competition`: competitions, competitors and schools
+  - `scoring`: criteria, score history and dashboards
+
+  A shared `common` package holds security, health and error handling. Architecture tests enforce the layering.
+- **Frontend:** Vue 3, TypeScript and Vite, in `app/frontend`.
+- **Database:** PostgreSQL. The schema is managed by Liquibase.
+
+```mermaid
+---
+title: Backend modules and how permission checks cross them
+---
+graph TB
+    subgraph Backend["🏗️ Spring Boot backend"]
+        direction TB
+        Backend_Spacer[" "]
+        Competition["🏗️ «service»<br/>competition<br/>competitions, competitors, schools"]
+        Scoring["🏗️ «service»<br/>scoring<br/>criteria, score history, dashboards"]
+        Pam["🏗️ «service»<br/>pam<br/>users, signups, roles, permissions"]
+        Common["🔧 «service»<br/>common<br/>security config, /health, errors<br/>used by every module"]
+    end
+    Database["🗄️ «database server»<br/>PostgreSQL 19"]
+
+    %% Permission checks go through PAM
+    Competition -->|"«uses» permission check"| Pam
+    Scoring -->|"«uses» permission check"| Pam
+    Pam -.->|"«depends on»"| Common
+    %% Every module stores its data in the same database
+    Backend -->|"«uses» JPA, one entity set per module"| Database
+
+    classDef mod fill:#f8f9fa,stroke:#01579b,stroke-width:2px
+    classDef shared fill:#f8f9fa,stroke:#8c7ae6,stroke-width:1px
+    classDef db fill:#f8f9fa,stroke:#c92a2a,stroke-width:3px
+    classDef group fill:none,stroke:#495057,stroke-width:1px
+    classDef spacer fill:none,stroke:none,color:transparent
+
+    class Competition,Scoring,Pam mod
+    class Common shared
+    class Database db
+    class Backend group
+    class Backend_Spacer spacer
+```
+
+The detailed rules for each area are in [`AGENTS.md`](../AGENTS.md) and `.ai/rules/`. They are written for coding agents but are just as useful for people.
+
+## Running it
+
+See [operations/deployment.md](operations/deployment.md). The usual setup is the `dev` Docker profile at `http://localhost:3000/`, with Swagger UI at `http://localhost:3000/swagger`.
+
+## Tests and checks
+
+Backend (from `app/backend`):
+
+```bash
+./mvnw test      # unit and architecture tests, no database needed
+./mvnw verify    # also controller and end-to-end tests; the end-to-end tests need PostgreSQL
+```
+
+The end-to-end tests make their own data and roll it back, so they pass against any migrated test database. Never point them at a database whose data you need.
+
+Frontend (from `app/frontend`):
+
+```bash
+npm run build    # type-check and production build; type errors fail it
+```
+
+There is no frontend test suite or linter.
+
+## Updating dependencies
+
+Dependabot opens pull requests for Maven, npm and Docker image updates against `devel`; minor and patch updates come grouped. Before merging one, run `./mvnw verify` (with a test PostgreSQL) and `npm run build`, and for an image update build both compose profiles. Take Java and Node majors only when they are LTS, and keep `java.version` in `pom.xml` and the Temurin images on the same major. TypeScript majors are ignored until `openapi-typescript` and `vue-tsc` support them. A new PostgreSQL major needs the dump and restore in [operations/maintenance.md](operations/maintenance.md#moving-from-postgresql-17-to-19).
+
+## Changing the API
+
+1. Change the backend controller or DTO.
+2. Run `npm run generate:api` against a running backend, to regenerate the frontend's TypeScript types.
+3. Update `app/frontend/src/services/api.ts`.
+
+If the endpoint must work without a login, add it to `app.public-apis`; see [security.md](security.md). `POST /v2/scoring/history` is used by outside scripts, so keep its request and responses compatible ([app/add_history.md](app/add_history.md)).
+
+## Branches, commits and pull requests
+
+- **Branches:** `feat/<issue>-<desc>`, `fix/<desc>` or `refactor/<desc>`.
+- **Commits:** start with `feat:`, `fix:`, `refacto:`, `docs:` or `maintain:`, followed by a short summary. A larger commit lists its changes in the body.
+- **Pull requests:** target **`devel`**. `main` is the release branch.
+
+## Agent docs and symlinks
+
+Instructions for coding agents are in `AGENTS.md` and `.ai/`. For Claude Code, `.claude/rules` and `.claude/skills` are symlinks to `.ai/`. On Windows, clone with symlinks enabled (`git config --global core.symlinks true`, plus Developer Mode or an administrator shell). Without them, git writes the links as small text files, and Claude Code loads no project rules.
+
+## Documentation
+
+Update the documentation in the same change as the code.
+
+- **What the app does, and how to run it:** pages in this `docs/` folder. Update the page's `Checked against code` date.
+- **How the code is built:** `.ai/rules/`.
+- **Why something deliberate is the way it is:** a decision record in `.ai/decisions/`.
+
+The page format is in [README.md](README.md#writing-a-page).

@@ -1,79 +1,34 @@
-<script setup>
-import { RouterLink, useRoute } from 'vue-router';
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import logo from '@/assets/media/logo.svg'
-import axios from 'axios';
+import { useUserStore } from '@/stores/userStore'
+import RoleSwitcher from '@/components/generic/roleSwitcher.vue'
+import { apiClient } from '@/services/api'
+import { COPYRIGHT_HEADER } from '@/config'
 
-// import cookie handler
-import { useCookies } from '@/assets/js/useCookies';
-const $cookies = useCookies(); 
+const userStore = useUserStore()
+const route = useRoute()
+const router = useRouter()
 
-// check the active link
-const isLinkActive = (routePath) => {
-    const route = useRoute();
-    return route.path === routePath;
-}
+const isLinkActive = (routePath: string) => route.path === routePath
 
-// Get if user is logged in.
-import { ref, onMounted } from 'vue';
-import router from '@/router';
-const isLoggedIn = ref(false)
-const userParameters = ref('')
-const username = ref('')
-const displayUsername = ref('')
-const userRoles = ref([])
-const isUserAdmin = ref();
+const isLoggedIn = computed(() => userStore.isAuthenticated)
+const isUserAdmin = computed(() => userStore.hasPrivilege('ACCESS_ADMIN_PANEL'))
 
-// Get cookies for user logged in status
-onMounted(async () => {
-    try {
-        // get cookies
-        isLoggedIn.value = await $cookies.get('isLoggedIn');
-        userParameters.value = await $cookies.get('userParameters');
-        username.value = userParameters.value.username
-        displayUsername.value = userParameters.value.username
-        userRoles.value = userParameters.value.roles
-        isUserAdmin.value = await checkUserAdmin();
-    } catch(err) {}
-})
-
-// User logout function
 const userLogout = async () => {
     try {
-        await axios.post('logout');
-    } catch(error) {
-        // We are expecting 401 response when loggin out.
-        await $cookies.remove('userParameters');
-        await $cookies.remove('isLoggedIn');
-        await router.replace('/home');
-        location.reload();
-    }
-}
-
-// Is the admin button on navbar disabled
-const checkUserAdmin = async () => {
-    // Get user groups
-    try {
-        let isTrue = false
-        const userGroups = userParameters.value.permissions
-        // loop over user groups
-        for (var permission of userGroups){
-            // if we find admin groups in users groups return true
-            if (permission.authority === 'admin') {
-                isTrue = true
-            }
+        const response = await apiClient.auth.logout()
+        if (!response.success) {
+            throw new Error(response.error.message || 'Unknown error')
         }
-        // else return false
-        return isTrue
-    } catch(error) {
-        return false
+        userStore.clearUserAuthorization()
+        await router.replace('/home')
+        location.reload()
+    } catch {
+        location.reload()
     }
 }
-
-// Get copyright header
-import { getCurrentInstance } from 'vue'
-const { appContext } = getCurrentInstance()
-const copyrightHeader = appContext.config.globalProperties.$copyrightHeader
-
 </script>
 
 <template>
@@ -89,7 +44,7 @@ const copyrightHeader = appContext.config.globalProperties.$copyrightHeader
                 <div class="modal-body">
                     <p>MIT License</p>
 
-                    <p>{{ copyrightHeader }}</p>
+                    <p>{{ COPYRIGHT_HEADER }}</p>
 
                     <p>
                         Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -130,8 +85,8 @@ const copyrightHeader = appContext.config.globalProperties.$copyrightHeader
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <p>You are going to be redirected to the source code of this project.</p> 
-                    <p>Which is held on Github<i class="bi bi-github"></i></p> 
+                    <p>You are going to be redirected to the source code of this project.</p>
+                    <p>Which is held on Github<i class="bi bi-github"></i></p>
                     <p><strong>Yes. The entire source code.</strong> No ifs or buts.</p>
                 </div>
                 <div class="modal-footer">
@@ -143,87 +98,67 @@ const copyrightHeader = appContext.config.globalProperties.$copyrightHeader
     </div>
     <nav class="navbar navbar-expand-md">
         <div class="container-fluid">
-            <RouterLink class="navbar-brand" to="/home"><img :src="logo" width="30">Arbitaja</RouterLink>
+            <RouterLink class="navbar-brand" to="/home"><img :src="logo" alt="Arbitaja logo" width="30">Arbitaja</RouterLink>
             <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasNavbar" aria-controls="offcanvasNavbar" aria-expanded="false" aria-label="Toggle navigation" >
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvasNavbar" aria-labelledby="offcanvasNavbarLabel">
                 <div class="offcanvas-header">
-                    <RouterLink class="navbar-brand" to="/home"><img :src="logo" width="30">Arbitaja</RouterLink>
+                    <RouterLink class="navbar-brand" to="/home"><img :src="logo" alt="Arbitaja logo" width="30">Arbitaja</RouterLink>
                     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
                 </div>
                 <div class="offcanvas-body">
                     <ul class="navbar-nav">
+                        <li v-if="isLoggedIn && userStore.switchableRoles.length" class="nav-item rounded col-auto d-flex justify-content-center align-items-center m-1">
+                            <RoleSwitcher />
+                        </li>
                         <li class="nav-item rounded m-1">
-                        <RouterLink 
-                        to="/home" 
+                        <RouterLink
+                        to="/home"
                         :class="[
-                            isLinkActive('/home') 
+                            isLinkActive('/home')
                                 ? 'active-item' : '',
                             'nav-link rounded text-center',
-                        ]" 
+                        ]"
                         >Home</RouterLink>
                         </li>
-                        <li class="nav-item rounded m-1">
-                            <RouterLink 
-                            to="/competitions" 
-                            :class="[
-                                isLinkActive('/competitions') 
-                                    ? 'active-item' : '',
-                                'nav-link rounded text-center',
-                            ]" 
-                            >Competitions</RouterLink>
-                        </li>
-                        <!--
-                        <li class="nav-item dropdown rounded m-1">
-                            <a class="nav-link dropdown-toggle text-center" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                Competitions
-                            </a>
-                            <ul class="dropdown-menu" aria-labelledby="navbarDropdown">
-                                <li><RouterLink class="dropdown-item" to="/bogus1">Current Competition</RouterLink></li>
-                                <li><RouterLink class="dropdown-item" to="/bogus2">Last Competition</RouterLink></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><RouterLink class="dropdown-item" to="/bogus3">Competition History</RouterLink></li>
-                            </ul>
-                        </li>
-                        -->
                         <li class="nav-item rounded m-1" v-if="isUserAdmin">
-                            <RouterLink 
+                            <RouterLink
                                 to="/admin"
                                 :class="[
-                                    isLinkActive('/admin') 
+                                    isLinkActive('/admin')
                                         ? 'active-item' : '',
                                     'nav-link rounded text-center',
-                                ]" 
+                                ]"
                             >Admin</RouterLink>
                         </li>
                     </ul>
                     <div class="row ms-auto flex-row-reverse">
-                        <div class="col-4 col-sm-4 d-flex justify-content-center align-items-center m-1"
-                            :class="[
-                                (isLoggedIn) ? 'col-4 col-sm-4' : 'col-6 col-sm-6'
+                        <div class="d-flex justify-content-center align-items-center m-1 me-4"
+                        :class="[
+                                (isLoggedIn) ? 'col-4' : 'col-4'
                             ]"
                         >
-                            <a v-if="isLoggedIn" class="btn btn-outline-dark" @click.prevent="userLogout">Logout</a>
+                            <button v-if="isLoggedIn" type="button" class="btn btn-outline-dark" @click="userLogout">Logout</button>
                             <RouterLink  v-if="!isLoggedIn" class="btn btn-outline-dark align-content-center" to="/login">Login</RouterLink>
                         </div>
-                        <div class="col-2 col-sm-2 d-flex justify-content-center nav-item rounded align-items-center m-1">
+                        <div class="col-auto d-flex justify-content-center nav-item rounded align-items-center m-1">
                             <button type="button" class="btn github align-content-center nav-link rounded" data-bs-toggle="modal" data-bs-target="#LicenseBackdrop">
                                 <i class="bi bi-pen"></i>
                             </button>
                         </div>
-                        <div class="col-2 col-sm-2 d-flex justify-content-center nav-item rounded align-items-center m-1">
+                        <div class="col-auto d-flex justify-content-center nav-item rounded align-items-center m-1">
                             <button type="button" class="btn rounded nav-link align-content-center github" data-bs-toggle="modal" data-bs-target="#github-modal">
                                 <i class="bi bi-github"></i>
-                            </button>             
+                            </button>
                         </div>
-                        <div class="col-2 col-sm-2 d-flex rounded justify-content-center align-items-center m-1"
+                        <div class="col-auto d-flex rounded justify-content-center align-items-center m-1"
                             v-if="isLoggedIn"
-                            :class="[ 
+                            :class="[
                                 (isLoggedIn) ? 'nav-item' : '',
-                                isLinkActive('/userProfile') 
+                                isLinkActive('/userProfile')
                                 ? 'active-item' : '',
-                            ]" 
+                            ]"
                         >
                             <RouterLink class="github rounded nav-link align-content-center" to="/userProfile"><i class="bi bi-person-gear"></i></RouterLink>
                         </div>
@@ -235,10 +170,6 @@ const copyrightHeader = appContext.config.globalProperties.$copyrightHeader
 </template>
 
 <style scoped>
-
-.big-box {
-    background-color: var(--big-block-background);
-}
 
 .nav-item:hover {
     background-color: var(--button-dark) !important;
@@ -253,6 +184,5 @@ const copyrightHeader = appContext.config.globalProperties.$copyrightHeader
     font-weight: 600;
     scale: 1.65;
 }
-
 
 </style>

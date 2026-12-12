@@ -1,6 +1,7 @@
-<script setup>
-import { ref } from 'vue';
-import axios from 'axios';
+<script setup lang="ts">
+import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { errorMessage } from '@/utils/errors'
+import { apiClient } from '@/services/api'
 const props = defineProps({
     modalId: {
         type: String,
@@ -9,6 +10,10 @@ const props = defineProps({
     addButtonDivClass: {
         type: String,
         default: 'btn btn-success',
+    },
+    competition_id: {
+        type: Number,
+        required: true
     },
     competitorId: {
         type: Number,
@@ -19,34 +24,20 @@ const props = defineProps({
     },
 })
 
-// Import displayalert
-// Alert function
-const alertTimeout = ref(3000)
-const alertMessage = ref('')
-const alertType = ref('')
-
-import displayAlert from '@/components/generic/displayAlert.vue';
-
-function showAlert(message, type, timeout){
-    alertMessage.value = message
-    alertType.value = type
-    alertTimeout.value = timeout
-}
-
 // Set modalID
 const myModalId = props.modalId
 
 // Set event to emit
 const emit = defineEmits(['removeCompetitor'])
 
-const removeCompetitor = async(competitorId, competitorName) => {
+const removeCompetitor = async(competitorId: number, competitorName?: string) => {
     try {
-        // Delete competitor
-        await axios.delete
-        (
-            'competitor/delete',
-            { params: { id: competitorId } }
-        )
+         // Delete competitor from competition
+        const response = await apiClient.competitions.removeCompetitor(props.competition_id, competitorId)
+
+        if (!response.success) {
+            throw new Error(response.error.message || 'Unknown error')
+        }
 
         // emit event
         emit('removeCompetitor')
@@ -55,15 +46,13 @@ const removeCompetitor = async(competitorId, competitorName) => {
         showAlert('Competitor named ' + competitorName + ' has been removed. ID: ' + competitorId, 'success')
     } catch (error) {
         // On error show error
-        showAlert('Competitor name ' + competitorName + ' couldn\'t be removed. Error: ' + error + '<br>' + error.response.data.error , 'danger', 9000)
+        showAlert('Competitor name ' + competitorName + ' couldn\'t be removed.\n' + errorMessage(error), 'danger', 9000)
     }
 }
 
 </script>
 
 <template>
-    <!-- Alert when needed -->
-    <displayAlert :message="alertMessage" :type="alertType" :timeout="alertTimeout" />
     <!-- Button trigger modal -->
     <button
         type="button"

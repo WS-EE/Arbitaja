@@ -5,5 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class ArbitajaBackendApplication {
-    public static void main(String[] args) {SpringApplication.run(ArbitajaBackendApplication.class, args);}
+    public static void main(String[] args) {
+        SpringApplication.run(ArbitajaBackendApplication.class, args);
+    }
 }

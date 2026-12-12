@@ -1,0 +1,54 @@
+# Decision records
+
+Why the project is the way it is. Each record states a decision, the reason for it, and **what breaks if it is changed**. A later agent, or person, can then change it knowingly instead of undoing it by accident.
+
+## File names carry the status
+
+`NNNN.status.short-name.md`, for example `0003.accepted.deletes-refuse-when-in-use.md`. The status in the name is the only place the status lives; don't repeat it inside the file.
+
+| Status | Does it apply? | Read it when |
+| :--- | :--- | :--- |
+| `accepted` | **Yes.** It describes how things must be now. | You change anything in its area. |
+| `proposed` | Not yet. It is waiting for the user's decision. | The user asks about it. |
+| `superseded` | **No.** It is history, replaced by the record named in its header. | You need to know why something used to be different. |
+
+To see what applies: `ls .ai/decisions/*.accepted.*`
+
+Refer to a record by its number (`decisions/0003.*`), not its full name, so references survive status changes.
+
+## Rules
+
+- Before changing behaviour covered by an `accepted` record, read it. If your change goes against it, tell the user what the decision protects and the risk the record names, and get their agreement first (see `rules/documentation.md`).
+- Records are not rewritten to fit a new direction. To reverse one:
+  1. Write a new `accepted` record that says what changed, why, and that the user accepted the risk, with `Supersedes: NNNN` in its header.
+  2. Rename the old file from `.accepted.` to `.superseded.`, and add `Superseded by: NNNN` to its header.
+  3. Update the index below and any rule that refers to the old number.
+- Write a record when a choice between real alternatives would be easy to undo without knowing the reason: deliberate "odd" behaviour, safety checks, accepted trade-offs, outside constraints. Routine code choices don't need one.
+- Link the record from the rule that describes the behaviour: `(see decisions/NNNN.*)`.
+- Numbers are never reused. Copy `_template.md` to start one.
+
+## Index
+
+| # | Decision | Status |
+| :--- | :--- | :--- |
+| 0001 | Docs live in `.claude/`, split into path-scoped rules | superseded by 0009 |
+| 0002 | The hexagonal modules are the only backend | accepted |
+| 0003 | Deletes refuse with 409 instead of cascading | accepted |
+| 0004 | The `user` role and roles in use can't be deleted | superseded by 0010 |
+| 0005 | Unauthenticated API calls get a JSON 401, not a redirect | accepted |
+| 0006 | Alerts are plain text and shown by one app-wide component | accepted |
+| 0007 | Dashboard entries carry `competitor_id` | accepted |
+| 0008 | `docs/` holds the reference facts, and agent rules link to it | accepted |
+| 0009 | Agent docs live in `.ai/`, and `.claude/` only links to them | accepted |
+| 0010 | System roles are marked with `is_system`, and roles in use can't be deleted | accepted |
+| 0011 | Access control follows the NIST RBAC model, and permissions are defined by the code | accepted |
+| 0012 | Personal API keys replace the shared `API_KEY`, and only on the score endpoint | superseded by 0020 |
+| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted |
+| 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted |
+| 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
+| 0016 | Changing another user's account needs every permission they hold | accepted |
+| 0017 | Users and competitors are matched by personal data, with email as the guard | accepted |
+| 0018 | A spec is marked done on the branch where it is finished | accepted |
+| 0019 | The backend assumes production, and limits logins per account and real client address | accepted |
+| 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
+| 0021 | Dependencies stay on free licences and current versions, with pinned images | accepted |

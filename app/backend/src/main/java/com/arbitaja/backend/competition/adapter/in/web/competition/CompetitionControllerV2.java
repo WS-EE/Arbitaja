@@ -1,0 +1,159 @@
+package com.arbitaja.backend.competition.adapter.in.web.competition;
+
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.CompetitionUpsertRequest;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.OverwriteCompetitionCompetitorsRequest;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.CompetitionResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.GeneralMessageResponse;
+import com.arbitaja.backend.competition.adapter.in.web.annotations.RequiresCompetitionPermission;
+import com.arbitaja.backend.competition.adapter.util.CompetitionWebMapper;
+import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
+import com.arbitaja.backend.competition.core.port.in.competition.GetCompetitionUseCase;
+import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
+import com.arbitaja.backend.competition.core.port.in.security.CheckCompetitionPermissionUseCase;
+import com.arbitaja.backend.common.PagedResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * Inbound REST adapter for competition management use cases.
+ */
+@RestController
+@RequestMapping("/v2/competition")
+@RequiredArgsConstructor
+@Log4j2
+public class CompetitionControllerV2 {
+
+    private final GetCompetitionUseCase getCompetitionUseCase;
+    private final ManageCompetitionUseCase manageCompetitionUseCase;
+    private final CompetitionWebMapper mapper;
+    private final CheckCompetitionPermissionUseCase checkPermissionUseCase;
+
+    @GetMapping
+    public ResponseEntity<PagedResponse<CompetitionResponse>> getAllCompetitions(
+        @RequestParam(required = false, defaultValue = "") String search,
+        @RequestParam(required = false, defaultValue = "") String status,
+        @PageableDefault(size = 20, sort = "name", direction = Sort.Direction.ASC) Pageable pageable
+    ) {
+        log.info("Getting competitions paged, search={}, status={}", search, status);
+        CompetitionWebMapper.Viewer viewer = viewer();
+        return ResponseEntity.ok(PagedResponse.from(
+            getCompetitionUseCase.getCompetitionsPaged(search, status, pageable)
+                .map(competition -> mapper.toResponse(competition, viewer))
+        ));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<CompetitionResponse> getCompetitionById(@PathVariable Integer id) {
+        log.info("Getting competition by id: {}", id);
+        return ResponseEntity.ok(mapper.toResponse(getCompetitionUseCase.getCompetitionById(id), viewer()));
+    }
+
+    @GetMapping("/competitor/{competitorId}")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.VIEW_COMPETITIONS)
+    @Operation(summary = "Get competitions of a competitor",
+        description = "Returns every competition the competitor takes part in, newest first.")
+    public ResponseEntity<List<CompetitionResponse>> getCompetitionsByCompetitorId(@PathVariable Integer competitorId) {
+        log.info("Getting competitions for competitor id: {}", competitorId);
+        return ResponseEntity.ok(getCompetitionUseCase.getCompetitionsByCompetitorId(competitorId).stream()
+            .map(competition -> mapper.toResponse(competition, viewer()))
+            .toList());
+    }
+
+    @GetMapping("/by-name")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.VIEW_COMPETITIONS)
+    public ResponseEntity<CompetitionResponse> getCompetitionByName(@RequestParam String name) {
+        log.info("Getting competition by name: {}", name);
+        return ResponseEntity.ok(mapper.toResponse(getCompetitionUseCase.getCompetitionByName(name), viewer()));
+    }
+
+    @PostMapping
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITIONS)
+    public ResponseEntity<CompetitionResponse> createCompetition(@RequestBody @Valid CompetitionUpsertRequest request) {
+        log.info("Creating competition: {}", request.name());
+        return ResponseEntity.status(201).body(
+            mapper.toResponse(manageCompetitionUseCase.createCompetition(mapper.toCommand(request)), viewer())
+        );
+    }
+
+    @PutMapping("/{id}")
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "id")
+    public ResponseEntity<CompetitionResponse> updateCompetition(
+        @PathVariable Integer id,
+        @RequestBody @Valid CompetitionUpsertRequest request
+    ) {
+        log.info("Updating competition id: {}", id);
+        return ResponseEntity.ok(
+            mapper.toResponse(manageCompetitionUseCase.updateCompetition(id, mapper.toCommand(request)), viewer())
+        );
+    }
+
+    @PostMapping("/{competitionId}/competitors/{competitorId}")
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "competitionId")
+    public ResponseEntity<CompetitionResponse> addCompetitorToCompetition(
+        @PathVariable Integer competitionId,
+        @PathVariable Integer competitorId
+    ) {
+        log.info("Adding competitor {} to competition {}", competitorId, competitionId);
+        return ResponseEntity.ok(
+            mapper.toResponse(manageCompetitionUseCase.addCompetitorToCompetition(competitionId, competitorId), viewer())
+        );
+    }
+
+    @DeleteMapping("/{competitionId}/competitors/{competitorId}")
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "competitionId")
+    public ResponseEntity<CompetitionResponse> removeCompetitorFromCompetition(
+        @PathVariable Integer competitionId,
+        @PathVariable Integer competitorId
+    ) {
+        log.info("Removing competitor {} from competition {}", competitorId, competitionId);
+        return ResponseEntity.ok(
+            mapper.toResponse(manageCompetitionUseCase.removeCompetitorFromCompetition(competitionId, competitorId), viewer())
+        );
+    }
+
+    @PutMapping("/{competitionId}/competitors")
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "competitionId")
+    public ResponseEntity<CompetitionResponse> overwriteCompetitionCompetitors(
+        @PathVariable Integer competitionId,
+        @RequestBody OverwriteCompetitionCompetitorsRequest request
+    ) {
+        log.info("Overwriting competitors {} for competition {}", request.competitorIds(), competitionId);
+        return ResponseEntity.ok(
+            mapper.toResponse(manageCompetitionUseCase.overwriteCompetitionCompetitors(competitionId, request.competitorIds()), viewer())
+        );
+    }
+
+    @DeleteMapping("/{id}")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITIONS)
+    public ResponseEntity<GeneralMessageResponse> deleteCompetition(@PathVariable Integer id) {
+        log.info("Deleting competition id: {}", id);
+        manageCompetitionUseCase.deleteCompetition(id);
+        return ResponseEntity.ok(new GeneralMessageResponse("Competition deleted successfully"));
+    }
+
+    /** What the caller may see of the competition's people; anonymous callers get the public view. */
+    private CompetitionWebMapper.Viewer viewer() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getName() == null) {
+            return CompetitionWebMapper.Viewer.PUBLIC;
+        }
+        return new CompetitionWebMapper.Viewer(
+            holds(auth.getName(), CompetitionPermissionCode.VIEW_COMPETITORS),
+            holds(auth.getName(), CompetitionPermissionCode.VIEW_USERS));
+    }
+
+    private boolean holds(String username, CompetitionPermissionCode key) {
+        return checkPermissionUseCase.assertUserHasPermissions(username, new CompetitionPermissionCode[]{key}, null);
+    }
+}

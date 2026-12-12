@@ -1,40 +1,28 @@
-<script setup>
-import userProfile from '@/components/generic/userEdit/userProfile.vue';
+<script setup lang="ts">
+import { computed } from 'vue'
+import userProfile from '@/components/generic/userEdit/userProfile.vue'
+import { UserProfileResponse } from '@/services/api'
+import { useUserStore } from '@/stores/userStore'
 
-import { onMounted, ref } from 'vue';
+const store = useUserStore()
 
-// import cookie handling
-import { useCookies } from '@/assets/js/useCookies';
+// When nobody is logged in the store has no username/personal_data; userProfile
+// renders those as empty, as before.
+const userParameters = computed<UserProfileResponse>(() => ({
+  id: store.id,
+  username: store.username,
+  roles: store.roles ?? [],
+  permissions: store.permissions ?? [],
+  personal_data: store.personal_data,
+}) as UserProfileResponse)
 
-const $cookies = useCookies();
-
-// User paramters ref
-const userParameters = ref([])
-const isLoading = ref(true)
-import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-
-onMounted(async () => {
-    // Try getting user data
-    try {
-        // Get user parameters from cookies
-        userParameters.value = $cookies.get('userParameters');
-    } catch(error) {
-        showAlert('<h4 class=alert-heading><i class="me-2 bi bi-exclamation-triangle"></i>Error!</h4><hr><p>Couldn\'t get user data! </p class=mb-0><p>Error:' + error + '</p>', 'danger', 4500);
-    } finally {
-        isLoading.value = false
-    }
-});
-
-// Update user cookies when profile is updated
-const onUpdateUserProfile = async(userData) => {
-    await $cookies.set('userParameters', userData, 0);
-    userParameters.value = $cookies.get('userParameters');
+// A profile save changes names and details, not rights: keep the session's keys
+// (useAuthRehydrate), which the profile's own permission list would overwrite.
+const onUpdateUserProfile = (userData: UserProfileResponse) => {
+  store.setUserAuthorization({ ...userData, permissions: store.permissions })
 }
 </script>
 
 <template>
-    <div v-if="isLoading" class="position-absolute top-50 start-50">
-        <PulseLoader />
-    </div>
-    <userProfile v-else :user="userParameters" @userUpdate="onUpdateUserProfile"/>
+  <userProfile :user="userParameters" @userUpdate="onUpdateUserProfile" />
 </template>

@@ -1,0 +1,271 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import { useUserStore } from '@/stores/userStore';
+import { ensureAuthRehydrated } from '@/composables/useAuthRehydrate';
+
+// The login and home pages load with the app; every other page is loaded on first visit
+// (keeps ECharts and the admin pages out of the initial download).
+import loginView from '@/views/loginView.vue';
+import notFoundView from '@/views/notFoundView.vue';
+
+import homeView from '@/views/userViews/homeView.vue';
+import userView from '@/views/userView.vue';
+const userProfileView = () => import('@/views/userViews/userProfileView.vue');
+
+const adminView = () => import('@/views/adminView.vue');
+
+import LoginPage from '@/components/login/LoginPage.vue';
+const SignupPage = () => import('@/components/login/SignupPage.vue');
+
+const singupApproveView = () => import('@/views/adminViews/Users/singupApproveView.vue');
+
+const schoolView = () => import('@/views/adminViews/Users/schoolView.vue');
+const AdminUsersView = () => import('@/views/adminViews/Users/adminUsersView.vue');
+const editUserProfile = () => import('@/views/adminViews/Users/editUserProfile.vue');
+
+const adminCompetitionsView = () => import('@/views/adminViews/competitions/adminCompetitionsView.vue');
+const competitionShow = () => import('@/views/competitionViews/competitionShow.vue');
+
+const addCompetitionView = () => import('@/views/adminViews/competitions/addCompetitionView.vue');
+const editCompetitionView = () => import('@/views/adminViews/competitions/editCompetitionView.vue');
+const editCompetitionCompetitorView = () => import('@/views/adminViews/competitions/editCompetitionCompetitorView.vue');
+const editCompetitionCriteriasView = () => import('@/views/adminViews/competitions/editCompetitionCriteriasView.vue');
+
+const adminRolesView = () => import('@/views/adminViews/roles/adminRolesView.vue');
+const editRolesView = () => import('@/views/adminViews/roles/editRolesView.vue');
+const addRoleView = () => import('@/views/adminViews/roles/addRoleView.vue');
+
+const adminCriteriasView = () => import('@/views/adminViews/criterias/adminCriteriasView.vue');
+const addCriteriaView = () => import('@/views/adminViews/criterias/addCriteriaView.vue');
+const editCriteriaView = () => import('@/views/adminViews/criterias/editCriteriaView.vue');
+
+const addUserView = () => import('@/views/adminViews/Users/addUserView.vue');
+
+declare module 'vue-router' {
+    interface RouteMeta {
+        requiresAuth?: boolean
+        requiresPrivilege?: string
+    }
+}
+
+const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+        {
+            path: '/login',
+            name: 'login',
+            component: loginView,
+            redirect: '/login/1',
+            children: [
+                {
+                    path: '/login/1',
+                    name: 'loginMenu',
+                    component: LoginPage
+                },
+                {
+                    path: '/login/2',
+                    name: 'signupMenu',
+                    component: SignupPage
+                },
+            ]
+        },
+        {
+            path: '/',
+            name: 'user',
+            component: userView,
+            redirect: '/home',
+            children:[
+                {
+                    path: '/home',
+                    name: 'home',
+                    component: homeView 
+                },
+                {
+                    path: '/userProfile',
+                    name: 'userProfile',
+                    component: userProfileView,
+                    meta: { requiresAuth: true }
+                },
+                {
+                    path: '/competition/:id',
+                    name: 'userCompetitionShow',
+                    component: competitionShow
+                },
+            ]
+        },
+        {
+            path: '/admin/',
+            name: 'admin',
+            redirect: '/admin/competitions',
+            component: adminView,
+            meta: { requiresPrivilege: 'ACCESS_ADMIN_PANEL' },
+            children: [
+                {
+                    path: 'competitions/',
+                    name: 'adminCompetiton',
+                    component: adminCompetitionsView
+                },
+                {
+                    path: 'competition/',
+                    name: 'adminShowCompetiton',
+                    children: [
+                        {
+                            path: 'get/:id',
+                            name: 'adminCompetitionShow',
+                            component: competitionShow
+                        },
+                        {
+                            path: 'edit/:id',
+                            name: 'editCompetition',
+                            component: editCompetitionView
+                        },
+                        {  
+                            path: 'edit/competitors/:id',
+                            name: 'editCompetitionCompetitors',
+                            component: editCompetitionCompetitorView
+                        },
+                        {  
+                            path: 'edit/criterias/:id',
+                            name: 'editCompetitionCriterias',
+                            component: editCompetitionCriteriasView
+                        },
+                        {
+                            path: 'new',
+                            name: 'addCompetition',
+                            component: addCompetitionView
+                        },
+                    ]
+                },
+                {
+                    path: 'schools',
+                    name: 'adminSchools',
+                    component: schoolView
+                },
+                {
+                    path: 'criteria/',
+                    name: 'adminCriteria',
+                    children: [
+                        {
+                            path: '',
+                            name: 'adminCriteriaList',
+                            component: adminCriteriasView
+                        },
+                        {
+                            path: 'new',
+                            name: 'addCriteria',
+                            component: addCriteriaView
+                        },
+                        {
+                            path: 'edit/:id',
+                            name: 'editCriteria',
+                            component: editCriteriaView
+                        },
+                    ]
+                },
+                {
+                    path: 'users/',
+                    name: 'adminUsers',
+                    redirect: '/admin/users/signup',
+                    children: [
+                        {
+                            path: 'user',
+                            name: 'adminUsersUser',
+                            component: AdminUsersView,
+                        },
+                        {
+                            path: 'user_new',
+                            name: 'adminUsersUserNew',
+                            component: addUserView
+                        },
+                        {
+                            path: 'user_edit/:id',
+                            name: 'adminUsersUserEdit',
+                            component: editUserProfile
+                        },
+                        {
+                            path: 'role',
+                            name: 'adminUsersRole',
+                            component: adminRolesView
+                        },
+                        {
+                            path: 'role_new',
+                            name: 'adminUsersRoleNew',
+                            component: addRoleView
+                        },
+                        {
+                            path: 'role_edit/:id',
+                            name: 'adminUsersRoleEdit',
+                            component: editRolesView
+                        },
+                        {
+                            path: 'signup',
+                            name: 'adminUsersSignup',
+                            component: singupApproveView,
+                        },
+                    ]
+                },
+                {
+                    path: 'audit',
+                    name: 'adminAuditLog',
+                    component: () => import('@/views/adminViews/audit/auditLogView.vue'),
+                    meta: { requiresPrivilege: 'VIEW_AUDIT_LOG' },
+                },
+                {
+                    path: 'separation-of-duties',
+                    name: 'adminSeparationOfDuties',
+                    component: () => import('@/views/adminViews/roles/sodConstraintsView.vue'),
+                    meta: { requiresPrivilege: 'VIEW_ROLES' },
+                },
+                {
+                    path: 'api-keys',
+                    name: 'adminApiKeys',
+                    component: () => import('@/views/adminViews/apiKeys/adminApiKeysView.vue'),
+                    meta: { requiresPrivilege: 'MANAGE_API_KEYS' },
+                },
+            ]
+        },
+        {
+            path: '/:catchAll(.*)',
+            name: 'not-found',
+            component: notFoundView
+        }
+    ]
+});
+
+router.beforeEach(async (to) => {
+    const store = useUserStore()
+
+    const requiresAuth =
+        Boolean(to.meta.requiresAuth) ||
+        Boolean(to.meta.requiresPrivilege)
+
+    if (requiresAuth) {
+        await ensureAuthRehydrated({
+            force: !store.id,
+        })
+    }
+
+    if (requiresAuth && !store.id) {
+        return {
+            path: '/login',
+            query: {
+                redirect: to.fullPath,
+            },
+        }
+    }
+
+    // Every matched route's key counts: a child's meta replaces its parent's in to.meta, so
+    // /admin/audit needs ACCESS_ADMIN_PANEL (parent) and VIEW_AUDIT_LOG (child).
+    const missingPrivilege = to.matched.some(
+        (record) => record.meta.requiresPrivilege && !store.hasPrivilege(record.meta.requiresPrivilege)
+    )
+    if (missingPrivilege) {
+        return {
+            path: '/',
+            query: { forbidden: '1' },
+        }
+    }
+
+    return true
+})
+
+export default router

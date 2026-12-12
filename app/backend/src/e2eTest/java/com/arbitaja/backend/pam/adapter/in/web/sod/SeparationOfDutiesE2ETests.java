@@ -1,0 +1,159 @@
+package com.arbitaja.backend.pam.adapter.in.web.sod;
+
+import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
+import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Spec 0005 phase 6: static and dynamic separation of duties, and switching roles in a session. */
+@SpringBootTest(classes = ArbitajaBackendApplication.class)
+@AutoConfigureMockMvc
+@Transactional
+class SeparationOfDutiesE2ETests extends PamWebE2EBase {
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void migrationGrantsTheKeyToAdminAndSeedsNoSets() throws Exception {
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM role_permission rp JOIN role r ON r.id = rp.role_id JOIN permission p ON p.id = rp.permission_id
+            WHERE r.name = 'admin' AND p.key = 'MANAGE_SOD_CONSTRAINTS'""", Integer.class));
+        // No changelog inserts a set. Counting rows would also count sets someone else saved in this database.
+        Resource[] changelogs = new PathMatchingResourcePatternResolver().getResources("classpath*:db.changelog/**/*.xml");
+        assertTrue(changelogs.length > 1, "no Liquibase changelogs found");
+        for (Resource changelog : changelogs) {
+            String xml = changelog.getContentAsString(StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            assertFalse(xml.matches("(?s).*(<insert\\s+tablename=\"sod_constraint|insert\\s+into\\s+sod_constraint).*"),
+                changelog.getFilename() + " seeds a separation-of-duties set");
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aStaticSetRefusesAssignmentsThatBreakIt() throws Exception {
+        int cashier = createRole("cashier", "VIEW_SCHOOLS");
+        int auditor = createRole("auditor", "VIEW_SIGNUPS");
+        CreatedUser dana = createUserThroughApi("ssd");
+
+        createSet("money", "static", cashier, auditor).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.roles.length()").value(2));
+
+        assignGlobal(dana.id(), roleId("user"), cashier).andExpect(status().isOk());
+        assignGlobal(dana.id(), roleId("user"), cashier, auditor)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("money")));
+
+        // A set that a user already breaks can't be created.
+        int other = createRole("other", "VIEW_SCHOOLS");
+        assignGlobal(dana.id(), roleId("user"), cashier, other).andExpect(status().isOk());
+        createSet("clash", "static", cashier, other)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString(dana.username())));
+
+        // A role in a set can't be deleted.
+        mockMvc.perform(delete("/v2/roles/{id}", auditor))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("separation-of-duties")));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aDynamicSetLetsASessionHaveOnlySomeRolesActive() throws Exception {
+        int viewer = createRole("viewer", "VIEW_USERS");
+        int moderator = createRole("moderator", "VIEW_SIGNUPS");
+        CreatedUser erik = createUserThroughApi("dsd");
+        assignGlobal(erik.id(), roleId("user"), viewer, moderator).andExpect(status().isOk());
+        createSet("review", "dynamic", viewer, moderator).andExpect(status().isCreated());
+
+        MockHttpSession session = new MockHttpSession();
+        // Both roles are off until switched on.
+        mockMvc.perform(get("/v2/user").with(user(erik.username())).session(session)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/v2/user/me/session").with(user(erik.username())).session(session))
+            .andExpect(jsonPath("$.switchable_roles.length()").value(2))
+            .andExpect(jsonPath("$.active_role_ids.length()").value(0));
+
+        activate(erik.username(), session, viewer).andExpect(status().isOk())
+            .andExpect(jsonPath("$.active_role_ids[0]").value(viewer))
+            .andExpect(jsonPath("$.permissions").value(org.hamcrest.Matchers.hasItem("VIEW_USERS")));
+        mockMvc.perform(get("/v2/user").with(user(erik.username())).session(session)).andExpect(status().isOk());
+
+        activate(erik.username(), session, viewer, moderator).andExpect(status().isConflict());
+        activate(erik.username(), session, roleId("user")).andExpect(status().isBadRequest());
+
+        // A senior and its junior can't share a dynamic set.
+        createSet("judging", "dynamic", roleId("judge"), roleId("scorer")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void listingNeedsViewRolesAndChangingNeedsTheKey() throws Exception {
+        mockMvc.perform(get("/v2/sod-constraints")).andExpect(status().isOk());
+        fixture.noRolesUser();
+        mockMvc.perform(get("/v2/sod-constraints").with(user(E2EFixture.NO_ROLES_USER))).andExpect(status().isForbidden());
+        mockMvc.perform(post("/v2/sod-constraints").with(user(E2EFixture.NO_ROLES_USER))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
+    }
+
+    private ResultActions activate(String username, MockHttpSession session, Integer... roleIds) throws Exception {
+        return mockMvc.perform(put("/v2/user/me/session/active-roles").with(user(username)).session(session)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("role_ids", List.of(roleIds)))));
+    }
+
+    private ResultActions createSet(String name, String kind, Integer... roleIds) throws Exception {
+        return mockMvc.perform(post("/v2/sod-constraints").contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("name", unique(name), "kind", kind, "cardinality", 2,
+                "role_ids", List.of(roleIds)))));
+    }
+
+    private ResultActions assignGlobal(int userId, Integer... roleIds) throws Exception {
+        return mockMvc.perform(put("/v2/user/{id}/roles", userId).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("roleIds", List.of(roleIds)))));
+    }
+
+    private int roleId(String name) {
+        return roleJpaRepository.findByName(name).orElseThrow().getId();
+    }
+
+    private int createRole(String prefix, String... keys) throws Exception {
+        List<Integer> ids = java.util.Arrays.stream(keys).map(this::permissionIdByKey).toList();
+        String body = objectMapper.createObjectNode()
+            .put("name", unique(prefix))
+            .set("permissionIds", objectMapper.valueToTree(ids))
+            .toString();
+        String response = mockMvc.perform(post("/v2/roles/create").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asInt();
+    }
+}

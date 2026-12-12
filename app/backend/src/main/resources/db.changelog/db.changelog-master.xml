@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <include file="db.changelog/create/changelog.xml"/>
+    <include file="db.changelog/data/seed-basic-data.xml"/>
+    <!-- Migrations of seeded tables run after the seed data; see .ai/rules/database.md -->
+    <include file="db.changelog/migration/0005-rbac-1-core.xml"/>
+    <include file="db.changelog/migration/0005-rbac-2-admin.xml"/>
+    <include file="db.changelog/migration/0005-rbac-3-api-keys.xml"/>
+    <include file="db.changelog/migration/0005-rbac-4-scope.xml"/>
+    <include file="db.changelog/migration/0005-rbac-5-hierarchy.xml"/>
+    <include file="db.changelog/migration/0005-rbac-6-sod.xml"/>
+    <include file="db.changelog/migration/0018-production-defaults.xml"/>
+
+</databaseChangeLog>
