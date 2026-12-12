@@ -10,7 +10,7 @@ import com.arbitaja.backend.pam.core.domain.model.PersonalData;
 import com.arbitaja.backend.pam.core.domain.model.School;
 import com.arbitaja.backend.pam.core.domain.model.SignupUser;
 import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,7 +72,7 @@ class SignupControllerV2IT {
 
         mockMvc.perform(post("/v2/signup")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(((com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.valueToTree(request)).put("password", request.getPassword()).toString()))
+                .content(((tools.jackson.databind.node.ObjectNode) objectMapper.valueToTree(request)).put("password", request.getPassword()).toString()))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.userId").value(15))
             .andExpect(jsonPath("$.username").value("new-user"));

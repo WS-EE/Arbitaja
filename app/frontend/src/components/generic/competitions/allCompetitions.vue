@@ -3,7 +3,7 @@ import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { onMounted, ref, computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
-import { useNow } from '@vueuse/core';
+import { useIntervalFn, useNow } from '@vueuse/core';
 import { DateTime } from 'luxon';
 import { apiClient, CompetitionResponse } from '@/services/api'
 
@@ -13,7 +13,7 @@ const searchQuery = ref('');
 
 // Re-evaluated every minute, so competitions move from upcoming to ongoing to finished
 // without a page reload.
-const now = useNow({ interval: 60_000 })
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
 
 const toMillis = (iso?: string) => (iso ? DateTime.fromISO(iso).toMillis() : undefined)
 

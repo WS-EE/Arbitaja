@@ -21,7 +21,7 @@ import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.GetUserUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.ManageUserRolesUseCase;
 import com.arbitaja.backend.pam.core.port.in.user.UpdateUserUseCase;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -159,7 +159,7 @@ class UserControllerV2IT {
 
         mockMvc.perform(post("/v2/user/create")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(((com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.valueToTree(request)).put("password", request.getPassword()).toString()))
+                .content(((tools.jackson.databind.node.ObjectNode) objectMapper.valueToTree(request)).put("password", request.getPassword()).toString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(5))
             .andExpect(jsonPath("$.username").value("alice"));

@@ -183,7 +183,7 @@ const changeSchool = (id: number, name?: string) => {
 const syncFromCompetitor = () => {
     if (!props.isEdit) return
     competitorData.value.public_display_name_type = props.competitor.public_display_name_type ?? 1
-    competitorData.value.alias = props.competitor.alias
+    competitorData.value.alias = props.competitor.alias ?? ''
     competitorData.value.personal_data_id = props.competitor.personal_data?.id
     competitorData.value.full_name = props.competitor.personal_data?.full_name ?? ''
     competitorData.value.email = props.competitor.personal_data?.email ?? ''

@@ -1,6 +1,6 @@
 # Security
 
-Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-09
+Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-12
 
 ## How requests are let in
 
@@ -51,6 +51,16 @@ The backend accepts cross-origin requests with credentials from:
 - `http://localhost:3000`, for the Vite dev server
 
 The production site is same-origin (the frontend and `/api` are served from one address), so CORS only matters for development.
+
+## Keeping dependencies up to date
+
+Known vulnerabilities in the libraries and images are found three ways:
+
+- **Dependabot** (`.github/dependabot.yml`) checks Maven, npm and the Docker images every Monday and opens grouped pull requests against `devel`. Its security alerts are on GitHub under **Security → Dependabot**; they are turned on, and changing that needs a repository admin.
+- `npm audit` in `app/frontend` lists vulnerable npm packages; `npm audit fix` updates the lockfile.
+- A scanner that reads the lockfiles, such as OSV-Scanner or OWASP dependency-check, covers the backend too.
+
+Every version is pinned, so an update is a reviewed change: run the checks in [contributing.md](contributing.md#updating-dependencies) before merging it. Java and Node move only to LTS versions. The licence choices (no commercial component library, Liquibase's FSL licence) are in `.ai/decisions/0021.*`.
 
 ## Before going live
 

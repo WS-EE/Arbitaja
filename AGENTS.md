@@ -42,7 +42,7 @@ The backend (`com.arbitaja.backend`) is built as **hexagonal (ports & adapters)*
 
 ```text
 app/
-  backend/                     Spring Boot 3.4, Java 21 (pom), Maven wrapper
+  backend/                     Spring Boot 4.2, Java 25, Maven wrapper
     src/main/java/com/arbitaja/backend/
       ArbitajaBackendApplication.java   entry point
       pam/, competition/, scoring/      hexagonal modules
@@ -52,7 +52,7 @@ app/
       db.changelog/            Liquibase schema + seed data
     src/{unitTest,integrationTest,e2eTest,architectureTest}/java
     dev.env                    env values for running the backend outside Docker
-  frontend/                    Vue 3 + Vite + TypeScript, Pinia, PrimeVue + Bootstrap
+  frontend/                    Vue 3 + Vite + TypeScript, Pinia, Bootstrap
   docker-build/                Dockerfiles (dev/, prod/), nginx configs, postgres image
   docker-compose.yaml          profiles: dev, prod
   .env-example                 copy to app/.env

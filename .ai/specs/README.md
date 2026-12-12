@@ -57,3 +57,4 @@ Keep this list in step with the files.
 | 0022 | E2E tests make their own data instead of taking "the first" row | done |
 | 0023 | Scoring agents check competitors' work and record points | draft |
 | 0024 | Admins delete a competition's scores | draft |
+| 0025 | Update every dependency to its latest version | done |

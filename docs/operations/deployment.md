@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-09
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-12
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -32,7 +32,7 @@ graph TB
             direction TB
             Frontend["🔗 «web»<br/>frontend: nginx + built Vue app<br/>Port 8080"]
             Backend["🏗️ «api»<br/>backend: Spring Boot<br/>Port 8080 (internal)"]
-            Database["🗄️ «database server»<br/>postgresql: PostgreSQL 17<br/>Port 5432 (internal)"]
+            Database["🗄️ «database server»<br/>postgresql: PostgreSQL 19<br/>Port 5432 (internal)"]
             DataDir["💾 app/database_data/"]
         end
     end
@@ -67,13 +67,13 @@ graph TB
 | :--- | :--- |
 | `frontend` | nginx serving the built web app. It also forwards `/api/` to the backend. Port 8080. |
 | `backend` | the Spring Boot API, built from `app/backend` |
-| `postgresql` | PostgreSQL 17. Data is stored in `app/database_data/`. |
+| `postgresql` | PostgreSQL 19. Data is stored in `app/database_data/` (the files themselves in `database_data/19/docker`). |
 
 Swagger UI and the OpenAPI JSON are **not** served in production: the backend turns them off unless `API_DOCS_ENABLED=true` (only the dev profile sets it), and the prod nginx answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404.
 
 The prod nginx also:
 
-- adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` to every response, and a `Content-Security-Policy` header that allows only the app's own scripts, styles, images, fonts and API calls (plus inline styles, which PrimeVue and ECharts need). A change that loads anything from another site, or embeds a frame, has to widen the policy in `docker-build/prod/nginx.conf`, or the browser blocks it.
+- adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` to every response, and a `Content-Security-Policy` header that allows only the app's own scripts, styles, images, fonts and API calls (plus inline styles, which ECharts needs). A change that loads anything from another site, or embeds a frame, has to widen the policy in `docker-build/prod/nginx.conf`, or the browser blocks it.
 - passes the client's address (`X-Real-IP`, `X-Forwarded-For`) and the outer proxy's `X-Forwarded-Proto` to the backend. The backend reads `X-Forwarded-For` from the right and trusts only proxies with private addresses, so the outer proxy must append to the header (`$proxy_add_x_forwarded_for`, as below), and the client can't choose its own address. The login limit depends on it ([../security.md](../security.md#logins-and-cookies)).
 
 The backend starts in production mode and refuses the example `.env` until `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` are changed ([configuration.md](configuration.md)).

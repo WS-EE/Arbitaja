@@ -9,7 +9,7 @@ import com.arbitaja.backend.scoring.core.domain.exception.ValidationException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.history.RecordScoringHistoryUseCase;
 import com.arbitaja.backend.common.security.ApiKeyAuthenticationToken;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

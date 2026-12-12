@@ -11,7 +11,7 @@ paths:
 
 ## Source of truth: Liquibase
 
-The schema and seed data are managed by **Liquibase**, which runs automatically when the backend starts. Hibernate `ddl-auto` is `none`, so **entities never change the schema**. Every schema change needs a changeset.
+The schema and seed data are managed by **Liquibase** 5 (pinned in `pom.xml` as `liquibase.version`; FSL-1.1-ALv2 licence, `decisions/0021.*`), which runs automatically when the backend starts. Spring Boot 4 runs it only because the pom has `spring-boot-starter-liquibase`; `liquibase-core` alone is not enough. The database is PostgreSQL 19; where its files live and how to move to a new major version is in `.ai/rules/deployment.md` and `docs/operations/maintenance.md`. Hibernate `ddl-auto` is `none`, so **entities never change the schema**. Every schema change needs a changeset.
 
 ```text
 app/backend/src/main/resources/db.changelog/

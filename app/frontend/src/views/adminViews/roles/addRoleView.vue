@@ -4,7 +4,6 @@ import { errorMessage } from '@/utils/errors'
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { apiClient, PermissionResponse, CreateRoleRequest } from '@/services/api';
-import Button from 'primevue/button';
 import { allowedInScope, groupByObjectType, objectTypeLabel, roleScopeOptions } from '@/utils/permissions';
 import type { RoleScope } from '@/utils/permissions';
 
@@ -128,7 +127,7 @@ const togglePermission = (id?: number) => {
           </div>
             <div class="d-flex justify-content-end gap-2 mb-4">
                 <button type="button" class="btn btn-outline-dark" @click="router.back()">Cancel</button>
-                <Button label="Create" type="submit" />
+                <button type="submit" class="btn btn-success">Create</button>
             </div>
         </form>
     </div>

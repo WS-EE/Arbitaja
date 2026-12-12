@@ -1,12 +1,12 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change) · Checked against code: 2026-12-07
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change) · Checked against code: 2026-12-12
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
 ## Backups
 
-All data lives in PostgreSQL, in the `postgresql` container, stored in `app/database_data/`.
+All data lives in PostgreSQL 19, in the `postgresql` container, stored in `app/database_data/` (the database files are in `database_data/19/docker`).
 
 Back up with `pg_dump` while the stack runs:
 
@@ -25,7 +25,7 @@ To restore into an empty database:
 
 3. Start the backend again.
 
-Copying `app/database_data/` while the database is stopped also works, but only with the same PostgreSQL major version (17).
+Copying `app/database_data/` while the database is stopped also works, but only with the same PostgreSQL major version (19).
 
 ## Upgrading
 
@@ -35,7 +35,47 @@ docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
+Image versions are pinned in `app/docker-build/` and `app/backend/pom.xml`, so `git pull` brings updated versions; the build fetches them. Build with `--no-cache` now and then to pick up a newer base image under the same tag.
+
 When the backend starts, **Liquibase** applies any new database changes automatically, and the changes can't be undone. **Take a backup before upgrading.** If the backend fails to start after an upgrade, read its log (below) before retrying. Liquibase stops at the first failing change and leaves the database as it was.
+
+## Moving from PostgreSQL 17 to 19
+
+Arbitaja used PostgreSQL 17 until December 2026. A new major version can't read the old data folder, and PostgreSQL 18+ images also keep the data in a different place (`database_data/19/docker` instead of the top of `database_data/`). Move the data with a dump and restore **before** starting the upgraded stack. Run this while the old version (before `git pull`) is still running:
+
+1. Stop the backend, so nothing writes: `docker compose --profile prod stop backend`.
+2. Dump everything, roles included:
+
+   ```bash
+   docker exec postgresql pg_dumpall -U postgres > arbitaja-pg17-$(date +%F).sql
+   ```
+
+3. Stop the stack and keep the old data folder aside, unchanged, for a rollback:
+
+   ```bash
+   docker compose --profile prod down
+   sudo mv database_data database_data-pg17
+   ```
+
+4. `git pull`, then build and start only the database, which creates an empty PostgreSQL 19 in a new `database_data/`:
+
+   ```bash
+   docker compose --profile prod build
+   docker compose --profile prod up -d db
+   ```
+
+5. Restore the dump (errors about the `postgres` role already existing are expected) and check the row counts:
+
+   ```bash
+   docker exec -i postgresql psql -U postgres -d postgres < arbitaja-pg17-YYYY-MM-DD.sql
+   docker exec postgresql sh -c 'psql -U postgres -d "$POSTGRES_DB" -c "select count(*) from competition"'
+   ```
+
+   `pg_dumpall` also restores the role passwords, so the `POSTGRES_PASSWORD` in `.env` keeps working.
+
+6. Start the rest: `docker compose --profile prod up -d`. Liquibase reports that the database is up to date.
+
+To roll back, stop the stack, put `database_data-pg17` back as `database_data`, and check out the previous version (it uses the `postgres:17` image). Delete `database_data-pg17` once the new version has run for a while.
 
 ## Logs
 

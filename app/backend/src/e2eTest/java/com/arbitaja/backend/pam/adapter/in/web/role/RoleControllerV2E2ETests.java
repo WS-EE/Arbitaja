@@ -5,7 +5,7 @@ import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
 import com.arbitaja.backend.pam.adapter.in.web.role.dto.request.AddPermissionToRoleRequest;
 import com.arbitaja.backend.pam.adapter.in.web.role.dto.request.CreateRoleRequest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
