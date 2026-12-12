@@ -1,9 +1,11 @@
 package com.arbitaja.backend.competition.core.domain.model;
 
+import com.arbitaja.backend.competition.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.competition.core.domain.exception.ValidationException;
 import lombok.*;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -25,6 +27,9 @@ public class Competition {
     private Timestamp scoreShowtime;
     private Boolean publishScores;
     private CompetitionOrganizer organizer;
+    /** Set while the competition is archived (spec 0024): it is read-only then. */
+    private Instant archivedAt;
+    private String archivedByUsername;
 
     @Builder.Default
     private Set<CompetitionCompetitor> competitors = new LinkedHashSet<>();
@@ -45,5 +50,28 @@ public class Competition {
             throw ValidationException.showtimeOutsideCompetition();
         }
     }
-}
 
+    public boolean isArchived() {
+        return archivedAt != null;
+    }
+
+    /** An archived competition is read-only: its times, name, publishing, competitors and criteria links. */
+    public void assertNotArchived() {
+        if (isArchived()) {
+            throw StateConflictException.archived(name);
+        }
+    }
+
+    /** Archiving needs the competition to have ended and its scores to be published (spec 0024). */
+    public void assertCanArchive(@NonNull Instant now) {
+        if (isArchived()) {
+            throw StateConflictException.alreadyArchived(name);
+        }
+        if (endTime == null || endTime.toInstant().isAfter(now)) {
+            throw StateConflictException.notEnded();
+        }
+        if (!Boolean.TRUE.equals(publishScores)) {
+            throw StateConflictException.notPublished();
+        }
+    }
+}

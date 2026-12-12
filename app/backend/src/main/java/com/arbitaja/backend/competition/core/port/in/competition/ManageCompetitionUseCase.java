@@ -21,7 +21,19 @@ public interface ManageCompetitionUseCase {
 
     Competition overwriteCompetitionCompetitors(@NonNull Integer competitionId, List<Integer> competitorIds);
 
-    void deleteCompetition(@NonNull Integer id);
+    /**
+     * Deletes a competition. Without scores it is removed at once, as before; with scores it must be archived,
+     * the actor needs the global DELETE_SCORING_RESULTS, and it is only marked deleted until the purge (spec 0024).
+     */
+    void deleteCompetition(@NonNull Integer id, @NonNull String actorUsername);
+
+    /** Makes an ended competition with published scores read-only (spec 0024). */
+    Competition archiveCompetition(@NonNull Integer id, @NonNull String actorUsername);
+
+    Competition unarchiveCompetition(@NonNull Integer id);
+
+    /** Brings a deleted competition back, still archived. */
+    Competition restoreCompetition(@NonNull Integer id);
 
     @Getter
     @Setter

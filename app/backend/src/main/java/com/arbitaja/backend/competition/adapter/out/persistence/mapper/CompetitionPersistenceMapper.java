@@ -35,6 +35,8 @@ public class CompetitionPersistenceMapper {
             .scoreShowtime(entity.getScoreShowtime())
             .publishScores(entity.getPublishScores())
             .organizer(toDomain(entity.getOrganizer()))
+            .archivedAt(entity.getArchivedAt())
+            .archivedByUsername(entity.getArchivedBy() != null ? entity.getArchivedBy().getUsername() : null)
             .competitors(toDomainCompetitors(entity.getCompetitorCompetitions().stream()
                 .map(CompetitorCompetitionJpaEntity::getCompetitor)
                 .collect(Collectors.toSet())))

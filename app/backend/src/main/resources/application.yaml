@@ -77,6 +77,11 @@ app:
     max-lifetime-days: ${API_KEY_MAX_LIFETIME_DAYS:365}
     expiry-warning-days: ${API_KEY_EXPIRY_WARNING_DAYS:14}
     max-active-per-user: ${API_KEY_MAX_ACTIVE_PER_USER:10}
+  # Deleted competitions and score rows wait this many days (at least 1) before the daily purge (spec 0024)
+  deleted-data:
+    retention-days: ${DELETED_DATA_RETENTION_DAYS:90}
+    # When the purge runs (Spring cron: second minute hour day month weekday), in the server's time zone
+    purge-cron: "0 30 3 * * *"
   VITE_APP_BASE_URL: ${VITE_APP_BASE_URL:http://localhost:3000}
   BASE_URL: ${VITE_APP_BASE_URL:http://localhost:8080}
   BASE_PATH: ${VITE_APP_API_ENDPOINT:/}

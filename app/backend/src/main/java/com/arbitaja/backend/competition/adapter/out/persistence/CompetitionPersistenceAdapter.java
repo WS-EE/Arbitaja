@@ -7,6 +7,8 @@ import com.arbitaja.backend.competition.adapter.out.persistence.repository.Compe
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitionOrganizerJpaRepository;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
+import com.arbitaja.backend.competition.core.domain.model.CompetitionUse;
+import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import lombok.NonNull;
@@ -16,7 +18,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
-
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,12 +37,12 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
 
     @Override
     public List<Competition> findAll() {
-        return competitionRepository.findAll().stream().map(mapper::toDomain).toList();
+        return competitionRepository.findAllByDeletedAtIsNull().stream().map(mapper::toDomain).toList();
     }
 
     @Override
     public Optional<Competition> findById(@NonNull Integer id) {
-        return competitionRepository.findById(id).map(mapper::toDomain);
+        return competitionRepository.findByIdAndDeletedAtIsNull(id).map(mapper::toDomain);
     }
 
     @Override
@@ -49,18 +52,121 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
 
     @Override
     public Optional<Competition> findByName(@NonNull String name) {
-        return Optional.ofNullable(competitionRepository.findByName(name)).map(mapper::toDomain);
+        return Optional.ofNullable(competitionRepository.findByNameAndDeletedAtIsNull(name)).map(mapper::toDomain);
     }
 
     @Override
     public boolean existsByName(@NonNull String name) {
-        return competitionRepository.findByName(name) != null;
+        return competitionRepository.findByNameAndDeletedAtIsNull(name) != null;
     }
 
     @Override
     public boolean existsByNameAndIdNot(@NonNull String name, @NonNull Integer id) {
-        CompetitionJpaEntity byName = competitionRepository.findByName(name);
+        CompetitionJpaEntity byName = competitionRepository.findByNameAndDeletedAtIsNull(name);
         return byName != null && !id.equals(byName.getId());
+    }
+
+    @Override
+    public Optional<Instant> findDeletionOfName(@NonNull String name) {
+        return competitionRepository.findByName(name).stream()
+            .map(CompetitionJpaEntity::getDeletedAt)
+            .filter(java.util.Objects::nonNull)
+            .findFirst();
+    }
+
+    @Override
+    public Optional<Competition> findDeletedById(@NonNull Integer id) {
+        return competitionRepository.findByIdAndDeletedAtIsNotNull(id).map(mapper::toDomain);
+    }
+
+    @Override
+    public Page<DeletedCompetition> findDeleted(Pageable pageable) {
+        return competitionRepository.findDeleted(pageable).map(row -> new DeletedCompetition(
+            ((Number) row[0]).intValue(),
+            (String) row[1],
+            toInstant(row[2]),
+            (String) row[3],
+            ((Number) row[4]).longValue(),
+            null));
+    }
+
+    @Override
+    public long countScores(@NonNull Integer id) {
+        return competitionRepository.countScores(id);
+    }
+
+    @Override
+    public void markArchived(@NonNull Integer id, Integer userId, @NonNull Instant at) {
+        CompetitionJpaEntity entity = live(id);
+        entity.setArchivedAt(at);
+        entity.setArchivedByUserId(userId);
+        // the read-only relation isn't written; set it so this transaction sees who archived
+        entity.setArchivedBy(userId == null ? null : organizerRepository.findById(userId).orElse(null));
+        competitionRepository.saveAndFlush(entity);
+    }
+
+    @Override
+    public void clearArchived(@NonNull Integer id) {
+        CompetitionJpaEntity entity = live(id);
+        entity.setArchivedAt(null);
+        entity.setArchivedByUserId(null);
+        entity.setArchivedBy(null);
+        competitionRepository.saveAndFlush(entity);
+    }
+
+    @Override
+    public void markDeleted(@NonNull Integer id, Integer userId, @NonNull Instant at) {
+        CompetitionJpaEntity entity = live(id);
+        entity.setDeletedAt(at);
+        entity.setDeletedByUserId(userId);
+        competitionRepository.saveAndFlush(entity);
+    }
+
+    @Override
+    public void clearDeleted(@NonNull Integer id) {
+        CompetitionJpaEntity entity = competitionRepository.findByIdAndDeletedAtIsNotNull(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        entity.setDeletedAt(null);
+        entity.setDeletedByUserId(null);
+        competitionRepository.saveAndFlush(entity);
+    }
+
+    @Override
+    public List<CompetitionUse> findArchivedOrDeletedOfCompetitor(@NonNull Integer competitorId) {
+        return competitionRepository.findArchivedOrDeletedOfCompetitor(competitorId).stream()
+            .map(row -> new CompetitionUse(((Number) row[0]).intValue(), (String) row[1], toInstant(row[2]),
+                toInstant(row[3])))
+            .toList();
+    }
+
+    @Override
+    public List<Integer> findDeletedBefore(@NonNull Instant cutoff) {
+        return competitionRepository.findDeletedBefore(cutoff);
+    }
+
+    @Override
+    public List<Integer> purge(@NonNull Integer id) {
+        List<Integer> members = competitionRepository.findMemberIds(id);
+        competitionRepository.deleteMemberships(id);
+        competitionRepository.deleteCriterionLinks(id);
+        competitionRepository.deleteApiKeys(id);
+        competitionRepository.deleteRow(id);
+        return members;
+    }
+
+    private CompetitionJpaEntity live(Integer id) {
+        return competitionRepository.findByIdAndDeletedAtIsNull(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+    }
+
+    private static Instant toInstant(Object value) {
+        return switch (value) {
+            case null -> null;
+            case Instant moment -> moment;
+            case Timestamp timestamp -> timestamp.toInstant();
+            case OffsetDateTime offset -> offset.toInstant();
+            default -> throw new IllegalArgumentException("Not a time: " + value.getClass());
+        };
     }
 
     @Override
@@ -92,6 +198,10 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     @Override
     public void deleteById(@NonNull Integer id) {
         // competitor_competition rows are removed by the entity's orphan cascade
+        competitionRepository.deleteCheckRuns(id);
+        competitionRepository.deleteChecks(id);
+        competitionRepository.deleteScripts(id);
+        competitionRepository.deleteTargetHosts(id);
         competitionRepository.deleteCriterionLinks(id);
         competitionRepository.deleteApiKeys(id);
         competitionRepository.deleteById(id);
@@ -131,7 +241,7 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
      * previously triggered orphan-removal and deleted every competitor link.
      */
     private CompetitionJpaEntity update(Competition competition, CompetitionOrganizerJpaEntity organizer) {
-        CompetitionJpaEntity existing = competitionRepository.findById(competition.getId())
+        CompetitionJpaEntity existing = competitionRepository.findByIdAndDeletedAtIsNull(competition.getId())
             .orElseThrow(() -> EntityNotFoundException.competition(competition.getId()));
 
         existing.setName(competition.getName());

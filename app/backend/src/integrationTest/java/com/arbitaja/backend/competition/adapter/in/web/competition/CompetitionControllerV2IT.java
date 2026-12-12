@@ -64,8 +64,8 @@ class CompetitionControllerV2IT {
     void getAllCompetitionsReturnsPagedContent() throws Exception {
         Competition competition1 = Competition.builder().id(1).name("Alpha").build();
         Competition competition2 = Competition.builder().id(2).name("Beta").build();
-        CompetitionResponse response1 = new CompetitionResponse(1, "Alpha", null, null, null, null, null, Set.of());
-        CompetitionResponse response2 = new CompetitionResponse(2, "Beta", null, null, null, null, null, Set.of());
+        CompetitionResponse response1 = new CompetitionResponse(1, "Alpha", null, null, null, null, null, Set.of(), null, null);
+        CompetitionResponse response2 = new CompetitionResponse(2, "Beta", null, null, null, null, null, Set.of(), null, null);
         Pageable pageable = PageRequest.of(0, 20);
 
         when(getCompetitionUseCase.getCompetitionsPaged(eq(""), eq(""), any(Pageable.class)))
@@ -85,7 +85,7 @@ class CompetitionControllerV2IT {
     @Test
     void getAllCompetitionsWithSearchFiltersResults() throws Exception {
         Competition competition = Competition.builder().id(3).name("Alpha Open").build();
-        CompetitionResponse response = new CompetitionResponse(3, "Alpha Open", null, null, null, null, null, Set.of());
+        CompetitionResponse response = new CompetitionResponse(3, "Alpha Open", null, null, null, null, null, Set.of(), null, null);
         Pageable pageable = PageRequest.of(0, 20);
 
         when(getCompetitionUseCase.getCompetitionsPaged(eq("Alpha"), eq(""), any(Pageable.class)))
@@ -101,7 +101,7 @@ class CompetitionControllerV2IT {
     @Test
     void getAllCompetitionsWithStatusFilterPassesStatus() throws Exception {
         Competition competition = Competition.builder().id(4).name("Live Event").build();
-        CompetitionResponse response = new CompetitionResponse(4, "Live Event", null, null, null, null, null, Set.of());
+        CompetitionResponse response = new CompetitionResponse(4, "Live Event", null, null, null, null, null, Set.of(), null, null);
         Pageable pageable = PageRequest.of(0, 20);
 
         when(getCompetitionUseCase.getCompetitionsPaged(eq(""), eq("ONGOING"), any(Pageable.class)))
@@ -128,7 +128,7 @@ class CompetitionControllerV2IT {
     @Test
     void getCompetitionsByCompetitorIdReturnsList() throws Exception {
         Competition competition = Competition.builder().id(6).name("Regional").build();
-        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of());
+        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of(), null, null);
 
         when(getCompetitionUseCase.getCompetitionsByCompetitorId(3)).thenReturn(List.of(competition));
         when(mapper.toResponse(eq(competition), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response);
@@ -149,7 +149,7 @@ class CompetitionControllerV2IT {
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken("staff", null, List.of()));
         Competition competition = Competition.builder().id(6).name("Regional").build();
-        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of());
+        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of(), null, null);
         when(getCompetitionUseCase.getCompetitionById(6)).thenReturn(competition);
         when(checkPermissionUseCase.assertUserHasPermissions(eq("staff"),
             eq(new CompetitionPermissionCode[]{CompetitionPermissionCode.VIEW_COMPETITORS}), isNull())).thenReturn(true);
@@ -165,7 +165,7 @@ class CompetitionControllerV2IT {
     @Test
     void getCompetitionByIdGivesAnonymousViewerThePublicView() throws Exception {
         Competition competition = Competition.builder().id(6).name("Regional").build();
-        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of());
+        CompetitionResponse response = new CompetitionResponse(6, "Regional", null, null, null, null, null, Set.of(), null, null);
         when(getCompetitionUseCase.getCompetitionById(6)).thenReturn(competition);
         when(mapper.toResponse(eq(competition), eq(CompetitionWebMapper.Viewer.PUBLIC))).thenReturn(response);
 

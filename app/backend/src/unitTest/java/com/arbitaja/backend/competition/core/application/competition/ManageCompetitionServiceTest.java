@@ -1,6 +1,14 @@
 package com.arbitaja.backend.competition.core.application.competition;
 
+import com.arbitaja.backend.competition.core.domain.enums.CompetitionAuditAction;
+import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
+import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException;
+import com.arbitaja.backend.competition.core.domain.exception.StateConflictException;
+import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
+import com.arbitaja.backend.competition.core.port.out.audit.CompetitionAuditPort;
+import com.arbitaja.backend.competition.core.port.out.security.CompetitionPermissionGatewayPort;
+import org.junit.jupiter.api.BeforeEach;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.exception.ValidationException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
@@ -13,11 +21,13 @@ import com.arbitaja.backend.competition.core.port.out.competition.CompetitionOrg
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 
@@ -25,6 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,8 +57,22 @@ class ManageCompetitionServiceTest {
     @Mock
     private CompetitionCompetitorQueryPort competitionCompetitorQuery;
 
-    @InjectMocks
+    @Mock
+    private CompetitionPermissionGatewayPort permissionGateway;
+
+    @Mock
+    private CompetitionAuditPort audit;
+
+    private final Instant now = Instant.parse("2026-12-12T12:00:00Z");
+
     private ManageCompetitionService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ManageCompetitionService(competitionRepository, organizerLookup, competitionMembership,
+            competitionCompetitorQuery, permissionGateway, audit, new DeletedDataRetention(90),
+            Clock.fixed(now, ZoneOffset.UTC));
+    }
 
     @Test
     void createCompetitionCreatesEntityWhenValid() {
@@ -195,30 +222,126 @@ class ManageCompetitionServiceTest {
     @Test
     void deleteCompetitionDeletesWhenNoScoresRecorded() {
         when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
-        when(competitionRepository.hasScoringHistory(4)).thenReturn(false);
+        when(competitionRepository.countScores(4)).thenReturn(0L);
 
-        service.deleteCompetition(4);
+        service.deleteCompetition(4, "admin");
 
         verify(competitionRepository).deleteById(4);
     }
 
     @Test
-    void deleteCompetitionRefusesWhenScoresRecorded() {
+    void deleteCompetitionWithScoresRefusesUntilArchived() {
         when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Scored Cup").build()));
-        when(competitionRepository.hasScoringHistory(4)).thenReturn(true);
+        when(competitionRepository.countScores(4)).thenReturn(3L);
 
-        var ex = assertThrows(com.arbitaja.backend.competition.core.domain.exception.EntityInUseException.class,
-            () -> service.deleteCompetition(4));
+        var ex = assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, "admin"));
 
-        assertEquals(true, ex.getMessage().contains("Scored Cup"));
+        assertEquals("Competition 'Scored Cup' has recorded scores. Archive it first.", ex.getMessage());
         verify(competitionRepository, never()).deleteById(anyInt());
+        verify(competitionRepository, never()).markDeleted(anyInt(), any(), any());
+    }
+
+    @Test
+    void deleteArchivedCompetitionWithScoresNeedsTheDeleteScoresKey() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
+        when(competitionRepository.countScores(4)).thenReturn(3L);
+
+        assertThrows(ForbiddenException.class, () -> service.deleteCompetition(4, "organiser"));
+        verify(competitionRepository, never()).markDeleted(anyInt(), any(), any());
+    }
+
+    @Test
+    void deleteArchivedCompetitionWithScoresMarksItDeletedAndAudits() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
+        when(competitionRepository.countScores(4)).thenReturn(3L);
+        when(permissionGateway.userHasPermissions(eq("admin"),
+            eq(new CompetitionPermissionCode[]{CompetitionPermissionCode.DELETE_SCORING_RESULTS}), isNull())).thenReturn(true);
+        when(organizerLookup.findByUsername("admin")).thenReturn(Optional.of(CompetitionOrganizer.builder().id(1).build()));
+
+        service.deleteCompetition(4, "admin");
+
+        verify(competitionRepository).markDeleted(4, 1, now);
+        verify(competitionRepository, never()).deleteById(anyInt());
+        verify(audit).record(eq(CompetitionAuditAction.COMPETITION_DELETED), eq(4), argThat(details ->
+            Long.valueOf(3).equals(details.get("score_count"))
+                && "2027-03-12T12:00:00Z".equals(details.get("purge_date"))));
     }
 
     @Test
     void deleteCompetitionThrowsWhenMissing() {
         when(competitionRepository.findById(404)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404));
+        assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404, "admin"));
         verify(competitionRepository, never()).deleteById(anyInt());
+    }
+
+    @Test
+    void archiveRefusesBeforeTheEndAndBeforePublishing() {
+        Competition running = ended().endTime(Timestamp.from(now.plusSeconds(60))).build();
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(running));
+        assertEquals("The competition hasn't ended yet",
+            assertThrows(StateConflictException.class, () -> service.archiveCompetition(4, "admin")).getMessage());
+
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(ended().publishScores(false).build()));
+        assertEquals("Publish the scores before archiving",
+            assertThrows(StateConflictException.class, () -> service.archiveCompetition(4, "admin")).getMessage());
+        verify(competitionRepository, never()).markArchived(anyInt(), any(), any());
+    }
+
+    @Test
+    void archiveMarksAnEndedPublishedCompetitionAndAudits() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(ended().build()));
+        when(organizerLookup.findByUsername("org")).thenReturn(Optional.of(CompetitionOrganizer.builder().id(5).build()));
+
+        service.archiveCompetition(4, "org");
+
+        verify(competitionRepository).markArchived(4, 5, now);
+        verify(audit).record(eq(CompetitionAuditAction.COMPETITION_ARCHIVED), eq(4), any());
+    }
+
+    @Test
+    void anArchivedCompetitionRefusesChanges() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
+
+        assertThrows(StateConflictException.class, () -> service.addCompetitorToCompetition(4, 1));
+        assertThrows(StateConflictException.class, () -> service.removeCompetitorFromCompetition(4, 1));
+        assertThrows(StateConflictException.class, () -> service.overwriteCompetitionCompetitors(4, java.util.List.of()));
+        var ex = assertThrows(StateConflictException.class, () -> service.updateCompetition(4,
+            ManageCompetitionUseCase.UpsertCompetitionCommand.builder().name("Old Cup").organizerId(1).build()));
+        assertEquals("Competition 'Old Cup' is archived. Unarchive it before changing it.", ex.getMessage());
+        verify(competitionMembership, never()).addCompetitorToCompetition(anyInt(), anyInt());
+        verify(competitionRepository, never()).save(any());
+    }
+
+    @Test
+    void unarchiveAndRestoreFollowTheState() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(ended().build()));
+        assertThrows(StateConflictException.class, () -> service.unarchiveCompetition(4));
+
+        when(competitionRepository.findDeletedById(5)).thenReturn(Optional.empty());
+        assertThrows(EntityNotFoundException.class, () -> service.restoreCompetition(5));
+        verify(competitionRepository, never()).clearDeleted(anyInt());
+    }
+
+    @Test
+    void aDeletedCompetitionKeepsItsName() {
+        when(competitionRepository.existsByName("Old Cup")).thenReturn(false);
+        when(competitionRepository.findDeletionOfName("Old Cup")).thenReturn(Optional.of(now));
+
+        var ex = assertThrows(DuplicateEntityException.class, () -> service.createCompetition(
+            ManageCompetitionUseCase.UpsertCompetitionCommand.builder().name("Old Cup").organizerId(1).build()));
+
+        assertEquals("A deleted competition is called 'Old Cup'. Restore it or wait until 2027-03-12.", ex.getMessage());
+    }
+
+    private Competition.CompetitionBuilder ended() {
+        return Competition.builder().id(4).name("Old Cup")
+            .startTime(Timestamp.from(now.minusSeconds(7200)))
+            .endTime(Timestamp.from(now.minusSeconds(3600)))
+            .publishScores(true);
+    }
+
+    private Competition archived() {
+        return ended().archivedAt(now.minusSeconds(60)).build();
     }
 }

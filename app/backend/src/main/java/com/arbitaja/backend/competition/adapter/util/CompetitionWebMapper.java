@@ -2,6 +2,8 @@ package com.arbitaja.backend.competition.adapter.util;
 
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.CompetitionUpsertRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.CompetitionResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.DeletedCompetitionResponse;
+import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
 import org.springframework.stereotype.Component;
@@ -60,8 +62,15 @@ public class CompetitionWebMapper {
             competition.getScoreShowtime(),
             competition.getPublishScores(),
             organizer,
-            competitors
+            competitors,
+            competition.getArchivedAt(),
+            viewer.seesOrganizerUsername() ? competition.getArchivedByUsername() : null
         );
+    }
+
+    public DeletedCompetitionResponse toDeletedResponse(DeletedCompetition deleted) {
+        return new DeletedCompetitionResponse(deleted.id(), deleted.name(), deleted.deletedAt(),
+            deleted.deletedByUsername(), deleted.scoreCount(), deleted.purgeDate());
     }
 }
 
