@@ -12,6 +12,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers'
 import type { CompetitorDashboardResponse } from '@/services/api'
 import { escapeHtml } from '@/utils/html'
+import { seriesStyles } from './chartStyles'
 
 // Register only what's needed (tree-shakeable)
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent, TitleComponent])
@@ -23,16 +24,6 @@ const props = defineProps<{
     endTime?: string
 }>()
 
-const CHART_PALETTE = [
-    '#0d6efd',
-    '#198754',
-    '#fd7e14',
-    '#dc3545',
-    '#6f42c1',
-    '#20c997',
-    '#0dcaf0',
-]
-
 type TooltipParam = { color: string; seriesName: string; value: [string | number, number] }
 
 const chartOption = computed(() => {
@@ -40,6 +31,7 @@ const chartOption = computed(() => {
         (c.results ?? []).map(r => new Date(r.timestamp).getTime())
     )
     const maxTimestamp = timestamps.length ? Math.max(...timestamps) : undefined
+    const styles = seriesStyles(props.results.map(c => c.competitor_id))
 
     return {
         animation: false,
@@ -81,7 +73,7 @@ const chartOption = computed(() => {
             nameLocation: 'middle',
             nameGap: 40,
         },
-        series: props.results.map((competitor, index) => {
+        series: props.results.map((competitor) => {
             const sorted = [...(competitor.results ?? [])]
                 .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
 
@@ -92,14 +84,18 @@ const chartOption = computed(() => {
             if (last && maxTimestamp !== undefined && new Date(last.timestamp).getTime() < maxTimestamp) {
                 data.push([maxTimestamp, last.point_amount])
             }
+            const style = styles.get(competitor.competitor_id)
             return {
                 id: competitor.competitor_id,
                 name: competitor.name,
                 type: 'line',
                 step: 'end',
-                symbol: 'circle',
-                symbolSize: 4,
-                color: CHART_PALETTE[index % CHART_PALETTE.length],
+                symbol: style?.symbol,
+                symbolSize: 6,
+                color: style?.color,
+                lineStyle: { type: style?.lineType, width: 2 },
+                // Hovering a line or its legend entry fades the others.
+                emphasis: { focus: 'series' },
                 data,
             }
         }),

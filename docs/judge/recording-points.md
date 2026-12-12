@@ -22,7 +22,7 @@ Things to know:
 
 Open the competition from the home page (`/competition/<id>`).
 
-- **The chart** shows each competitor's total over time.
+- **The chart** shows each competitor's total over time. Each competitor's line keeps its own colour and marker, and hovering over a name in the legend highlights that line.
 - **The results table** ranks competitors by total. Click **Criteria** on a row to see that competitor's current points for each criterion, out of the criterion's maximum (for example `7 / 10`). The button needs a login, and it appears for non-admins only once the organiser publishes scores. Open rows refresh with the chart. A row's total always equals the sum of its criteria, because both count the same scores. Admins, and others who can see unpublished results, also see who recorded each current score.
 
 Admins see everything at any time; see [../admin/running-a-competition.md](../admin/running-a-competition.md#6-what-people-see-and-when).
