@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-12
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `addEditCompetition.vue` (the organiser option), `components/generic/competitions/competitionChartResults.vue` · Checked against code: 2026-12-12
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -97,6 +97,8 @@ graph TB
 | Logged in with `VIEW_UNPUBLISHED_RESULTS` (the `admin` role has it) | yes, up to the end time | always, with `VIEW_SCORING_RESULTS` |
 
 The chart, the results table's totals and the per-criterion results always count the same scores for the same viewer, so a row's total equals the sum of its criteria. Until `publish_scores` is on, the public sees the chart frozen at `score_showtime` and no per-criterion results; once it is on, everyone sees the final results everywhere.
+
+Each competitor's line has its own colour, marker shape and, past ten competitors, dash style, so lines stay apart with up to 20 competitors, and the colours stay the same when the chart refreshes. Hover over a name in the legend to highlight that competitor's line.
 
 ## 7. After the competition
 
