@@ -1,0 +1,3 @@
+# The binary `go build` writes here; released binaries come from .github/workflows/agent-release.yml.
+/arbitaja-agent
+/arbitaja-agent.exe
