@@ -2,6 +2,7 @@
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useFullscreen } from '@vueuse/core';
 import { DateTime } from 'luxon';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { apiClient, CompetitionResponse, CompetitorDashboardResponse } from '@/services/api'
@@ -92,6 +93,14 @@ watch(competitionId, load, { immediate: true })
 
 useAutoRefresh(getResults, autoRefreshInterval, autoRefreshEnabled)
 
+// Full screen for the chart or the table, for example on a projector at the venue (spec 0008).
+// Only the chosen card fills the screen, so the auto-refresh controls are hidden while refresh
+// keeps running with the settings chosen before.
+const chartCard = ref<HTMLElement | null>(null)
+const tableCard = ref<HTMLElement | null>(null)
+const chartFullscreen = useFullscreen(chartCard)
+const tableFullscreen = useFullscreen(tableCard)
+
 </script>
 
 <template>
@@ -158,17 +167,70 @@ useAutoRefresh(getResults, autoRefreshInterval, autoRefreshEnabled)
             </div>
             <!-- Show data about competitions -->
             <div class="col-sm-12 col-md-10">
-                <h3 class="col pt-2 rounded">Results:</h3>
-                <competitionChartResults :results="results" :start-time="competition.start_time" :end-time="competition.end_time" />
+                <div
+                    ref="chartCard"
+                    class="bg-body"
+                    :class="{ 'fullscreen-card p-4': chartFullscreen.isFullscreen.value }"
+                >
+                    <div class="d-flex align-items-center pt-2">
+                        <h3 class="me-auto mb-0" :class="{ 'display-6': chartFullscreen.isFullscreen.value }">
+                            {{ chartFullscreen.isFullscreen.value ? competition.name : 'Results:' }}
+                        </h3>
+                        <button
+                            v-if="chartFullscreen.isSupported.value"
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            :aria-label="chartFullscreen.isFullscreen.value ? 'Exit full screen' : 'Show the chart full screen'"
+                            :title="chartFullscreen.isFullscreen.value ? 'Exit full screen (Esc)' : 'Full screen'"
+                            @click="chartFullscreen.toggle()"
+                        >
+                            <i class="bi" :class="chartFullscreen.isFullscreen.value ? 'bi-fullscreen-exit' : 'bi-arrows-fullscreen'"></i>
+                        </button>
+                    </div>
+                    <competitionChartResults
+                        :results="results"
+                        :start-time="competition.start_time"
+                        :end-time="competition.end_time"
+                        :large="chartFullscreen.isFullscreen.value"
+                    />
+                </div>
             </div>
         </div>
         <div class="row">
-            <competitionResultTabel
-                :results="results"
-                :competition-id="competitionId"
-                :show-details="showCriteriaDetails"
-                :refresh-key="resultsVersion"
-            />
+            <div
+                ref="tableCard"
+                class="bg-body"
+                :class="{ 'fullscreen-card p-4 fs-3': tableFullscreen.isFullscreen.value }"
+            >
+                <div class="d-flex align-items-center pt-3">
+                    <h3 v-if="tableFullscreen.isFullscreen.value" class="me-auto mb-0 display-6">{{ competition.name }}</h3>
+                    <button
+                        v-if="tableFullscreen.isSupported.value"
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary ms-auto"
+                        :aria-label="tableFullscreen.isFullscreen.value ? 'Exit full screen' : 'Show the table full screen'"
+                        :title="tableFullscreen.isFullscreen.value ? 'Exit full screen (Esc)' : 'Full screen'"
+                        @click="tableFullscreen.toggle()"
+                    >
+                        <i class="bi" :class="tableFullscreen.isFullscreen.value ? 'bi-fullscreen-exit' : 'bi-arrows-fullscreen'"></i>
+                    </button>
+                </div>
+                <competitionResultTabel
+                    :results="results"
+                    :competition-id="competitionId"
+                    :show-details="showCriteriaDetails"
+                    :refresh-key="resultsVersion"
+                />
+            </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+/* A card shown full screen fills the screen and scrolls if its content is taller. */
+.fullscreen-card {
+    width: 100vw;
+    height: 100vh;
+    overflow-y: auto;
+}
+</style>
