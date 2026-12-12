@@ -5,7 +5,7 @@ COPY ./src /app/src
 # package stops before failsafe: since failsafe 3.6, -DskipTests no longer skips the integration tests
 RUN mvn clean package -DskipTests
 
-FROM eclipse-temurin:25.0.5.1_2-jre-alpine
+FROM eclipse-temurin:27.0.1.1_4-jre-alpine
 WORKDIR /opt/arbitaja/
 COPY --from=build /app/target/*.jar /opt/arbitaja/backend.jar
 CMD ["java", "-jar", "backend.jar"]
