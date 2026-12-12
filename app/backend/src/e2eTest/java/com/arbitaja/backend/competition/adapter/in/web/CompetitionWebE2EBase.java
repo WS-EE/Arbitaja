@@ -6,7 +6,7 @@ import com.arbitaja.backend.competition.adapter.out.persistence.repository.Compe
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorPersonalDataJpaRepository;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.UserJpaRepository;
 import com.arbitaja.backend.common.E2EFixture;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;

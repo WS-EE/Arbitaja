@@ -1,11 +1,15 @@
 server:
   port: ${SERVER_PORT:8080}
   # Behind nginx and an outer TLS proxy: trust X-Forwarded-* for the client address and scheme
-  # (spec 0021). The backend port is never published, so only nginx can send them. `native` is
+  # (spec 0021). The backend port is never published, so only nginx can send them. `web-server` is
   # Tomcat's RemoteIpValve: it reads X-Forwarded-For from the right and skips only trusted (private
   # network) proxies, so a client can't choose its own address by adding the header itself; the
   # login throttle depends on that (spec 0018, decisions/0019.*).
-  forward-headers-strategy: native
+  request:
+    header:
+      forwarded:
+        strategy: web-server
+        naming: x-forwarded
   servlet:
     context-path: ${SERVER_BASE_PATH:/}
     session:

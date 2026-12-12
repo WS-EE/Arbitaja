@@ -14,7 +14,7 @@ import com.arbitaja.backend.pam.core.port.in.review.ReviewAccessUseCase;
 import com.arbitaja.backend.pam.core.port.in.role.CreateRoleUseCase;
 import com.arbitaja.backend.pam.core.port.in.role.GetRoleUseCase;
 import com.arbitaja.backend.pam.core.port.in.role.ManageRolePermissionsUseCase;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

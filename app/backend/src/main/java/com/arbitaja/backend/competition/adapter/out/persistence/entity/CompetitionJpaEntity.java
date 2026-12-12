@@ -19,7 +19,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Cascade;
 import org.hibernate.proxy.HibernateProxy;
 
 /**
@@ -58,8 +57,7 @@ public class CompetitionJpaEntity {
     private CompetitionOrganizerJpaEntity organizer;
 
     @Builder.Default
-    @OneToMany(mappedBy = "competition")
-    @Cascade(org.hibernate.annotations.CascadeType.DELETE_ORPHAN)
+    @OneToMany(mappedBy = "competition", orphanRemoval = true)
     private Set<CompetitorCompetitionJpaEntity> competitorCompetitions = new LinkedHashSet<>();
 
     @Override

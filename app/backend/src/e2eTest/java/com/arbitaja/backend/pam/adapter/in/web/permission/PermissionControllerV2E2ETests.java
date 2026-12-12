@@ -3,7 +3,7 @@ package com.arbitaja.backend.pam.adapter.in.web.permission;
 import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
