@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-09
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `addEditCompetition.vue` (the organiser option) · Checked against code: 2026-12-12
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -35,10 +35,10 @@ Choose **Admin → Competitions → new** and fill in:
 | :--- | :--- |
 | Name | shown everywhere |
 | Start Time, End Time | the competition is **running** from start to end, both included. Points can only be recorded while it is running. Both are required, and the end must be after the start. |
-| Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. It must be between the start and the end time (equal to the end means nothing is hidden). The form requires it; through the API it may be left empty, and the public chart then runs to the end time. |
+| Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time, until the scores are published. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. It must be between the start and the end time (equal to the end means nothing is hidden). The form requires it; through the API it may be left empty, and the public chart then runs to the end time. |
 
 The server checks these times on every save, also when an organiser edits a competition through the API, and refuses bad ones with `400` ([../troubleshooting.md](../troubleshooting.md)). A competition saved with bad times before this check keeps working until someone saves it again.
-| Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results. Admins can always see them. |
+| Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results, and everyone's chart runs to the end time: publishing lifts the show-time freeze. Turn it on after the ceremony. Admins can always see everything. |
 | Organizer | the user responsible for the competition, shown as its contact. The name alone grants no rights. Tick **Make this person the organiser** (shown with `ASSIGN_ROLES`) to also give them the `organiser` role in this competition when you save. |
 
 Save the competition, then:
@@ -72,9 +72,9 @@ title: Competition timeline and what non-admins see
 graph TB
     Setup["🔧 Setup<br/>schools, criteria, competition, competitors"]
     Start["🏗️ start_time<br/>points accepted from here"]
-    Showtime["📱 score_showtime<br/>public chart stops updating"]
+    Showtime["📱 score_showtime<br/>public chart stops updating<br/>until publishing"]
     End["🏗️ end_time<br/>points refused from here<br/>admins' chart stops"]
-    Publish["📱 publish_scores on<br/>logged-in users see per-criterion results"]
+    Publish["📱 publish_scores on<br/>everyone sees the final chart,<br/>logged-in users see per-criterion results"]
 
     Setup --> Start
     Start -->|"scores recorded"| Showtime
@@ -92,11 +92,11 @@ graph TB
 
 | Viewer | Score chart | Per-criterion results |
 | :--- | :--- | :--- |
-| Not logged in | yes, up to `score_showtime` (or the end time if no show time is set) | no |
-| Logged in, without `VIEW_UNPUBLISHED_RESULTS` | yes, up to `score_showtime` | only once `publish_scores` is on, and only with `VIEW_SCORING_RESULTS` (the default `user` role has it) |
+| Not logged in | yes, up to `score_showtime` (or the end time if no show time is set); up to the end time once `publish_scores` is on | no |
+| Logged in, without `VIEW_UNPUBLISHED_RESULTS` | the same as not logged in | only once `publish_scores` is on, and only with `VIEW_SCORING_RESULTS` (the default `user` role has it) |
 | Logged in with `VIEW_UNPUBLISHED_RESULTS` (the `admin` role has it) | yes, up to the end time | always, with `VIEW_SCORING_RESULTS` |
 
-`score_showtime` controls only the chart, and `publish_scores` controls only the per-criterion results.
+The chart, the results table's totals and the per-criterion results always count the same scores for the same viewer, so a row's total equals the sum of its criteria. Until `publish_scores` is on, the public sees the chart frozen at `score_showtime` and no per-criterion results; once it is on, everyone sees the final results everywhere.
 
 ## 7. After the competition
 

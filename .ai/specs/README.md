@@ -72,7 +72,7 @@ Keep this list in step with the files.
 | 0023 | Scoring agents check competitors' work and record points | ready |
 | 0024 | Score history, archiving, and deleting competitions with scores | ready |
 | 0025 | Update every dependency to its latest version | done |
-| 0026 | Per-criterion results use the same cutoff as the chart | ready |
+| 0026 | Per-criterion results use the same cutoff as the chart | done |
 | 0027 | Editing competition times leaves scores outside them | ready |
 | 0028 | Chart colours stay distinct with many competitors | ready |
 | 0029 | View, edit and delete a competition's score history (merged into 0024) | dropped |

@@ -37,9 +37,10 @@ import java.util.Set;
  * carries the cumulative score for its competitor at that timestamp, so this service
  * only needs to bucket rows by competitor in a single linear pass.</p>
  *
- * <p>The criteria-result views still rely on the latest-per-criterion queries — those
- * use a correlated {@code MAX(createdAt)} subquery to avoid a per-criterion
- * follow-up loop.</p>
+ * <p>The criteria-result views use the latest-per-criterion queries ({@code DISTINCT ON}),
+ * one query each. All three views count scores only up to the same viewer cutoff
+ * ({@link #cutoffFor}), so the chart's last total always equals the Criteria sum
+ * (spec 0026).</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -55,10 +56,7 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
         ScoringCompetition competition = competitionLookup.findById(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
 
-        Timestamp cutoff = viewerSeesUnpublished ? competition.getEndTime() : competition.getScoreShowtime();
-        if (cutoff == null) {
-            cutoff = competition.getEndTime();
-        }
+        Timestamp cutoff = cutoffFor(competition, viewerSeesUnpublished);
 
         List<ScoringCompetitor> competitors = competitorLookup.findByCompetitionId(competitionId);
         List<DashboardResultRow> rows = scoringDashboardQuery.findHistoryForCompetition(competitionId, cutoff);
@@ -87,7 +85,8 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
 
         List<ScoringCompetitor> competitors = competitorLookup.findByCompetitionId(competitionId);
         List<ScoringCriterion> criteria = competitionCriterionRepository.findCriteriaForCompetition(competitionId);
-        List<ScoringHistoryEntry> latestEntries = scoringDashboardQuery.findLatestPerCompetitorAndCriterion(competitionId);
+        List<ScoringHistoryEntry> latestEntries = scoringDashboardQuery.findLatestPerCompetitorAndCriterion(
+            competitionId, cutoffFor(competition, viewerSeesUnpublished));
 
         Map<Integer, Map<Integer, ScoringHistoryEntry>> latestByCompetitorAndCriterion = new HashMap<>();
         for (ScoringHistoryEntry entry : latestEntries) {
@@ -112,13 +111,14 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
 
     @Override
     public CompetitorCriteriaResults getCriteriaResultsForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId, boolean viewerSeesUnpublished) {
-        assertViewerCanSeeScores(competitionId, viewerSeesUnpublished);
+        ScoringCompetition competition = assertViewerCanSeeScores(competitionId, viewerSeesUnpublished);
 
         ScoringCompetitor competitor = competitorLookup.findById(competitorId)
             .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
 
         List<ScoringCriterion> criteria = competitionCriterionRepository.findCriteriaForCompetition(competitionId);
-        List<ScoringHistoryEntry> entries = scoringDashboardQuery.findLatestPerCriterionForCompetitor(competitionId, competitorId);
+        List<ScoringHistoryEntry> entries = scoringDashboardQuery.findLatestPerCriterionForCompetitor(
+            competitionId, competitorId, cutoffFor(competition, viewerSeesUnpublished));
 
         Map<Integer, ScoringHistoryEntry> entriesByCriterion = new HashMap<>();
         for (ScoringHistoryEntry entry : entries) {
@@ -126,6 +126,19 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
         }
 
         return buildCompetitorCriteriaResults(competitor, criteria, entriesByCriterion, viewerSeesUnpublished);
+    }
+
+    /**
+     * The one cutoff for a viewer, shared by the chart and the per-criterion results so they
+     * always count the same scores (spec 0026): viewers who see unpublished results, and
+     * everyone once the scores are published, see up to the end time; until then the public
+     * sees up to {@code score_showtime} (or the end time when it is empty).
+     */
+    private static Timestamp cutoffFor(ScoringCompetition competition, boolean viewerSeesUnpublished) {
+        if (viewerSeesUnpublished || competition.isScorePublished() || competition.getScoreShowtime() == null) {
+            return competition.getEndTime();
+        }
+        return competition.getScoreShowtime();
     }
 
     private ScoringCompetition assertViewerCanSeeScores(Integer competitionId, boolean viewerSeesUnpublished) {

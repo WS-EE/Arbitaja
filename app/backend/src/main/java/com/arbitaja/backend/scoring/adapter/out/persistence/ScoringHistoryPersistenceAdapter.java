@@ -48,15 +48,15 @@ public class ScoringHistoryPersistenceAdapter implements ScoringHistoryRepositor
     }
 
     @Override
-    public List<ScoringHistoryEntry> findLatestPerCompetitorAndCriterion(@NonNull Integer competitionId) {
-        return scoringHistoryRepository.findLatestPerCompetitorAndCriterion(competitionId).stream()
+    public List<ScoringHistoryEntry> findLatestPerCompetitorAndCriterion(@NonNull Integer competitionId, @NonNull Timestamp cutoff) {
+        return scoringHistoryRepository.findLatestPerCompetitorAndCriterion(competitionId, cutoff).stream()
             .map(mapper::toDomain)
             .toList();
     }
 
     @Override
-    public List<ScoringHistoryEntry> findLatestPerCriterionForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId) {
-        return scoringHistoryRepository.findLatestPerCriterionForCompetitor(competitionId, competitorId).stream()
+    public List<ScoringHistoryEntry> findLatestPerCriterionForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Timestamp cutoff) {
+        return scoringHistoryRepository.findLatestPerCriterionForCompetitor(competitionId, competitorId, cutoff).stream()
             .map(mapper::toDomain)
             .toList();
     }
