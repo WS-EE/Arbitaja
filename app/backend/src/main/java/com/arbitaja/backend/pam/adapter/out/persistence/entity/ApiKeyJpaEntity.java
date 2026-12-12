@@ -41,6 +41,10 @@ public class ApiKeyJpaEntity {
     @Column(name = "competition_id")
     private Integer competitionId;
 
+    /** {@code score} or {@code agent} (spec 0023). */
+    @Column(name = "kind", nullable = false, updatable = false)
+    private String kind;
+
     @Column(name = "created_by_user_id")
     private Integer createdByUserId;
 

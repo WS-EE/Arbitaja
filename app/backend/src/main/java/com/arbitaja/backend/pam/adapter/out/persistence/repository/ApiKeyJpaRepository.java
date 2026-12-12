@@ -33,6 +33,15 @@ public interface ApiKeyJpaRepository
         """)
     void markUsed(@Param("id") Integer id, @Param("at") Instant at, @Param("before") Instant before);
 
+    /** Renewing an agent key (spec 0023): its older keys stop once the new one is used. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE ApiKeyJpaEntity k SET k.revokedAt = :at
+        WHERE k.userId = :userId AND k.kind = 'agent' AND k.id < :keptKeyId AND k.revokedAt IS NULL
+        """)
+    void revokeOtherAgentKeys(@Param("userId") Integer userId, @Param("keptKeyId") Integer keptKeyId,
+                              @Param("at") Instant at);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ApiKeyJpaEntity k WHERE k.userId = :userId")
     void deleteByOwner(@Param("userId") Integer userId);

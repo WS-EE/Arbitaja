@@ -9,8 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashSet;
 import java.util.Set;
 
-import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.RECORD_SCORING_RESULTS;
-import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.VIEW_UNPUBLISHED_RESULTS;
+import static com.arbitaja.backend.pam.core.domain.enums.PermissionCode.*;
 
 /**
  * The permission keys a user holds in a scope (CheckAccess steps 2-5, spec 0005): the keys of
@@ -23,7 +22,13 @@ public class EffectivePermissions {
 
     /** Denied in a competition to anyone who competes in it, whatever their roles. */
     public static final Set<String> CONFLICT_OF_INTEREST_KEYS =
-        Set.of(RECORD_SCORING_RESULTS.name(), VIEW_UNPUBLISHED_RESULTS.name());
+        Set.of(RECORD_SCORING_RESULTS.name(), VIEW_UNPUBLISHED_RESULTS.name(),
+            // spec 0024: someone competing can't see or change their competition's history
+            VIEW_SCORING_HISTORY.name(), EDIT_SCORING_HISTORY.name(), DELETE_SCORING_RESULTS.name(),
+            // spec 0023: nor see or edit how they are checked, or run the agents
+            VIEW_SCORING_CHECKS.name(), MANAGE_SCORING_CHECKS.name(), MANAGE_SCORING_AGENTS.name(),
+            // spec 0030: nor open their competition's admin page
+            ACCESS_COMPETITION_ADMIN.name());
 
     private final PermissionRepositoryPort permissionRepository;
     private final CompetitionScopePort competitionScope;
