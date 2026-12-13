@@ -212,8 +212,6 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
     void deletedScoresStillKeepWhatTheyReferToUntilThePurge() throws Exception {
         int id = addAndGetId(4);
         int userId = fixture.noRolesUser();
-        // The fixture's user has no password, which PAM's user model refuses; every account the app creates has one.
-        jdbc.update("UPDATE \"user\" SET salted_password = 'unused' WHERE id = ?", userId);
         jdbc.update("UPDATE scoring_history SET added_by_user_id = ? WHERE id = ?", userId, id);
         mockMvc.perform(delete(BASE + "/{id}", competitionId, id)).andExpect(status().isOk());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_history WHERE id = ?", Integer.class, id));

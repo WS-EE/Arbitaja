@@ -75,10 +75,6 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
     @Query(value = "DELETE FROM competition WHERE id = :competitionId", nativeQuery = true)
     void deleteRow(@Param("competitionId") Integer competitionId);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history sh WHERE sh.competition_id = :competitionId)",
-        nativeQuery = true)
-    boolean existsScoringHistoryForCompetition(@Param("competitionId") Integer competitionId);
-
     // PAM owns user_role and api_key; this module only counts and clears what points at a competition.
     @Query(value = "SELECT COUNT(*) FROM user_role WHERE competition_id = :competitionId", nativeQuery = true)
     long countRoleAssignments(@Param("competitionId") Integer competitionId);

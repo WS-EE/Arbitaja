@@ -29,11 +29,6 @@ public interface CompetitionRepositoryPort {
 
     Competition save(@NonNull Competition competition);
 
-    /**
-     * @return true if any scoring history entry references the competition
-     */
-    boolean hasScoringHistory(@NonNull Integer id);
-
     /** Role assignments (user_role) limited to the competition. */
     long countRoleAssignments(@NonNull Integer id);
 

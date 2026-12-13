@@ -1,6 +1,6 @@
 # Database diagram
 
-Audience: developers · Describes: `app/backend/src/main/resources/db.changelog/create/changelog.xml`, `db.changelog/migration/*.xml` · Checked against code: 2026-12-12
+Audience: developers · Describes: `app/backend/src/main/resources/db.changelog/create/changelog.xml`, `db.changelog/migration/*.xml` · Checked against code: 2026-12-13
 
 `database-erd.dbml` describes every table, column and foreign key in [DBML](https://dbml.dbdiagram.io/docs/). To view it as a diagram, paste it into [dbdiagram.io](https://dbdiagram.io) or open it with any DBML viewer.
 

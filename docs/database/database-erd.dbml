@@ -2,7 +2,7 @@
 Table "user" {
   "id" INTEGER [pk, increment]
   "username" varchar [unique, not null]
-  "salted_password" varchar [note: 'bcrypt hash (BCryptPasswordEncoder(10); the seed uses crypt(..., gen_salt(\'bf\')))']
+  "salted_password" varchar [not null, note: 'bcrypt hash (BCryptPasswordEncoder(10); the seed uses crypt(..., gen_salt(\'bf\')))']
   "personal_data_id" integer
   "login_enabled" boolean [not null, default: true, note: 'false: no password login (script accounts); API keys still work']
 }
@@ -162,7 +162,7 @@ Table "competitor_competition" {
 Table "signup_user" {
   "id" INTEGER [pk, increment]
   "username" varchar [unique, not null]
-  "salted_password" varchar
+  "salted_password" varchar [not null]
   "personal_data_id" int [not null]
   "is_approved" bool [not null]
   "created_at" timestamp [not null]

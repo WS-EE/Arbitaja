@@ -18,5 +18,6 @@
     <include file="db.changelog/migration/0024-score-history-and-archiving.xml"/>
     <include file="db.changelog/migration/0023-scoring-agents.xml"/>
     <include file="db.changelog/migration/0030-agent-routing-and-competition-admin.xml"/>
+    <include file="db.changelog/migration/required-user-passwords.xml"/>
 
 </databaseChangeLog>

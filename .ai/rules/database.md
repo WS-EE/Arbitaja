@@ -28,17 +28,19 @@ app/backend/src/main/resources/db.changelog/
                                  (included after 0024, which it builds on)
   migration/0030-agent-routing-and-competition-admin.xml   spec 0030: scoring_agent.is_default, scoring_check.agent_mode,
                                  the scopable ACCESS_COMPETITION_ADMIN key for admin and organiser
+  migration/required-user-passwords.xml   user.salted_password and signup_user.salted_password NOT NULL; an old
+                                 NULL becomes '!' (never matches) with login_enabled false
 ```
 
 Rules:
 
 - **Never edit a changeset that has already been applied.** Liquibase checksums them, and startup fails on databases that already ran it. Add a new changeset instead: append it to `create/changelog.xml` for schema changes of tables the seed data doesn't touch, or to `data/seed-basic-data.xml` for seed data, using the next `seed-basic-NNN` number.
-- **A change to a table the seed data writes goes in a file under `migration/`, included after the seed data.** On a fresh database every file runs in master order, so a rename in `create/changelog.xml` would run before the seed changesets that still use the old names, and they would fail. Each migration starts with a `preConditions onFail="HALT"` check that stops with a readable message if existing data breaks the new constraints (duplicate names, `NULL`s).
+- **A change to a table the seed data writes goes in a file under `migration/`, included after the seed data.** On a fresh database every file runs in master order, so a rename in `create/changelog.xml` would run before the seed changesets that still use the old names, and they would fail. Each migration starts with a `preConditions onFail="HALT"` check that stops with a readable message if existing data breaks the new constraints (duplicate names, `NULL`s). Repair the data in the changeset instead only when the repair changes nothing users can do (as `required-user-passwords.xml` does for passwords nobody could log in with).
 - **Contexts:** `spring.liquibase.contexts` is `APP_ENVIRONMENT` (`production` by default, `dev`, `test`; `decisions/0019.*`). A changeset without a context runs everywhere: use that for anything production needs (permissions, roles, the admin, schema). Sample data gets `context="dev,test"`. Changing only a changeset's `context` attribute doesn't change its checksum. Never leave `contexts` empty: Liquibase then runs every changeset, sample accounts included.
 - The admin and competitor user changesets substitute passwords, which changes their checksum, so they carry `<validCheckSum>ANY</validCheckSum>`: a changed `ADMIN_PASSWORD` after the first start is ignored instead of stopping the backend. Add the same to any new changeset that substitutes a setting.
 - Seed passwords are hashed in SQL with `crypt('...', gen_salt('bf'))`, which needs the `pgcrypto` extension (`seed-basic-000`). Liquibase parameters `${adminUsername}`, `${adminPasswordPlain}`, `${competitorUsername}`, `${competitorPasswordPlain}` come from `application.yaml` and the env.
 - After changing the schema, update the JPA entities in **every** module that maps the table (`*/adapter/out/persistence/entity/*JpaEntity`). Several tables, such as `school`, `personal_data`, `competition` and `competitor`, are mapped separately by more than one module.
-- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-12.
+- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-13.
 - `app/docker-build/arbitaja.sql` is the **old** init script. The postgres image (`docker-build/postgres.dockerfile`) no longer copies it, so it is not applied. Don't treat it as current; Liquibase is.
 - To reset a dev DB: stop the stack and delete `app/database_data/`. Liquibase rebuilds and reseeds it on the next backend start.
 
@@ -51,7 +53,7 @@ Rules:
 ## Data model
 
 - **Identity / PAM:**
-  - `user` (username, bcrypt `salted_password`, `personal_data_id`, `login_enabled`: `false` blocks password login, for script accounts)
+  - `user` (username, bcrypt `salted_password` (`NOT NULL`), `personal_data_id`, `login_enabled`: `false` blocks password login, for script accounts)
   - `api_key` (spec 0005 phase 3, `kind` from spec 0023): personal (`score`) and agent keys. `key_hash` (SHA-256 hex, unique), `key_prefix`, optional `competition_id`, `expires_at` (required, `CHECK expires_at > created_at`), `revoked_at`, `last_used_at`, `created_by_user_id` (nullable, cleared when that user is deleted). The old `api_token` table and `user.default_token_id` were dropped. `ApiKeyJpaEntity` reads the owner's and creator's usernames through the read-only `UsernameRefJpaEntity`: a `@Formula` can't name the `"user"` table, because Hibernate prefixes quoted identifiers in formulas with the entity alias.
   - `signup_user` (pending registrations that an admin approves into users)
   - `personal_data` (full_name, email, school_id; shared by users and competitors), `school`

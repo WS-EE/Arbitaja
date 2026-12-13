@@ -181,11 +181,6 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     }
 
     @Override
-    public boolean hasScoringHistory(@NonNull Integer id) {
-        return competitionRepository.existsScoringHistoryForCompetition(id);
-    }
-
-    @Override
     public long countRoleAssignments(@NonNull Integer id) {
         return competitionRepository.countRoleAssignments(id);
     }
