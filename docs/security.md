@@ -1,11 +1,11 @@
 # Security
 
-Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-12
+Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, `AgentAccountService`, `AgentRequests`, `CheckRunControllerV2`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-12
 
 ## How requests are let in
 
 1. **Public paths** (below) need no login.
-2. **`POST /v2/scoring/history`** needs a personal API key in the `X-API-KEY` header instead of a login (see [The API keys](#the-api-keys)).
+2. **`POST /v2/scoring/history`** needs a personal API key, and **`/v2/scoring/agent/**`** an agent key, in the `X-API-KEY` header instead of a login (see [The API keys](#the-api-keys)).
 3. **Every other path** needs a login session. A request without one gets `401 {"error":"Unauthorized","message":"Authentication required"}`. It is never redirected to a login page; see `.ai/decisions/0005.*`.
 4. **Permission keys.** Most endpoints then check the user's permission keys and answer `403` if they lack them; see [admin/users-roles-permissions.md](admin/users-roles-permissions.md).
 
@@ -34,14 +34,22 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 
 ## The API keys
 
-Scores are recorded with **personal API keys** ([app/add_history.md](app/add_history.md)). There is no shared server key.
+Scores are recorded with **personal API keys** ([app/add_history.md](app/add_history.md)), and scoring agents use **agent keys** ([app/scoring-agents.md](app/scoring-agents.md)). There is no shared server key. The two kinds are separate on purpose (`.ai/decisions/0020.*`).
 
 - **Each key belongs to one user** and records scores as that user, within that user's permissions: the user needs `RECORD_SCORING_RESULTS`, checked on every request. The scoring history records who added each score.
-- **Only one endpoint.** `common/security/ApiKeyAuthenticationFilter` reads `X-API-KEY` only on `POST /v2/scoring/history`. It authenticates that one request and creates no session. On every other path the header is ignored, so a key can't log in or call anything else. That endpoint, in turn, accepts only a key: a request without one gets `401`, even with a login session.
+- **Only their own endpoints.** `common/security/ApiKeyAuthenticationFilter` reads `X-API-KEY` only on `POST /v2/scoring/history` (personal keys) and `/v2/scoring/agent/**` (agent keys). It authenticates that one request and creates no session. A key of the other kind gets `401`. On every other path the header is ignored, so a key can't log in or call anything else. Those endpoints, in turn, accept only a key: a request without one gets `401`, even with a login session.
 - **Stored as a hash.** The server keeps the SHA-256 hash of each key and its first 12 characters for display. The full key is shown once, when it is created.
 - **Bounded.** Every key expires: 90 days by default, at most 365, and each user may have 10 active keys ([operations/configuration.md](operations/configuration.md)). A key can also be limited to one competition.
 - **Who manages them.** Users with `RECORD_SCORING_RESULTS` create keys for themselves and revoke their own. Admins with `MANAGE_API_KEYS` create and revoke anyone's keys and see every key under **Admin → Users → API keys**. Creating and revoking keys is in the audit log.
 - **It stops at once** when the key is revoked or expires, when its user loses `RECORD_SCORING_RESULTS`, or when the user is deleted (their keys are deleted with them).
+- **Agent keys** are created only by registering a scoring agent (`MANAGE_SCORING_AGENTS` in the competition), with a script account that can't log in with a password and holds only `scorer` in that competition. They are always limited to the competition, expire 7 days after its end by default, and stop at once when the agent is disabled, when a call comes from outside its allowed addresses (`403`), or when a renewed key has been used. An agent key reads every check, script and expected output of its competition, so it must stay on the agent host, out of competitors' reach.
+
+## Scoring agents and checks
+
+- **Agents only connect out** (`.ai/decisions/0025.*`). The backend never runs commands and never connects into a competition network. SSH keys and passwords for competitors' machines stay in the agent's configuration and are never sent to Arbitaja. The agent checks SSH host keys as `host_key_checking` says: by default it trusts a host's first key and refuses a changed one; `strict` refuses unknown hosts, `off` checks nothing ([operations/scoring-agent.md](operations/scoring-agent.md#host-keys-and-jump-hosts), `.ai/decisions/0029.*`).
+- **Whoever can edit checks can run commands** on the agent host and, over SSH, on competitors' machines. That is why `MANAGE_SCORING_CHECKS` is its own key, every change is in the audit log with the script's SHA-256, and someone competing in the competition doesn't hold `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS` or `MANAGE_SCORING_AGENTS` there, even as an admin.
+- Run output comes from competitors' machines and is shown as plain text only (`.ai/decisions/0006.*`).
+- **Set points and Release** (`PUT`/`DELETE …/hold`) use the login session like other screens, and accept only JSON bodies, so a form on another site can't send them.
 
 ## CORS
 

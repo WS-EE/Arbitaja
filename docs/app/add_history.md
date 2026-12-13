@@ -1,6 +1,6 @@
 # Recording points from external tools
 
-Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler` · Checked against code: 2026-12-09
+Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler`, `PersonScoreHolds` · Checked against code: 2026-12-12
 
 Outside tools such as curl, Ansible and test scripts use this endpoint, so the request and response shapes below are a contract. Changing them breaks those tools.
 
@@ -24,7 +24,7 @@ Each request adds one record to the scoring history. The competitor's current sc
 
 ## Finding the IDs
 
-- **In the admin panel:** open the competition under **Admin → Competitions**. The edit pages show the IDs of its competitors and criteria.
+- **In the admin panel:** open the competition under **Admin → Competitions**. Its **Edit** page (the competition admin page) shows the IDs of its competitors and criteria on the Competitors and Criteria tabs.
 - **From the API, without logging in:**
   - `GET /api/v2/competition?search=<name>` lists competitions with their `id`, times and `competitors` (each with an `id`).
   - `GET /api/v2/competition/<id>` returns one competition.
@@ -98,11 +98,13 @@ graph TB
 | `201 Created` | the score was recorded | (no error) The body is the new history entry. |
 | `401 Unauthorized` | the `X-API-KEY` header is missing. A login session doesn't count: this endpoint takes only keys. | `A personal API key is required in the X-API-KEY header` |
 | `401 Unauthorized` | the key is wrong, revoked or expired, or its user was deleted | `The API key is unknown, revoked or expired` |
+| `401 Unauthorized` | the key is a scoring agent's key ([scoring-agents.md](scoring-agents.md)) | `This path takes a personal API key, not an agent key` |
 | `403 Forbidden` | the key is limited to another competition | `This API key is limited to competition <id>` |
 | `403 Forbidden` | the key's user doesn't have `RECORD_SCORING_RESULTS` (any more) | `Missing permission RECORD_SCORING_RESULTS in competition <id>` |
 | `400 Bad Request` | the points are below 0 or above the criterion's total | `Points given have to be between 0 and <total>` |
 | `400 Bad Request` | the points are below 0, for a criterion without a total | `Points given can't be negative` |
 | `400 Bad Request` | the competition isn't running (see below) | `Competition is not active` |
+| `409 Conflict` | the competition is archived; the key stays, but is refused there | `Competition is archived` |
 | `404 Not Found` | an ID doesn't exist | `Competition not found with id: <id>`, `Scoring criterion not found with id: <id>` or `Competitor not found with id: <id>` |
 | `404 Not Found` | the criterion isn't part of that competition | `Scoring criterion <id> is not part of competition <id>` |
 | `404 Not Found` | the competitor isn't in that competition | `Competitor <id> is not assigned to competition <id>` |
@@ -112,7 +114,9 @@ graph TB
 
 **Only the competition's criteria count.** A score is accepted only for a criterion linked to the competition. If a criterion is unlinked later, its scores stay in the history but no longer count, on the chart or in the table; linking it again brings them back.
 
-**When a competition is running.** It is running from its start time to its end time, both included, by the server's clock. Before the start or after the end, every request gets `400 Competition is not active`. Scripts that run late can't backfill scores.
+**When a competition is running.** It is running from its start time to its end time, both included, by the server's clock. Before the start or after the end, every request gets `400 Competition is not active`. Scripts that run late can't backfill scores. A competition whose scores are published normally has ended; scores sent after the end are refused anyway.
+
+**Criteria with an automatic check.** A score you send for a criterion that a scoring agent checks **holds** it for that competitor: the agent's later outcomes record nothing there, until a judge chooses **Release to agent** on the competition page ([../judge/recording-points.md](../judge/recording-points.md#automatic-checks), [decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)). The request and response don't change.
 
 ## Examples
 

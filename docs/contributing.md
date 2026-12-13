@@ -1,16 +1,17 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts) · Checked against code: 2026-12-12
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-12
 
 ## How the code is organised
 
 - **Backend:** Spring Boot 4.2 on Java 25, in `app/backend`. It is split into three modules built as ports and adapters (hexagonal):
-  - `pam`: users, signups, roles and permissions
-  - `competition`: competitions, competitors and schools
-  - `scoring`: criteria, score history and dashboards
+  - `pam`: users, signups, roles, permissions and API keys
+  - `competition`: competitions, competitors and schools, archiving and the purge
+  - `scoring`: criteria, score history, dashboards, checks and scoring agents
 
   A shared `common` package holds security, health and error handling. Architecture tests enforce the layering.
 - **Frontend:** Vue 3, TypeScript and Vite, in `app/frontend`.
+- **Scoring agent:** Go, one static binary, in `app/agent` ([operations/scoring-agent.md](operations/scoring-agent.md)). It isn't part of the compose stack.
 - **Database:** PostgreSQL. The schema is managed by Liquibase.
 
 ```mermaid
@@ -73,6 +74,16 @@ npm run build    # type-check and production build; type errors fail it
 
 There is no frontend test suite or linter.
 
+Scoring agent (from `app/agent`; Go runs in a container):
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src golang:1-bookworm go vet ./...
+docker run --rm -u 1000:1000 -e GOCACHE=/tmp/gocache -v "$PWD:/src" -w /src golang:1-bookworm go test -race ./...
+docker build -t arbitaja-agent .
+```
+
+Run the tests as a non-root user: the local-run tests skip as root. The PowerShell and cmd paths can only be checked by hand on Windows.
+
 ## Updating dependencies
 
 Dependabot opens pull requests for Maven, npm and Docker image updates against `devel`; minor and patch updates come grouped. Before merging one, run `./mvnw verify` (with a test PostgreSQL) and `npm run build`, and for an image update build both compose profiles. Take Java and Node majors only when they are LTS, and keep `java.version` in `pom.xml` and the Temurin images on the same major. TypeScript majors are ignored until `openapi-typescript` and `vue-tsc` support them. A new PostgreSQL major needs the dump and restore in [operations/maintenance.md](operations/maintenance.md#moving-from-postgresql-17-to-19).
@@ -90,6 +101,7 @@ If the endpoint must work without a login, add it to `app.public-apis`; see [sec
 - **Branches:** `feat/<issue>-<desc>`, `fix/<desc>` or `refactor/<desc>`.
 - **Commits:** start with `feat:`, `fix:`, `refacto:`, `docs:` or `maintain:`, followed by a short summary. A larger commit lists its changes in the body.
 - **Pull requests:** target **`devel`**. `main` is the release branch.
+- **Releases:** publishing a GitHub release runs `.github/workflows/agent-release.yml`, which tests the scoring agent and attaches `arbitaja-agent-linux-amd64`, `arbitaja-agent-windows-amd64.exe` and `SHA256SUMS`, built with the release tag as the agent's version ([operations/scoring-agent.md](operations/scoring-agent.md#download)). Name the tag as the version you want the agent to print.
 
 ## Agent docs and symlinks
 
