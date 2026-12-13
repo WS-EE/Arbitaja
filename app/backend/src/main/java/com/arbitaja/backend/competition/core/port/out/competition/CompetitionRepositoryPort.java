@@ -59,6 +59,7 @@ public interface CompetitionRepositoryPort {
 
     Page<DeletedCompetition> findDeleted(Pageable pageable);
 
+    /** Recorded scores, deleted ones included: they stay restorable until the purge (spec 0024). */
     long countScores(@NonNull Integer id);
 
     void markArchived(@NonNull Integer id, Integer userId, @NonNull Instant at);

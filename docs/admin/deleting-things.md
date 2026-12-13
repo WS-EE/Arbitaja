@@ -1,6 +1,6 @@
 # Deleting things
 
-Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-12
+Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-13
 
 Arbitaja **refuses** a delete that would remove recorded scores along with something else, or leave other records pointing at nothing. Nothing is deleted along with it. The app shows a message that says what is in the way, and the API answers `409 Conflict` with that message:
 
@@ -8,7 +8,7 @@ Arbitaja **refuses** a delete that would remove recorded scores along with somet
 {"error": "Domain error", "message": "School 'Tallinn Polytechnic' is used by 3 people (competitors, users or signups) and cannot be deleted. Move them to another school first."}
 ```
 
-The reason for refusing: scores are the record of a competition and can't be recreated, so a mistaken click must not destroy them. Scores are deleted only on purpose, through their own steps: [Deleting scores and competitions](#deleting-scores-and-competitions) below. See `.ai/decisions/0024.*`, `.ai/decisions/0027.*` and `.ai/decisions/0010.*`.
+The reason for refusing: scores are the record of a competition and can't be recreated, so a mistaken click must not destroy them. Scores are deleted only on purpose, through their own steps: [Deleting scores and competitions](#deleting-scores-and-competitions) below. **Deleted scores count as recorded scores** in every refusal below until the purge removes them, because a restore puts them back with their competitor, criterion, competition and recording user. See `.ai/decisions/0024.*`, `.ai/decisions/0027.*` and `.ai/decisions/0010.*`.
 
 ## What is refused, and what to do
 

@@ -1,6 +1,6 @@
 # Scoring agents: the agent API
 
-Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `app/agent/` · Checked against code: 2026-12-12
+Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `app/agent/` · Checked against code: 2026-12-13
 
 A **scoring agent** runs a competition's checks inside the competition network and reports the outcomes to Arbitaja, which turns them into scores. Arbitaja ships one agent ([`app/agent/`](../../app/agent/), how to run it: [operations/scoring-agent.md](../operations/scoring-agent.md)), but any program that follows this page can be an agent, for example an Ansible playbook.
 
@@ -61,7 +61,7 @@ The agent only connects out: to Arbitaja's `/api/` over HTTPS, and to targets ov
 An agent authenticates every request with its **agent key** in the `X-API-KEY` header. The key is created when someone with `MANAGE_SCORING_AGENTS` registers the agent on the competition admin page (**Agents** tab, `/competition-admin/<id>`), and shown once.
 
 - An agent key works only on `/api/v2/scoring/agent/**`, and a personal key only on `POST /api/v2/scoring/history`. Either kind on the other's path gets `401`, and so does a login session ([decision 0020](../../.ai/decisions/0020.accepted.two-kinds-of-api-keys.md)).
-- Registering creates a script account `agent-<competition id>-<agent name>` that can't log in with a password, with the `scorer` role in that competition only. Renaming the agent renames the account; its key keeps working. Taking that role away, disabling the agent or revoking the key stops the agent at once (`403` or `401`).
+- Registering creates a script account `agent-<competition id>-<agent name>` that can't log in with a password, with the `scorer` role in that competition only. Registering needs only `MANAGE_SCORING_AGENTS`, not `RECORD_SCORING_RESULTS` (organisers register agents but don't record points): the account can't log in and its key works only on this API. Renaming the agent renames the account; its key keeps working. Taking that role away, disabling the agent or revoking the key stops the agent at once (`403` or `401`).
 - The key expires 7 days after the competition's end time by default. **New key** gives a new one; the old one stops working once the agent has used the new one.
 - With **allowed addresses** (CIDR ranges) set, calls from other addresses get `403`. Arbitaja checks the client address its own reverse proxy reports (`X-Forwarded-For`, spec 0021): usually the competition network's public (NAT) address, or the web proxy's when the agent uses one. Allow that address, not the agent host's private one.
 - The assignment holds every check, script and expected output of the competition. Keep the key on the agent host, out of competitors' reach.

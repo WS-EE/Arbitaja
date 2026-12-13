@@ -209,6 +209,28 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
     }
 
     @Test
+    void deletedScoresStillKeepWhatTheyReferToUntilThePurge() throws Exception {
+        int id = addAndGetId(4);
+        int userId = fixture.noRolesUser();
+        // The fixture's user has no password, which PAM's user model refuses; every account the app creates has one.
+        jdbc.update("UPDATE \"user\" SET salted_password = 'unused' WHERE id = ?", userId);
+        jdbc.update("UPDATE scoring_history SET added_by_user_id = ? WHERE id = ?", userId, id);
+        mockMvc.perform(delete(BASE + "/{id}", competitionId, id)).andExpect(status().isOk());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_history WHERE id = ?", Integer.class, id));
+
+        // A restore puts the row back with its foreign keys, so none of them may be gone by then.
+        mockMvc.perform(delete("/v2/user/{id}", userId)).andExpect(status().isConflict());
+        mockMvc.perform(delete("/v2/competitor/{id}", competitorId)).andExpect(status().isConflict());
+        mockMvc.perform(delete("/v2/scoring/criteria/{id}", criterionId)).andExpect(status().isConflict());
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("Archive it first")));
+        mockMvc.perform(post(BASE + "/restore", competitionId).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("ids", List.of(id)))))
+            .andExpect(status().isOk());
+    }
+
+    @Test
     void deletingByFilterChecksTheCount() throws Exception {
         addAndGetId(1);
         addAndGetId(2);

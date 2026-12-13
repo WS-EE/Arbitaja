@@ -13,7 +13,7 @@ import java.util.List;
 public interface ScoringCriterionJpaRepository extends JpaRepository<ScoringCriterionJpaEntity, Integer> {
     Page<ScoringCriterionJpaEntity> findByNameContainingIgnoreCase(String search, Pageable pageable);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history sh WHERE sh.scoring_criteria_id = :criterionId)",
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history WHERE scoring_criteria_id = :criterionId UNION ALL SELECT 1 FROM scoring_history_deleted WHERE scoring_criteria_id = :criterionId)",
         nativeQuery = true)
     boolean existsScoringHistoryForCriterion(@Param("criterionId") Integer criterionId);
 

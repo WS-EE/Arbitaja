@@ -698,6 +698,24 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
     }
 
     @Test
+    void anOrganiserRegistersAgentsWithoutRecordingScoresAndPamRefusalsKeepTheirStatus() throws Exception {
+        int userId = fixture.noRolesUser();
+        jdbc.update("INSERT INTO user_role (user_id, role_id, competition_id) SELECT ?, id, ? FROM role WHERE name = 'organiser'",
+            userId, competitionId);
+        var organiser = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+            .user(E2EFixture.NO_ROLES_USER);
+
+        mockMvc.perform(post(BASE + "/agents", competitionId).with(organiser)
+                .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("name", "organisers"))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.agent.username").value("agent-" + competitionId + "-organisers"));
+        // The setUp agent's account name is taken: PAM refuses it, and the answer is 409, not 500.
+        mockMvc.perform(post(BASE + "/agents", competitionId).with(organiser)
+                .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("name", "lab"))))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void theAgentListShowsKeysWithoutSecrets() throws Exception {
         mockMvc.perform(get(BASE + "/agents", competitionId))
             .andExpect(jsonPath("$[0].keys[0].key_prefix").exists())

@@ -35,7 +35,10 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
            "ORDER BY cc.competition.startTime DESC")
     List<CompetitionJpaEntity> findByCompetitorId(@Param("competitorId") Integer competitorId);
 
-    @Query(value = "SELECT COUNT(*) FROM scoring_history WHERE competition_id = :competitionId", nativeQuery = true)
+    @Query(value = """
+        SELECT (SELECT COUNT(*) FROM scoring_history WHERE competition_id = :competitionId)
+             + (SELECT COUNT(*) FROM scoring_history_deleted WHERE competition_id = :competitionId)""",
+        nativeQuery = true)
     long countScores(@Param("competitionId") Integer competitionId);
 
     @Query(value = """

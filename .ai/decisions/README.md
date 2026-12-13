@@ -79,3 +79,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0030 | A check's own agent wins; otherwise each competitor's own agent, then the competition's first agent | superseded by 0032 |
 | 0031 | Organisers open a competition admin page with a scopable key, not the admin panel | accepted |
 | 0032 | Each check says how its agent is picked, and a competition has a chosen default agent | accepted |
+| 0033 | Registering a scoring agent needs `MANAGE_SCORING_AGENTS`, not the keys of `scorer` | accepted |

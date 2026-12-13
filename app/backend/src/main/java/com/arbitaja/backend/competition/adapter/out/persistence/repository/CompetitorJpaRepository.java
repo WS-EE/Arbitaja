@@ -29,7 +29,7 @@ public interface CompetitorJpaRepository extends JpaRepository<CompetitorJpaEnti
            "OR LOWER(pd.fullName) LIKE LOWER(CONCAT('%', :search, '%')))")
     Page<CompetitorJpaEntity> findBySearchTerm(@Param("search") String search, Pageable pageable);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history sh WHERE sh.competitor_id = :competitorId)",
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history WHERE competitor_id = :competitorId UNION ALL SELECT 1 FROM scoring_history_deleted WHERE competitor_id = :competitorId)",
         nativeQuery = true)
     boolean existsScoringHistoryForCompetitor(@Param("competitorId") Integer competitorId);
 

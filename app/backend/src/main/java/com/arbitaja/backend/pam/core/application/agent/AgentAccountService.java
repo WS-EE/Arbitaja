@@ -5,6 +5,7 @@ import com.arbitaja.backend.pam.core.application.access.CurrentActor;
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
+import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
 import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.ApiKey;
@@ -18,7 +19,6 @@ import com.arbitaja.backend.pam.core.domain.model.User;
 import com.arbitaja.backend.pam.core.port.in.agent.ManageAgentAccountsUseCase;
 import com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort;
-import com.arbitaja.backend.pam.core.port.out.permission.PermissionRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.RoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
@@ -55,7 +55,6 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     private final PersonalDataRepositoryPort personalDataRepository;
     private final RoleRepositoryPort roleRepository;
     private final UserRoleRepositoryPort userRoleRepository;
-    private final PermissionRepositoryPort permissionRepository;
     private final ApiKeyRepositoryPort apiKeys;
     private final CompetitionScopePort competitionScope;
     private final PasswordEncoderPort passwordEncoder;
@@ -75,8 +74,11 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
         Role scorer = roleRepository.findByName(SCORER_ROLE)
             .orElseThrow(() -> EntityNotFoundException.roleByName(SCORER_ROLE));
-        // Escalation rule: the actor must hold what the assignment gives, in that competition.
-        rules.assertActorHolds(actor, permissionRepository.findScopableKeysOfRole(scorer.getId()),
+        // Not the escalation rule (holding every key of `scorer`): organisers register agents without
+        // recording scores themselves (decisions/0023, 0033). The account can't log in, and its only keys
+        // are agent keys, which work only on the agent API (decisions/0020), so it reports outcomes of the
+        // competition's checks and nothing else. Who may manage agents there may create it.
+        rules.assertActorHolds(actor, List.of(PermissionCode.MANAGE_SCORING_AGENTS.name()),
             "register a scoring agent in '" + competitionName + "'", competitionId);
 
         String username = USERNAME_PREFIX + competitionId + "-" + agentName;

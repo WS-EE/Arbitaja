@@ -36,7 +36,7 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, Integer>
     @Query(value = "SELECT name FROM competition WHERE organizer_id = :userId ORDER BY name", nativeQuery = true)
     List<String> findOrganizedCompetitionNames(@Param("userId") Integer userId);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history WHERE added_by_user_id = :userId)", nativeQuery = true)
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history WHERE added_by_user_id = :userId UNION ALL SELECT 1 FROM scoring_history_deleted WHERE added_by_user_id = :userId)", nativeQuery = true)
     boolean existsScoringHistoryAddedBy(@Param("userId") Integer userId);
 }
 
