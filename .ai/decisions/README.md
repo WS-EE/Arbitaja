@@ -82,3 +82,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0033 | Registering a scoring agent needs `MANAGE_SCORING_AGENTS`, not the keys of `scorer` | accepted |
 | 0034 | Dependabot follows our version policy; backend images build on the JDK image with the Maven wrapper | accepted |
 | 0035 | Competitors link to users explicitly and keep their data in published competitions | accepted |
+| 0036 | Always-loaded agent docs stay small; reasons live in decision records | accepted |
