@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0030: each check chooses how its agent is picked, a competition has a chosen default agent, and
+    organisers open the competition admin page with the scopable ACCESS_COMPETITION_ADMIN.
+    Existing checks keep their behaviour: a check with an agent uses it, one without uses the competitor's
+    default agent (else the competition's), and the first agent of each competition becomes its default.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="0030-01-default-agent-and-agent-mode" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE scoring_agent ADD COLUMN is_default boolean NOT NULL DEFAULT false;
+            UPDATE scoring_agent a SET is_default = true
+              WHERE a.id = (SELECT MIN(b.id) FROM scoring_agent b WHERE b.competition_id = a.competition_id);
+            CREATE UNIQUE INDEX scoring_agent_one_default ON scoring_agent (competition_id) WHERE is_default;
+
+            ALTER TABLE scoring_check ADD COLUMN agent_mode varchar(32) NOT NULL DEFAULT 'competitor_default';
+            UPDATE scoring_check SET agent_mode = 'agent' WHERE agent_id IS NOT NULL;
+            ALTER TABLE scoring_check
+              ADD CONSTRAINT scoring_check_agent_mode_check
+                CHECK (agent_mode IN ('competition_default', 'competitor_default', 'agent')),
+              ADD CONSTRAINT scoring_check_agent_mode_agent
+                CHECK ((agent_mode = 'agent') = (agent_id IS NOT NULL));
+        </sql>
+    </changeSet>
+
+    <changeSet id="0030-02-competition-admin-permission" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('ACCESS_COMPETITION_ADMIN', 'Access the competition admin page', 'access', 'competition_admin', true,
+               'Open the admin page of the competitions where it is held, to set up checks and agents. What can be changed there needs its own keys.')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name IN ('admin', 'organiser') AND p.key = 'ACCESS_COMPETITION_ADMIN'
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

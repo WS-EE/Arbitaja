@@ -1,6 +1,6 @@
 # Arbitaja documentation
 
-Audience: everyone · Describes: this folder · Checked against code: 2026-12-06
+Audience: everyone · Describes: this folder · Checked against code: 2026-12-12
 
 These pages describe what Arbitaja does and how to use, run and connect to it. People read them, and so do the coding agents that work on this repository: the agent rules in `.ai/rules/` link here instead of repeating the same facts. Each fact is kept in one place.
 
@@ -10,15 +10,17 @@ How the code is built and how to change it is in [`AGENTS.md`](../AGENTS.md) and
 
 | Page | For | Covers |
 | :--- | :--- | :--- |
-| [admin/running-a-competition.md](admin/running-a-competition.md) | admins | setting up a competition from start to finish; what the public sees and when |
+| [admin/running-a-competition.md](admin/running-a-competition.md) | admins | setting up a competition from start to finish; what the public sees and when; automatic checks; archiving and deleting |
 | [admin/users-roles-permissions.md](admin/users-roles-permissions.md) | admins | signups, users, roles, and what each permission key allows |
-| [admin/deleting-things.md](admin/deleting-things.md) | admins | which deletes are refused, the message for each, and what to do instead |
-| [judge/recording-points.md](judge/recording-points.md) | judges | how points get recorded and how to check them |
+| [admin/deleting-things.md](admin/deleting-things.md) | admins | which deletes are refused, the message for each, what to do instead; deleting scores and competitions |
+| [judge/recording-points.md](judge/recording-points.md) | judges | how points get recorded, corrected and checked; the score history and Checks tabs |
 | [app/add_history.md](app/add_history.md) | automation authors | recording points from curl, Ansible or scripts: `POST /api/v2/scoring/history` |
+| [app/scoring-agents.md](app/scoring-agents.md) | agent authors, reviewers | the scoring agent API (`/api/v2/scoring/agent/…`): assignments, outcomes and their rules |
 | [operations/configuration.md](operations/configuration.md) | operators | every `.env` and backend setting |
 | [operations/deployment.md](operations/deployment.md) | operators | dev and prod profiles, routing, the SSL reverse proxy, health checks |
-| [operations/maintenance.md](operations/maintenance.md) | operators | backups, upgrades, logs, changing passwords and keys |
-| [security.md](security.md) | operators, reviewers | public paths, cookies, the API key, CORS, what to change before going live |
+| [operations/maintenance.md](operations/maintenance.md) | operators | backups, upgrades, logs, the purge of deleted data, changing passwords and keys |
+| [operations/scoring-agent.md](operations/scoring-agent.md) | operators | installing, configuring and running the scoring agent in the competition network |
+| [security.md](security.md) | operators, reviewers | public paths, cookies, personal and agent API keys, scoring agents, CORS, what to change before going live |
 | [troubleshooting.md](troubleshooting.md) | everyone | common errors and what they mean |
 | [database/README.md](database/README.md) | developers | the database diagram (`database-erd.dbml`) and how it is kept up to date |
 | [contributing.md](contributing.md) | developers | branches, commits, pull requests, tests |

@@ -97,7 +97,7 @@ public class E2EFixture {
      */
     public int noRolesUser() {
         jdbc.update("""
-            INSERT INTO "user" (username, salted_password, login_enabled) VALUES (?, NULL, false)
+            INSERT INTO "user" (username, salted_password, login_enabled) VALUES (?, '!', false)
             ON CONFLICT (username) DO NOTHING""", NO_ROLES_USER);
         int id = jdbc.queryForObject("SELECT id FROM \"user\" WHERE username = ?", Integer.class, NO_ROLES_USER);
         Integer roles = jdbc.queryForObject("SELECT COUNT(*) FROM user_role WHERE user_id = ?", Integer.class, id);

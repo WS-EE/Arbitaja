@@ -28,9 +28,10 @@ public class CompetitionScopePersistenceAdapter implements CompetitionScopePort 
 
     private final EntityManager entityManager;
 
+    /** Deleted competitions (spec 0024) don't exist for access purposes: no scope reaches them. */
     @Override
     public Optional<String> findCompetitionName(@NonNull Integer competitionId) {
-        List<?> names = entityManager.createNativeQuery("SELECT name FROM competition WHERE id = :id")
+        List<?> names = entityManager.createNativeQuery("SELECT name FROM competition WHERE id = :id AND deleted_at IS NULL")
             .setParameter("id", competitionId)
             .getResultList();
         return names.stream().findFirst().map(name -> name == null ? "#" + competitionId : name.toString());

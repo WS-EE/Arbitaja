@@ -29,7 +29,7 @@ public class CompetitionMembershipPersistenceAdapter implements CompetitionMembe
 
     @Override
     public boolean isCompetitorInCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId) {
-        CompetitionJpaEntity competition = competitionRepository.findById(competitionId).orElse(null);
+        CompetitionJpaEntity competition = competitionRepository.findByIdAndDeletedAtIsNull(competitionId).orElse(null);
         CompetitorJpaEntity competitor = competitorRepository.findById(competitorId).orElse(null);
         if (competition == null || competitor == null) {
             return false;
@@ -39,7 +39,7 @@ public class CompetitionMembershipPersistenceAdapter implements CompetitionMembe
 
     @Override
     public void addCompetitorToCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId) {
-        CompetitionJpaEntity competition = competitionRepository.findById(competitionId)
+        CompetitionJpaEntity competition = competitionRepository.findByIdAndDeletedAtIsNull(competitionId)
             .orElseThrow(() -> new IllegalArgumentException("Competition not found with id: " + competitionId));
         CompetitorJpaEntity competitor = competitorRepository.findById(competitorId)
             .orElseThrow(() -> new IllegalArgumentException("Competitor not found with id: " + competitorId));
@@ -52,7 +52,7 @@ public class CompetitionMembershipPersistenceAdapter implements CompetitionMembe
 
     @Override
     public void removeCompetitorFromCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId) {
-        CompetitionJpaEntity competition = competitionRepository.findById(competitionId)
+        CompetitionJpaEntity competition = competitionRepository.findByIdAndDeletedAtIsNull(competitionId)
             .orElseThrow(() -> new IllegalArgumentException("Competition not found with id: " + competitionId));
         CompetitorJpaEntity competitor = competitorRepository.findById(competitorId)
             .orElseThrow(() -> new IllegalArgumentException("Competitor not found with id: " + competitorId));

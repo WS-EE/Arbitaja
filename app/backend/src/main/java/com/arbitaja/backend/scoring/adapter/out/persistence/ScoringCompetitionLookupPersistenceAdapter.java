@@ -22,11 +22,11 @@ public class ScoringCompetitionLookupPersistenceAdapter implements ScoringCompet
 
     @Override
     public Optional<ScoringCompetition> findById(@NonNull Integer competitionId) {
-        return repository.findById(competitionId).map(mapper::toDomain);
+        return repository.findByIdAndDeletedAtIsNull(competitionId).map(mapper::toDomain);
     }
 
     @Override
     public boolean existsById(@NonNull Integer competitionId) {
-        return repository.existsById(competitionId);
+        return repository.existsByIdAndDeletedAtIsNull(competitionId);
     }
 }

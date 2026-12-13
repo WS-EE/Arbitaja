@@ -34,5 +34,10 @@ public interface CompetitorRepositoryPort {
      * Deletes the competitor, its competition memberships and its scoring group structures.
      */
     void deleteById(@NonNull Integer id);
-}
 
+    /**
+     * Purge (spec 0024): removes the given competitors that are in no competition and have no scores anywhere,
+     * with their personal data unless a user or signup shares it. Returns how many competitors went.
+     */
+    long purgeUnused(@NonNull java.util.Collection<Integer> competitorIds);
+}

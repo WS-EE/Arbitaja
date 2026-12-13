@@ -29,9 +29,9 @@ class ScoringPersistenceMapperTest {
     void scoringCriterionRoundTripsThroughMapper() {
         ScoringCriterion domain = ScoringCriterion.builder()
             .id(1).name("speed").description("desc")
-            .manual(true).totalPoints(10.0).generalized(false)
-            .expectedResult("expected").template(false)
-            .visibilityLevel(2).scoringHostId(3).criteriaTemplateId(4)
+            .manual(true).totalPoints(10.0)
+            .expectedResult("expected")
+            .visibilityLevel(2)
             .build();
 
         ScoringCriterionJpaEntity entity = mapper.toEntity(domain);

@@ -1,0 +1,53 @@
+# Builds the scoring agent (app/agent) for a GitHub release and attaches the binaries to it (spec 0023).
+# The agent gets the release tag as its version (arbitaja-agent -version), so it matches the server release.
+# Run it by hand for an existing release with "Run workflow" and the tag.
+name: Agent release binaries
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of an existing release
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/agent/go.mod
+          cache-dependency-path: app/agent/go.sum
+
+      - name: Test
+        working-directory: app/agent
+        run: go vet ./... && go test ./...
+
+      - name: Build
+        working-directory: app/agent
+        run: |
+          mkdir -p dist
+          build() {
+            CGO_ENABLED=0 GOOS="$1" GOARCH=amd64 go build -trimpath \
+              -ldflags "-s -w -X main.version=${TAG}" -o "dist/$2" ./cmd/arbitaja-agent
+          }
+          build linux arbitaja-agent-linux-amd64
+          build windows arbitaja-agent-windows-amd64.exe
+          cd dist && sha256sum arbitaja-agent-* > SHA256SUMS && cat SHA256SUMS
+
+      - name: Attach to the release
+        working-directory: app/agent/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" arbitaja-agent-linux-amd64 arbitaja-agent-windows-amd64.exe SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

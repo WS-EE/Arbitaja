@@ -1,0 +1,32 @@
+package com.arbitaja.backend.scoring.core.domain.enums;
+
+/**
+ * Audit actions the scoring module writes (specs 0023 and 0024). The names match PAM's
+ * {@code AuditAction}, which stores them by name: never rename one.
+ */
+public enum ScoringAuditAction {
+    SCORE_ADDED_IN_APP,
+    SCORE_CORRECTED,
+    SCORES_DELETED,
+    SCORES_RESTORED,
+    DELETED_DATA_PURGED,
+    SCORING_AGENT_REGISTERED,
+    SCORING_AGENT_CHANGED,
+    SCORING_AGENT_KEY_RENEWED,
+    SCORING_AGENT_DELETED,
+    SCORING_CHECK_CREATED,
+    SCORING_CHECK_CHANGED,
+    SCORING_CHECK_DELETED,
+    CHECK_SCRIPT_CREATED,
+    CHECK_SCRIPT_CHANGED,
+    CHECK_SCRIPT_DELETED,
+    TARGET_HOST_CREATED,
+    TARGET_HOST_CHANGED,
+    TARGET_HOST_DELETED,
+    COMPETITOR_VARIABLES_CHANGED,
+    SCORE_HELD,
+    SCORE_RELEASED,
+    AGENT_SCORING_CLOSED,
+    AGENT_SCORING_REOPENED,
+    COMPETITOR_AGENT_CHANGED
+}

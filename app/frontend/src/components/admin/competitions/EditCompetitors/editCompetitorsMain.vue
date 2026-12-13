@@ -7,6 +7,8 @@ import { useRoute } from 'vue-router';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter();
+// Embedded in the competition admin page's tab (spec 0030): no heading and no Go Back button.
+const props = defineProps<{ embedded?: boolean }>()
 import { apiClient, CompetitionResponse, CompetitorResponse } from '@/services/api'
 
 // Import components
@@ -91,8 +93,10 @@ const onTableChanged = () => {
         </div>
         <div v-else class="container">
             <!-- Header of the html -->
-            <h1>Competition: {{ competition.name }}</h1>
-            <p>Organizer: <b>{{ competition.organizer?.full_name }}</b></p>
+            <template v-if="!props.embedded">
+                <h1>Competition: {{ competition.name }}</h1>
+                <p>Organizer: <b>{{ competition.organizer?.full_name }}</b></p>
+            </template>
             
             <!-- Buttons for action of adding -->
              <div class="row">
@@ -135,7 +139,7 @@ const onTableChanged = () => {
         </div>
     </div>
     <!-- Action Buttons -->
-    <div class="container d-flex justify-content-end align-items-end pt-3 pb-4 mb-3">
+    <div v-if="!props.embedded" class="container d-flex justify-content-end align-items-end pt-3 pb-4 mb-3">
         <button @click="router.back()" class="btn btn-outline-dark me-3">Go Back</button>
     </div>
 </template>

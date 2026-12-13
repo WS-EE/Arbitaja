@@ -34,4 +34,38 @@ public class EntityNotFoundException extends DomainException {
             "Competitor " + competitorId + " is not assigned to competition " + competitionId
         );
     }
+
+    public static EntityNotFoundException score(Integer competitionId, Integer scoreId) {
+        return new EntityNotFoundException("Score " + scoreId + " not found in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException deletedScore(Integer competitionId, Integer scoreId) {
+        return new EntityNotFoundException("Deleted score " + scoreId + " not found in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException agent(Integer competitionId, Integer agentId) {
+        return new EntityNotFoundException("Scoring agent " + agentId + " not found in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException targetHost(Integer competitionId, Integer hostId) {
+        return new EntityNotFoundException("Target host " + hostId + " not found in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException script(Integer competitionId, Integer scriptId) {
+        return new EntityNotFoundException("Script " + scriptId + " not found in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException check(Integer competitionId, Integer checkId) {
+        return new EntityNotFoundException("Check " + checkId + " not found in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException noCheck(Integer competitionId, Integer criterionId) {
+        return new EntityNotFoundException(
+            "Scoring criterion " + criterionId + " has no check in competition " + competitionId);
+    }
+
+    public static EntityNotFoundException noHold(Integer competitorId, Integer criterionId) {
+        return new EntityNotFoundException(
+            "No judge holds the score of competitor " + competitorId + " for criterion " + criterionId);
+    }
 }

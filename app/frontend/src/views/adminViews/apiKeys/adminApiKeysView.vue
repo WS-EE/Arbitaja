@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
 import { onMounted, ref } from 'vue';
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert';
 import { usePagedList } from '@/composables/usePagedList';
@@ -60,7 +61,7 @@ onMounted(load);
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
         <div v-if="isLoading" class="text-center p-4">Loading...</div>
         <div v-else>
-            <table class="table align-middle">
+            <DataTable>
                 <thead>
                     <tr>
                         <th>Owner</th>
@@ -97,7 +98,7 @@ onMounted(load);
                         </td>
                     </tr>
                 </tbody>
-            </table>
+            </DataTable>
 
             <PaginationControls
                 :page="page"

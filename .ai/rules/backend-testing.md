@@ -60,4 +60,4 @@ Every E2E test makes the rows it uses, so the suite passes against any migrated 
 
 ## CI
 
-No CI workflow runs tests.
+No CI workflow runs the backend or frontend tests. `.github/workflows/agent-release.yml` runs the agent's `go vet` and `go test` only when a release is published, before building its binaries.

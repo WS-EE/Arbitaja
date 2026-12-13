@@ -71,10 +71,10 @@ class ScoringCriterionControllerV2IT {
         ScoringCriterion criterion1 = ScoringCriterion.builder().id(1).name("speed").totalPoints(10.0).build();
         ScoringCriterion criterion2 = ScoringCriterion.builder().id(2).name("accuracy").totalPoints(5.0).build();
         ScoringCriterionResponse response1 = new ScoringCriterionResponse(
-            1, "speed", null, null, 10.0, null, null, null, null, null, null
+            1, "speed", null, null, 10.0, null, null
         );
         ScoringCriterionResponse response2 = new ScoringCriterionResponse(
-            2, "accuracy", null, null, 5.0, null, null, null, null, null, null
+            2, "accuracy", null, null, 5.0, null, null
         );
         Pageable pageable = PageRequest.of(0, 20);
 
@@ -95,7 +95,7 @@ class ScoringCriterionControllerV2IT {
     void getAllPagedWithSearchFiltersResults() throws Exception {
         ScoringCriterion criterion = ScoringCriterion.builder().id(1).name("speed").totalPoints(10.0).build();
         ScoringCriterionResponse response = new ScoringCriterionResponse(
-            1, "speed", null, null, 10.0, null, null, null, null, null, null
+            1, "speed", null, null, 10.0, null, null
         );
         Pageable pageable = PageRequest.of(0, 20);
 
@@ -113,7 +113,7 @@ class ScoringCriterionControllerV2IT {
     void getByIdReturnsMappedResponse() throws Exception {
         ScoringCriterion criterion = ScoringCriterion.builder().id(7).name("ssh").totalPoints(5.0).build();
         ScoringCriterionResponse response = new ScoringCriterionResponse(
-            7, "ssh", null, null, 5.0, null, null, null, null, null, null
+            7, "ssh", null, null, 5.0, null, null
         );
         when(getScoringCriterionUseCase.getScoringCriterionById(7)).thenReturn(criterion);
         when(mapper.toResponse(criterion)).thenReturn(response);
@@ -138,7 +138,7 @@ class ScoringCriterionControllerV2IT {
     void getByCompetitionReturnsMappedCollection() throws Exception {
         ScoringCriterion criterion = ScoringCriterion.builder().id(7).name("ssh").totalPoints(5.0).build();
         ScoringCriterionResponse response = new ScoringCriterionResponse(
-            7, "ssh", null, null, 5.0, null, null, null, null, null, null
+            7, "ssh", null, null, 5.0, null, null
         );
         when(getScoringCriterionUseCase.getScoringCriteriaForCompetition(1)).thenReturn(List.of(criterion));
         when(mapper.toResponse(criterion)).thenReturn(response);
@@ -151,14 +151,14 @@ class ScoringCriterionControllerV2IT {
     @Test
     void createReturnsMappedResponse() throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            "speed", null, true, 10.0, null, null, null, null, null, null, null
+            "speed", null, true, 10.0, null, null, null
         );
         ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command =
             ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder()
                 .name("speed").manual(true).totalPoints(10.0).build();
         ScoringCriterion saved = ScoringCriterion.builder().id(11).name("speed").manual(true).totalPoints(10.0).build();
         ScoringCriterionResponse response = new ScoringCriterionResponse(
-            11, "speed", null, true, 10.0, null, null, null, null, null, null
+            11, "speed", null, true, 10.0, null, null
         );
 
         when(mapper.toCommand(any(ScoringCriterionUpsertRequest.class))).thenReturn(command);
@@ -175,7 +175,7 @@ class ScoringCriterionControllerV2IT {
     @Test
     void updateMapsEntityNotFoundTo404() throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            "speed", null, null, 10.0, null, null, null, null, null, null, null
+            "speed", null, null, 10.0, null, null, null
         );
         ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command =
             ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder()

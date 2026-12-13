@@ -1,6 +1,6 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change) · Checked against code: 2026-12-12
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-12
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
@@ -87,12 +87,22 @@ docker logs -f postgresql
 
 When the app shows "An unexpected error occurred", the backend log has the real cause and the stack trace.
 
+## The purge of deleted data
+
+Deleting a competition that has scores, or deleting scores, doesn't remove them at once (spec 0024, `decisions/0027.*`). Deleted score rows wait in `scoring_history_deleted` and can be restored on the competition's **Score history** tab; a deleted competition waits under **Admin → Competitions → Deleted** with everything it had. Rules and permissions are in [../admin/deleting-things.md](../admin/deleting-things.md).
+
+Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend removes for good what was deleted more than `DELETED_DATA_RETENTION_DAYS` days ago (default 90, [configuration.md](configuration.md#optional-backend-settings)): the deleted score rows, and each deleted competition with its scores, checks, scoring agents and their accounts and keys, role assignments, and the competitors and criteria no other competition uses. Every purge is in the audit log (`DELETED_DATA_PURGED`). A failed run is logged and tried again the next day.
+
+- **Backups keep deleted data.** A `pg_dump` taken before the purge still holds it; restoring that dump brings it back, and the next purge removes it again if it is still old enough.
+- **To remove something sooner**, lower `DELETED_DATA_RETENTION_DAYS` and restart the backend; the next daily run uses the new value. There is no button to purge at once.
+
 ## Changing passwords and keys
 
 | What | How |
 | :--- | :--- |
 | A user's password, including the admin's | In the app: the user's profile page, or **Admin → Users** with `MANAGE_USERS`. Changing `ADMIN_PASSWORD` in `.env` after the first start does nothing. |
 | A personal API key | Keys expire (90 days by default). To rotate one without downtime, create a new key on the profile (or, for a script account, on its page under **Admin → Users**), switch the script to it, then revoke the old key. Revoke a leaked key at once; **Admin → Users → API keys** lists every key. See [../app/add_history.md](../app/add_history.md). |
+| A scoring agent's key | On the competition admin page (**Edit** in **Admin → Competitions**) → **Agents** → **New key** (`MANAGE_SCORING_AGENTS`). Put the new key into the agent's configuration and restart it; the old key stops working the first time the new one is used. Agent keys expire 7 days after the competition's end time. See [scoring-agent.md](scoring-agent.md). |
 | `APP_REMEMBER_ME_KEY` | Edit `.env` (at least 32 random characters, `openssl rand -base64 48`) and restart the backend. Existing "remember me" cookies stop working, so users log in again. |
 | `POSTGRES_PASSWORD` | The database sets it only on first creation. Change it inside the database first (`docker exec -it postgresql psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`), then in `.env`, then restart the backend. |
 

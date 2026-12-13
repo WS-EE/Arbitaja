@@ -3,6 +3,7 @@ package com.arbitaja.backend.competition.adapter.in.web.competition;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.CompetitionUpsertRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.OverwriteCompetitionCompetitorsRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.CompetitionResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.DeletedCompetitionResponse;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.GeneralMessageResponse;
 import com.arbitaja.backend.competition.adapter.in.web.annotations.RequiresCompetitionPermission;
 import com.arbitaja.backend.competition.adapter.util.CompetitionWebMapper;
@@ -136,10 +137,54 @@ public class CompetitionControllerV2 {
 
     @DeleteMapping("/{id}")
     @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITIONS)
+    @Operation(summary = "Delete a competition",
+        description = "Without scores it is removed at once. With scores it must be archived, needs "
+            + "DELETE_SCORING_RESULTS as well, and is only marked deleted until the purge.")
     public ResponseEntity<GeneralMessageResponse> deleteCompetition(@PathVariable Integer id) {
         log.info("Deleting competition id: {}", id);
-        manageCompetitionUseCase.deleteCompetition(id);
+        manageCompetitionUseCase.deleteCompetition(id, currentUsername());
         return ResponseEntity.ok(new GeneralMessageResponse("Competition deleted successfully"));
+    }
+
+    @PostMapping("/{id}/archive")
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.ARCHIVE_COMPETITIONS, competitionParam = "id")
+    @Operation(summary = "Archive a competition",
+        description = "Makes an ended competition with published scores read-only.")
+    public ResponseEntity<CompetitionResponse> archiveCompetition(@PathVariable Integer id) {
+        log.info("Archiving competition id: {}", id);
+        return ResponseEntity.ok(mapper.toResponse(manageCompetitionUseCase.archiveCompetition(id, currentUsername()),
+            viewer()));
+    }
+
+    @PostMapping("/{id}/unarchive")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.UNARCHIVE_COMPETITIONS)
+    @Operation(summary = "Unarchive a competition", description = "Makes an archived competition changeable again.")
+    public ResponseEntity<CompetitionResponse> unarchiveCompetition(@PathVariable Integer id) {
+        log.info("Unarchiving competition id: {}", id);
+        return ResponseEntity.ok(mapper.toResponse(manageCompetitionUseCase.unarchiveCompetition(id), viewer()));
+    }
+
+    @GetMapping("/deleted")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.RESTORE_COMPETITIONS)
+    @Operation(summary = "List deleted competitions",
+        description = "Deleted competitions, newest deletion first, with their score counts and purge dates.")
+    public ResponseEntity<PagedResponse<DeletedCompetitionResponse>> getDeletedCompetitions(
+        @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(PagedResponse.from(
+            getCompetitionUseCase.getDeletedCompetitions(pageable).map(mapper::toDeletedResponse)));
+    }
+
+    @PostMapping("/{id}/restore")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.RESTORE_COMPETITIONS)
+    @Operation(summary = "Restore a deleted competition", description = "Brings it back archived, with everything it had.")
+    public ResponseEntity<CompetitionResponse> restoreCompetition(@PathVariable Integer id) {
+        log.info("Restoring competition id: {}", id);
+        return ResponseEntity.ok(mapper.toResponse(manageCompetitionUseCase.restoreCompetition(id), viewer()));
+    }
+
+    private static String currentUsername() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 
     /** What the caller may see of the competition's people; anonymous callers get the public view. */

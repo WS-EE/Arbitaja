@@ -30,6 +30,9 @@ public interface ApiKeyRepositoryPort {
     void revoke(@NonNull Integer id, @NonNull Instant at);
 
     /** Sets {@code last_used_at}, at most once a minute per key. */
+    /** Revokes the user's agent keys older than the one kept (spec 0023 renewal). */
+    void revokeOtherAgentKeys(@NonNull Integer userId, @NonNull Integer keptKeyId, @NonNull Instant at);
+
     void markUsed(@NonNull Integer id, @NonNull Instant at);
 
     /** Every filter is optional. */

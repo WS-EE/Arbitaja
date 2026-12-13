@@ -19,25 +19,37 @@ public class ApiKeyAuthenticationToken extends AbstractAuthenticationToken {
     private final Integer keyId;
     private final Integer userId;
     private final Integer competitionLimit;
+    /** {@link #KIND_SCORE} or {@link #KIND_AGENT} (decisions/0020.*, spec 0023). */
+    private final String kind;
+
+    public static final String KIND_SCORE = "score";
+    public static final String KIND_AGENT = "agent";
 
     private ApiKeyAuthenticationToken(String secret, String username, Integer keyId, Integer userId,
-                                      Integer competitionLimit, boolean authenticated) {
+                                      Integer competitionLimit, String kind, boolean authenticated) {
         super(List.of());
         this.secret = secret;
         this.username = username;
         this.keyId = keyId;
         this.userId = userId;
         this.competitionLimit = competitionLimit;
+        this.kind = kind;
         super.setAuthenticated(authenticated);
     }
 
     public static ApiKeyAuthenticationToken unauthenticated(String secret) {
-        return new ApiKeyAuthenticationToken(secret, null, null, null, null, false);
+        return new ApiKeyAuthenticationToken(secret, null, null, null, null, null, false);
     }
 
     public static ApiKeyAuthenticationToken authenticated(String username, Integer keyId, Integer userId,
+                                                          Integer competitionLimit, String kind) {
+        return new ApiKeyAuthenticationToken(null, username, keyId, userId, competitionLimit, kind, true);
+    }
+
+    /** A personal key ({@code score}), for tests and callers that predate agent keys. */
+    public static ApiKeyAuthenticationToken authenticated(String username, Integer keyId, Integer userId,
                                                           Integer competitionLimit) {
-        return new ApiKeyAuthenticationToken(null, username, keyId, userId, competitionLimit, true);
+        return authenticated(username, keyId, userId, competitionLimit, KIND_SCORE);
     }
 
     @Override
@@ -66,6 +78,11 @@ public class ApiKeyAuthenticationToken extends AbstractAuthenticationToken {
     /** The only competition the key may record in, or {@code null} for any. */
     public Integer getCompetitionLimit() {
         return competitionLimit;
+    }
+
+    /** {@code score} (personal) or {@code agent}. */
+    public String getKind() {
+        return kind;
     }
 
     @Override

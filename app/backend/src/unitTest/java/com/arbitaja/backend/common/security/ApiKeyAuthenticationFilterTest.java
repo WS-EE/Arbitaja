@@ -79,4 +79,57 @@ class ApiKeyAuthenticationFilterTest {
 
         assertSame(request, chain.getRequest());
     }
+
+    private final ApiKeyAuthenticationToken agentKey =
+        ApiKeyAuthenticationToken.authenticated("agent-3-lab", 9, 50, 3, ApiKeyAuthenticationToken.KIND_AGENT);
+
+    @Test
+    void agentPathsTakeAnAgentKey() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/v2/scoring/agent/assignment");
+        request.addHeader("X-API-KEY", "arb_agent");
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(auth -> agentKey).doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertSame(request, chain.getRequest());
+    }
+
+    @Test
+    void aPersonalKeyOnAnAgentPathGets401() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v2/scoring/agent/outcomes");
+        request.addHeader("X-API-KEY", "arb_personal");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(auth -> authenticated).doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertEquals("This path takes an agent key, not a personal API key", written.get());
+        assertNull(chain.getRequest());
+    }
+
+    @Test
+    void anAgentKeyOnTheScorePathGets401() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v2/scoring/history");
+        request.addHeader("X-API-KEY", "arb_agent");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(auth -> agentKey).doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertEquals("This path takes a personal API key, not an agent key", written.get());
+        assertNull(chain.getRequest());
+    }
+
+    @Test
+    void anAgentPathWithoutKeyGets401() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter(auth -> agentKey).doFilter(new MockHttpServletRequest("GET", "/v2/scoring/agent/assignment"), response,
+            new MockFilterChain());
+
+        assertEquals(401, response.getStatus());
+        assertEquals("An agent key is required in the X-API-KEY header", written.get());
+    }
 }

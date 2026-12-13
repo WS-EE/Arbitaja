@@ -69,7 +69,9 @@ const chartOption = computed(() => {
             type: 'time',
             // Without bounds ECharts pads a single point out to whole days.
             min: props.startTime,
-            max: props.endTime,
+            // Agents may record after the end time (spec 0023): never cut off the last score.
+            max: maxTimestamp !== undefined && props.endTime && maxTimestamp > new Date(props.endTime).getTime()
+                ? maxTimestamp : props.endTime,
             name: 'Timestamp',
             nameLocation: 'middle',
             nameGap: props.large ? 45 : 30,

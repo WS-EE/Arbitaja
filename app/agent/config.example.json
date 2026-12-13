@@ -1,0 +1,23 @@
+{
+  "server_url": "https://arbitaja.example.ee/api/",
+  "api_key_file": "/etc/arbitaja-agent/key",
+  "proxy_url": "",
+  "known_hosts": "/var/lib/arbitaja-agent/known_hosts",
+  "host_key_checking": "accept-new",
+  "ssh": {
+    "default": {
+      "user": "root",
+      "identity_files": ["/etc/arbitaja-agent/ssh/id_ed25519"]
+    },
+    "default_jump": {
+      "user": "jump",
+      "identity_files": ["/etc/arbitaja-agent/ssh/id_ed25519"]
+    },
+    "hosts": {
+      "dc1": {
+        "user": "Administrator",
+        "password_file": "/etc/arbitaja-agent/ssh/dc1-password"
+      }
+    }
+  }
+}

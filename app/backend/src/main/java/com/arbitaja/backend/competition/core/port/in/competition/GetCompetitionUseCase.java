@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.core.port.in.competition;
 
 import com.arbitaja.backend.competition.core.domain.model.Competition;
+import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,5 +30,8 @@ public interface GetCompetitionUseCase {
      *     if the competitor does not exist
      */
     List<Competition> getCompetitionsByCompetitorId(@NonNull Integer competitorId);
+
+    /** Deleted competitions with their purge dates, newest deletion first (spec 0024). */
+    Page<DeletedCompetition> getDeletedCompetitions(Pageable pageable);
 }
 

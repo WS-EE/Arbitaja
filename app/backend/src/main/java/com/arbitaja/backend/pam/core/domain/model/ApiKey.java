@@ -22,6 +22,9 @@ public class ApiKey {
     private String name;
     private String keyPrefix;
     private Integer competitionId;
+    /** {@code score} (personal) or {@code agent} (spec 0023). */
+    @Builder.Default
+    private ApiKeyKind kind = ApiKeyKind.SCORE;
     private String competitionName;
     private Integer createdByUserId;
     private String createdByUsername;

@@ -1,28 +1,45 @@
 # Recording and checking points
 
-Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringDashboardControllerV2`, `app/frontend/src/components/generic/competitions/competitionShow.vue`, `competitionChartResults.vue`, `components/generic/competitions/competitionResultTabel.vue`, `competitorCriteriaResults.vue`, `components/generic/apiKeys/apiKeysCard.vue` · Checked against code: 2026-12-12
+Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringHistoryTableControllerV2`, `ScoringDashboardControllerV2`, `CheckRunControllerV2`, `HoldScoreService`, `ManageScoringHistoryService`, `app/frontend/src/components/generic/competitions/competitionShow.vue`, `competitionScoreHistory.vue`, `checks/competitionChecks.vue`, `views/competitionViews/competitionScoreChanges.vue`, `competitionChartResults.vue`, `competitionResultTabel.vue`, `competitorCriteriaResults.vue`, `components/generic/apiKeys/apiKeysCard.vue` · Checked against code: 2026-12-13
 
 ## Recording points
 
-Arbitaja has **no screen for entering points yet**. Points reach the system in one of two ways, both through the scoring API with a personal API key:
+Points reach Arbitaja in three ways:
 
-- **Automatically.** A check script (often Ansible) inspects the competitor's work and sends the score.
-- **By hand.** A judge or an organiser sends the score with `curl` or a small script.
+- **With the Add score form** on the competition page, **Score history** tab: competitor, criterion (only those linked to the competition) and points, up to the criterion's maximum. You need `RECORD_SCORING_RESULTS` in the competition (the `judge` role has it).
+- **With a personal API key**, from a script or `curl`: [../app/add_history.md](../app/add_history.md). Create your own key on your profile page (**API keys**); you need the global `scorer` role, or the `judge` role in a competition. A judge must limit the key to their competition. For a check script, the organiser can set up a script account with its own key.
+- **From a scoring agent**, for criteria with an automatic check ([Automatic checks](#automatic-checks)).
 
-Both are described in [../app/add_history.md](../app/add_history.md). Create your own key on your profile page (**API keys**); you need the global `scorer` role, or the `judge` role in a competition. A judge must limit the key to their competition. Scores you send with it are recorded as yours. For a check script, the organiser can set up a script account with its own key. Ask the organiser for the competition, competitor and criterion IDs.
+Scores you record are recorded as yours. Things to know:
 
-Things to know:
-
-- **Send the full score, not a difference.** The latest value sent for a competitor and criterion **replaces** the previous one. To award 7 out of 10 after an earlier 5, send `7`, not `2`.
-- **Corrections.** Send the correct value. Earlier values stay in the history, which is what the score-over-time chart shows, but they no longer count.
-- **Only while the competition runs.** Scores are accepted only between its start and end time.
+- **Send the full score, not a difference.** The latest value for a competitor and criterion **replaces** the previous one. To award 7 out of 10 after an earlier 5, send `7`, not `2`.
+- **Only while the competition runs.** Scores are accepted only between its start and end time. Automatic checks are the exception (see below).
 - **Limits.** Points can't exceed the criterion's total points.
+- Nobody can record, correct or see unpublished results in a competition they compete in, whatever their roles.
+
+## Score history and corrections
+
+The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins) lists every score of the competition, newest first: time, competitor, criterion, points out of the maximum, who recorded it, and badges: **Current** (the score that counts), **Corrected**, **Outside competition time**. Filter by competitor, criterion and time; **Show replaced** and **Show deleted** add those rows.
+
+- **Correct** (`EDIT_SCORING_HISTORY`; judges and admins) adds a correction with the new points. It keeps the original score time, so the chart's step stays in place, and the old row stays in the history, replaced. Correcting the same row twice answers `This score was corrected meanwhile. Reload and try again.`
+- **Delete** and **Delete all matching** (`DELETE_SCORING_RESULTS`; admins) remove a score with its corrections, or every score the filters match, after typing the competition's name. Deleted scores can be restored with **Show deleted** → **Restore** until the purge.
+- **Score changes** (linked from the tab) lists every correction, delete and restore: old and new points, who and when.
+- Once the scores are **published** nothing can be added, corrected or deleted: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` An archived competition can't change at all.
+
+## Automatic checks
+
+A criterion can have an automatic check that a scoring agent runs for every competitor in rounds. A pass records the criterion's total points, a fail 0, and an error (the agent couldn't reach the machine) changes nothing. The **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check; open a cell to see what the script printed on standard output and standard error.
+
+- **Set points** (`RECORD_SCORING_RESULTS`) records your points, partial points too, and **holds** the criterion for that competitor: the agent's later outcomes are kept as runs but record nothing. Held cells are marked with who holds them.
+- **Any score a person records** for a checked criterion holds it the same way: Add score, a personal-key score, a correction ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)).
+- **Release to agent** ends the hold and records the latest run's points at once, if they differ.
+- Set points and Release work from the start until the organiser closes agent scoring, **also after the end time**, and not while the scores are published or the competition is archived (`409`).
 
 ## Checking points
 
 Open the competition from the home page (`/competition/<id>`).
 
 - **The chart** shows each competitor's total over time. Each competitor's line keeps its own colour and marker, and hovering over a name in the legend highlights that line. The chart and the table each have a full-screen button for showing them on a projector.
-- **The results table** ranks competitors by total. Click **Criteria** on a row to see that competitor's current points for each criterion, out of the criterion's maximum (for example `7 / 10`). The button needs a login, and it appears for non-admins only once the organiser publishes scores. Open rows refresh with the chart. A row's total always equals the sum of its criteria, because both count the same scores. Admins, and others who can see unpublished results, also see who recorded each current score.
+- **The results table** ranks competitors by total, 20 per page (**Show all** lists everyone). Click **Criteria** on a row to see that competitor's current points for each criterion, out of the criterion's maximum (for example `7 / 10`). The button needs a login, and it appears for non-admins only once the organiser publishes scores. Open rows refresh with the chart. A row's total always equals the sum of its criteria, because both count the same scores. Admins, and others who can see unpublished results, also see who recorded each current score.
 
 Admins see everything at any time; see [../admin/running-a-competition.md](../admin/running-a-competition.md#6-what-people-see-and-when).

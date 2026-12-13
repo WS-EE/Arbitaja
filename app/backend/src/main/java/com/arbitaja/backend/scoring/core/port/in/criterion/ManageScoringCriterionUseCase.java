@@ -35,12 +35,8 @@ public interface ManageScoringCriterionUseCase {
         private Boolean manual;
         @NonNull
         private Double totalPoints;
-        private Boolean generalized;
         private String expectedResult;
-        private Boolean template;
         private Integer visibilityLevel;
-        private Integer scoringHostId;
-        private Integer criteriaTemplateId;
         private Integer competitionId;
     }
 }

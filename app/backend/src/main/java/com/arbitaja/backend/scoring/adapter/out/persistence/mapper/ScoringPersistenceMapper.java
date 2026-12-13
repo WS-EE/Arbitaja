@@ -30,12 +30,8 @@ public class ScoringPersistenceMapper {
             .description(entity.getDescription())
             .manual(entity.getManual())
             .totalPoints(entity.getTotalPoints())
-            .generalized(entity.getGeneralized())
             .expectedResult(entity.getExpectedResult())
-            .template(entity.getTemplate())
             .visibilityLevel(entity.getVisibilityLevel())
-            .scoringHostId(entity.getScoringHostId())
-            .criteriaTemplateId(entity.getCriteriaTemplateId())
             .build();
     }
 
@@ -49,12 +45,8 @@ public class ScoringPersistenceMapper {
             .description(domain.getDescription())
             .manual(domain.getManual())
             .totalPoints(domain.getTotalPoints())
-            .generalized(domain.getGeneralized())
             .expectedResult(domain.getExpectedResult())
-            .template(domain.getTemplate())
             .visibilityLevel(domain.getVisibilityLevel())
-            .scoringHostId(domain.getScoringHostId())
-            .criteriaTemplateId(domain.getCriteriaTemplateId())
             .build();
     }
 
@@ -69,6 +61,8 @@ public class ScoringPersistenceMapper {
             .endTime(entity.getEndTime())
             .scoreShowtime(entity.getScoreShowtime())
             .publishScores(entity.getPublishScores())
+            .archivedAt(entity.getArchivedAt())
+            .agentScoringClosedAt(entity.getAgentScoringClosedAt())
             .build();
     }
 
@@ -114,6 +108,11 @@ public class ScoringPersistenceMapper {
             .pointsGiven(entry.getPointsGiven())
             .createdAt(entry.getCreatedAt())
             .addedByUserId(entry.getAddedByUserId())
+            .replacesId(entry.getReplacesId())
+            .correctedAt(entry.getCorrectedAt())
+            .scoringCheckId(entry.getScoringCheckId())
+            .scoringHostId(entry.getScoringHostId())
+            .result(entry.getResult())
             .build();
     }
 
@@ -130,6 +129,11 @@ public class ScoringPersistenceMapper {
             .pointsGiven(entity.getPointsGiven())
             .createdAt(entity.getCreatedAt())
             .addedByUserId(entity.getAddedByUserId())
+            .replacesId(entity.getReplacesId())
+            .correctedAt(entity.getCorrectedAt())
+            .scoringCheckId(entity.getScoringCheckId())
+            .scoringHostId(entity.getScoringHostId())
+            .result(entity.getResult())
             .build();
     }
 

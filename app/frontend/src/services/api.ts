@@ -107,6 +107,45 @@ export type ApiKeyFilter = {
   state?: ApiKeyResponse['state'];
 };
 
+// Spec 0024: score history and the competition lifecycle
+export type ScoringHistoryRowResponse = components['schemas']['ScoringHistoryRowResponse'];
+export type ScoringHistoryEntryResponse = components['schemas']['ScoringHistoryEntryResponse'];
+export type HistorySummaryResponse = components['schemas']['HistorySummaryResponse'];
+export type HistoryFilterOptionsResponse = components['schemas']['HistoryFilterOptionsResponse'];
+export type HistoryRefResponse = components['schemas']['HistoryRefResponse'];
+export type ScoreChangeResponse = components['schemas']['ScoreChangeResponse'];
+export type DeletedScoresResponse = components['schemas']['DeletedScoresResponse'];
+export type DeletedCompetitionResponse = components['schemas']['DeletedCompetitionResponse'];
+/** The history table's filters; the same filters select what Delete all matching deletes. */
+export type HistoryFilter = {
+  competitor_id?: number;
+  criteria_id?: number;
+  from?: string;
+  to?: string;
+  replaced?: boolean;
+  deleted?: boolean;
+  batch_id?: string;
+};
+export type ScoreChangesFilter = { competitor_id?: number; criteria_id?: number; person?: string };
+
+// Spec 0023: scoring agents and checks
+export type TargetHostResponse = components['schemas']['TargetHostResponse'];
+export type TargetHostRequest = components['schemas']['TargetHostRequest'];
+export type CheckScriptResponse = components['schemas']['CheckScriptResponse'];
+export type CheckScriptRequest = components['schemas']['CheckScriptRequest'];
+export type ScoringCheckResponse = components['schemas']['ScoringCheckResponse'];
+export type ScoringCheckRequest = components['schemas']['ScoringCheckRequest'];
+export type CompetitorVariablesResponse = components['schemas']['CompetitorVariablesResponse'];
+export type CheckRunsResponse = components['schemas']['CheckRunsResponse'];
+export type CheckRunEntry = components['schemas']['CheckRunEntry'];
+export type ScoreHoldEntry = components['schemas']['ScoreHoldEntry'];
+export type ScoringAgentResponse = components['schemas']['ScoringAgentResponse'];
+export type ScoringAgentRequest = components['schemas']['ScoringAgentRequest'];
+export type RegisteredAgentResponse = components['schemas']['RegisteredAgentResponse'];
+export type NewAgentKeyResponse = components['schemas']['NewAgentKeyResponse'];
+export type HeldScoreResponse = components['schemas']['HeldScoreResponse'];
+export type ReleasedScoreResponse = components['schemas']['ReleasedScoreResponse'];
+
 export type GeneralMessageResponse = components['schemas']['GeneralMessageResponse'];
 export type ErrorResponse = components['schemas']['ErrorResponse']
 
@@ -116,6 +155,15 @@ const buildFormLoginPayload = ({ username, password, rememberMe }: { username: s
   formData.append('password', password);
   formData.append('rememberMe', rememberMe ? 'true' : 'false');
   return formData;
+};
+
+/** `?a=1&b=x` from the defined values only, appended to the paging parameters. */
+const withFilters = (params: PageParams, filters: Record<string, string | number | boolean | undefined>): string => {
+  const extra = Object.entries(filters)
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
+  const base = toQueryString(params);
+  return extra.length ? (base ? `${base}&` : '?') + extra.join('&') : base;
 };
 
 const toQueryString = (params: PageParams): string => {
@@ -175,6 +223,10 @@ export const apiClient = {
     addCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/competition/${competitionId}/competitors/${competitorId}`)),
     removeCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/competition/${competitionId}/competitors/${competitorId}`)),
     overwriteCompetitors: (competitionId: number, payload: CompetitionCompetitorsUpdateRequest): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.put(`/v2/competition/${competitionId}/competitors`, payload)),
+    archive: (id: number): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.post(`/v2/competition/${id}/archive`)),
+    unarchive: (id: number): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.post(`/v2/competition/${id}/unarchive`)),
+    deleted: (params: PageParams = {}): Promise<ApiResponse<PagedResponse<DeletedCompetitionResponse>>> => unwrap(api.get(`/v2/competition/deleted${toQueryString(params)}`)),
+    restore: (id: number): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.post(`/v2/competition/${id}/restore`)),
   },
   competitors: {
     list: (params: PageParams = {}): Promise<ApiResponse<PagedResponse<CompetitorResponse>>> => unwrap(api.get(`/v2/competitor${toQueryString(params)}`)),
@@ -199,6 +251,64 @@ export const apiClient = {
       remove: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/criteria/${id}`)),
       linkToCompetition: (criterionId: number, competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/scoring/criteria/${criterionId}/competitions/${competitionId}`)),
       removeFromCompetition: (criterionId: number, competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/criteria/${criterionId}/competitions/${competitionId}`)),
+    },
+    // Spec 0024: one competition's score history. Every call needs a login session.
+    history: {
+      list: (competitionId: number, params: PageParams = {}, filter: HistoryFilter = {}): Promise<ApiResponse<PagedResponse<ScoringHistoryRowResponse>>> =>
+        unwrap(api.get(`/v2/scoring/history/competition/${competitionId}${withFilters(params, filter)}`)),
+      filters: (competitionId: number): Promise<ApiResponse<HistoryFilterOptionsResponse>> =>
+        unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/filters`)),
+      add: (competitionId: number, payload: { competitor_id: number; criteria_id: number; points: number }): Promise<ApiResponse<ScoringHistoryEntryResponse>> =>
+        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}`, payload)),
+      correct: (competitionId: number, scoreId: number, points: number): Promise<ApiResponse<ScoringHistoryEntryResponse>> =>
+        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/${scoreId}/corrections`, { points })),
+      deleteOne: (competitionId: number, scoreId: number): Promise<ApiResponse<DeletedScoresResponse>> =>
+        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}/${scoreId}`)),
+      summary: (competitionId: number, filter: HistoryFilter = {}): Promise<ApiResponse<HistorySummaryResponse>> =>
+        unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/summary${withFilters({}, filter)}`)),
+      deleteMatching: (competitionId: number, filter: HistoryFilter, expectedCount: number): Promise<ApiResponse<DeletedScoresResponse>> =>
+        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}${withFilters({}, { ...filter, expected_count: expectedCount })}`)),
+      restore: (competitionId: number, ids: number[]): Promise<ApiResponse<DeletedScoresResponse>> =>
+        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/restore`, { ids })),
+      changes: (competitionId: number, params: PageParams = {}, filter: ScoreChangesFilter = {}): Promise<ApiResponse<PagedResponse<ScoreChangeResponse>>> =>
+        unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/changes${withFilters(params, filter)}`)),
+    },
+    // Spec 0023: a competition's checks, agents and their runs.
+    checks: {
+      runs: (competitionId: number): Promise<ApiResponse<CheckRunsResponse>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/check-runs`)),
+      hosts: (competitionId: number): Promise<ApiResponse<TargetHostResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/target-hosts`)),
+      createHost: (competitionId: number, payload: TargetHostRequest): Promise<ApiResponse<TargetHostResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/target-hosts`, payload)),
+      updateHost: (competitionId: number, id: number, payload: TargetHostRequest): Promise<ApiResponse<TargetHostResponse>> => unwrap(api.put(`/v2/scoring/competition/${competitionId}/target-hosts/${id}`, payload)),
+      removeHost: (competitionId: number, id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/competition/${competitionId}/target-hosts/${id}`)),
+      scripts: (competitionId: number): Promise<ApiResponse<CheckScriptResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/scripts`)),
+      createScript: (competitionId: number, payload: CheckScriptRequest): Promise<ApiResponse<CheckScriptResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/scripts`, payload)),
+      updateScript: (competitionId: number, id: number, payload: CheckScriptRequest): Promise<ApiResponse<CheckScriptResponse>> => unwrap(api.put(`/v2/scoring/competition/${competitionId}/scripts/${id}`, payload)),
+      removeScript: (competitionId: number, id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/competition/${competitionId}/scripts/${id}`)),
+      list: (competitionId: number): Promise<ApiResponse<ScoringCheckResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/checks`)),
+      create: (competitionId: number, payload: ScoringCheckRequest): Promise<ApiResponse<ScoringCheckResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/checks`, payload)),
+      update: (competitionId: number, id: number, payload: ScoringCheckRequest): Promise<ApiResponse<ScoringCheckResponse>> => unwrap(api.put(`/v2/scoring/competition/${competitionId}/checks/${id}`, payload)),
+      remove: (competitionId: number, id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/competition/${competitionId}/checks/${id}`)),
+      variables: (competitionId: number): Promise<ApiResponse<CompetitorVariablesResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/competitor-variables`)),
+      setVariables: (competitionId: number, competitorId: number, variables: Record<string, string | number>): Promise<ApiResponse<CompetitorVariablesResponse>> =>
+        unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor-variables/${competitorId}`, { variables })),
+      setPoints: (competitionId: number, competitorId: number, criterionId: number, points: number): Promise<ApiResponse<HeldScoreResponse>> =>
+        unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor/${competitorId}/criteria/${criterionId}/hold`, { points })),
+      release: (competitionId: number, competitorId: number, criterionId: number): Promise<ApiResponse<ReleasedScoreResponse>> =>
+        unwrap(api.delete(`/v2/scoring/competition/${competitionId}/competitor/${competitorId}/criteria/${criterionId}/hold`)),
+    },
+    agents: {
+      list: (competitionId: number): Promise<ApiResponse<ScoringAgentResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/agents`)),
+      register: (competitionId: number, payload: ScoringAgentRequest): Promise<ApiResponse<RegisteredAgentResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/agents`, payload)),
+      update: (competitionId: number, id: number, payload: ScoringAgentRequest): Promise<ApiResponse<ScoringAgentResponse>> => unwrap(api.put(`/v2/scoring/competition/${competitionId}/agents/${id}`, payload)),
+      /** Makes the agent the competition's default agent (spec 0030). */
+      makeDefault: (competitionId: number, id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.put(`/v2/scoring/competition/${competitionId}/agents/${id}/default`)),
+      renewKey: (competitionId: number, id: number): Promise<ApiResponse<NewAgentKeyResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/agents/${id}/key`)),
+      remove: (competitionId: number, id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/scoring/competition/${competitionId}/agents/${id}`)),
+      /** The competitor's own agent for checks that name no agent; null returns them to the default agent. */
+      setCompetitorAgent: (competitionId: number, competitorId: number, agentId: number | null): Promise<ApiResponse<GeneralMessageResponse>> =>
+        unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor-agents/${competitorId}`, { agent_id: agentId })),
+      closeScoring: (competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/agent-scoring/close`)),
+      reopenScoring: (competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/agent-scoring/reopen`)),
     },
   },
   sodConstraints: {

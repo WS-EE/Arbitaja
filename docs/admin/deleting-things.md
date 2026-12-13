@@ -1,24 +1,37 @@
 # Deleting things
 
-Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-09
+Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-13
 
-Arbitaja **refuses** a delete that would remove recorded scores or leave other records pointing at nothing. Nothing is deleted along with it. The app shows a message that says what is in the way, and the API answers `409 Conflict` with that message:
+Arbitaja **refuses** a delete that would remove recorded scores along with something else, or leave other records pointing at nothing. Nothing is deleted along with it. The app shows a message that says what is in the way, and the API answers `409 Conflict` with that message:
 
 ```json
 {"error": "Domain error", "message": "School 'Tallinn Polytechnic' is used by 3 people (competitors, users or signups) and cannot be deleted. Move them to another school first."}
 ```
 
-The reason for refusing: scores are the record of a competition and can't be recreated, so a mistaken click must not destroy them. See `.ai/decisions/0003.*` and `.ai/decisions/0010.*`.
+The reason for refusing: scores are the record of a competition and can't be recreated, so a mistaken click must not destroy them. Scores are deleted only on purpose, through their own steps: [Deleting scores and competitions](#deleting-scores-and-competitions) below. **Deleted scores count as recorded scores** in every refusal below until the purge removes them, because a restore puts them back with their competitor, criterion, competition and recording user. See `.ai/decisions/0024.*`, `.ai/decisions/0027.*` and `.ai/decisions/0010.*`.
 
 ## What is refused, and what to do
 
 | Deleting | Refused when | Message | What to do |
 | :--- | :--- | :--- | :--- |
-| Competition | scores have been recorded in it | `Competition '<name>' has recorded scores and cannot be deleted` | Keep it. Competitions with results are meant to stay. |
+| Competition | scores have been recorded in it, and it isn't archived | `Competition '<name>' has recorded scores. Archive it first.` | Archive it (after its end, with published scores), then delete it: see below. |
 | Competition | users hold a role in it (judge, organiser) | `Competition '<name>' has <n> role assignments (such as judges or organisers). Remove them on the users' pages before deleting the competition.` | Remove those competition roles on each user's edit page. |
 | Competition | API keys limited to it still work | `Competition '<name>' has <n> active API keys limited to it. Revoke them before deleting the competition.` | Revoke them under **Admin → Users → API keys**. |
+| Competition | it is archived, the delete would be a change | `Competition '<name>' is archived. Unarchive it before changing it.` | Changing an archived competition (times, competitors, criteria links) needs Unarchive first. Deleting it is allowed. |
 | Competitor | scores have been recorded for them | `Competitor <id> has recorded scores and cannot be deleted` | Keep them, or remove them only from the competition (see below). |
+| Competitor | they are in a deleted competition | `Competitor <id> is in the deleted competition '<name>' and cannot be deleted until it is purged on <date>.` | Wait for the purge, which removes them if nothing else uses them. |
 | Scoring criterion | scores have been recorded for it | `Scoring criterion '<name>' has recorded scores and cannot be deleted` | Keep it, or unlink it from competitions you are still setting up. |
+| Scoring criterion | a scoring check tests it | `Scoring criterion '<name>' is tested by <n> scoring check(s). Delete them in the competitions' check setup first.` | Delete the check first. |
+| Scoring criterion | an archived or deleted competition links it | `Competition '<name>' is archived. …` or `Scoring criterion '<name>' is used by the deleted competition '<name>' and cannot be changed this way until it is purged on <date>.` | Unarchive the competition, or wait for the purge. |
+| Target host | checks use it | `Target host '<name>' is used by <n> check(s). Change or delete them first.` | Point those checks at another host, or delete them. |
+| Target host | recorded scores name it | `Target host '<name>' cannot be deleted because recorded scores refer to it` | Keep it. |
+| Script | checks use it | `Script '<name>' is used by <n> check(s). Change or delete them first.` | Give those checks another script, or delete them. |
+| Check | it recorded scores | `The check of criterion '<name>' recorded scores and cannot be deleted. Change it instead.` | Change its script, host or rule instead. |
+| Scoring agent | it is the competition's default agent and other agents exist | `Scoring agent '<name>' is the competition's default agent. Make another agent the default first.` | **Make default** on another agent first. |
+| Scoring agent | checks name it (the only agent also counts the checks that run on the default or a competitor's agent) | `Scoring agent '<name>' runs <n> check(s). Give them another agent or delete them first.` | Give the checks another agent, or delete them. |
+| Scoring agent | it is a competitor's own agent | `Scoring agent '<name>' is the default agent of <n> competitor(s). Give them another agent first.` | **Edit** the agent and untick those competitors, or tick them on another agent. |
+| Scoring agent | it recorded scores | `Scoring agent '<name>' recorded scores and cannot be deleted. Disable it instead.` | Disable it: that stops its key at once. |
+| Anything of a competition's checks and agents | the competition is archived | `Competition '<name>' is archived. Unarchive it before changing it.` | Unarchive first. |
 | School | any competitor, user or pending signup belongs to it | `School '<name>' is used by <n> people (competitors, users or signups) and cannot be deleted. Move them to another school first.` | Change those people's school, or decline the signups, then delete. |
 | A system role (`user`, `admin`, `scorer`) | always | `Role '<name>' is a system role and cannot be deleted` | It can't be deleted. Change its permissions instead. Renaming it is refused too: `Role '<name>' is a system role and cannot be renamed`. |
 | Any other role | it is in a separation-of-duties set | `Role '<name>' is in separation-of-duties sets <sets>. Remove it from them before deleting the role.` | Edit those sets under **Admin → Users → Separation of duties**. |
@@ -30,13 +43,25 @@ The reason for refusing: scores are the record of a competition and can't be rec
 
 ## What a delete removes when it is allowed
 
-- **Competition:** its competitor and criterion links, and the revoked or expired API keys limited to it. Not the competitors or criteria themselves.
-- **Competitor:** their competition links and scoring groups.
+- **Competition without scores:** its competitor and criterion links, the revoked or expired API keys limited to it, and its check setup (check runs, checks, scripts, target hosts). Not the competitors or criteria themselves. An agent still registered blocks it through its account's role assignment: delete the agent first.
+- **Competitor:** their competition links, their check runs and holds.
+- **Scoring agent:** its script account (with its role assignment) and its keys.
 - **Criterion:** its competition links.
 - **Role:** its permission grants and its hierarchy links (as senior and as junior).
 - **User:** their role assignments and their API keys. Roles they granted to others stay; those assignments just no longer name a grantor, and the audit log still shows who granted them. Keys they created for other users stay too, without a creator.
 
-**Removing from a competition is not deleting.** On a competition's **Edit Competitors** or **Edit Criteria** page, removing a competitor or criterion only unlinks it. The competitor or criterion remains, and so do its scores. An unlinked criterion's scores stop counting in that competition, on the chart and in the results table alike, and count again if you link it back.
+**Removing from a competition is not deleting.** On the **Competitors** or **Criteria** tab of a competition's admin page, removing a competitor or criterion only unlinks it. The competitor or criterion remains, and so do its scores. An unlinked criterion's scores stop counting in that competition, on the chart and in the results table alike, and count again if you link it back.
+
+## Deleting scores and competitions
+
+Scores aren't deleted along with anything else, but they can be deleted on purpose (spec 0024):
+
+- **Scores**, with `DELETE_SCORING_RESULTS` (admins by default), on the competition page's **Score history**: one row with its corrections, or every row the filters match after typing the competition's name. Refused while the scores are published: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` If the filter matches a different number of rows than the summary showed: `The filter now matches <n> scores, not <m>. Reload the summary and try again.`
+- **A competition with scores**, once it is archived, with the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS`, after typing its name. It is hidden at once, everywhere.
+
+Neither is removed at once: deleted scores can be restored with **Show deleted** → **Restore**, and deleted competitions under **Admin → Competitions → Deleted** (`RESTORE_COMPETITIONS`), until the daily **purge** removes them for good after `DELETED_DATA_RETENTION_DAYS` (default 90; [operations/maintenance.md](../operations/maintenance.md)). The purge also removes a deleted competition's agents with their accounts and keys, its checks, runs, holds, scripts and target hosts, and then the competitors and criteria no other competition uses (with the competitors' personal data, unless a user or another competitor shares it). Schools always stay.
+
+While a deleted competition waits for the purge, its name stays taken: `A deleted competition is called '<name>'. Restore it or wait until <date>.`
 
 ## If a different conflict message appears
 

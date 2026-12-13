@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -44,10 +45,14 @@ class RoleHierarchyE2ETests extends PamWebE2EBase {
         List<String> pairs = jdbc.queryForList("""
             SELECT s.name || '>' || j.name FROM role_hierarchy rh
             JOIN role s ON s.id = rh.senior_role_id JOIN role j ON j.id = rh.junior_role_id""", String.class);
-        assertTrue(pairs.containsAll(List.of("judge>scorer", "judge>user", "organiser>judge", "admin>organiser", "admin>user")),
+        assertTrue(pairs.containsAll(List.of("judge>scorer", "judge>user", "organiser>user", "admin>organiser", "admin>user")),
             pairs.toString());
-        assertEquals(List.of("VIEW_UNPUBLISHED_RESULTS"), keysOf("judge"));
-        assertEquals(List.of("MANAGE_COMPETITIONS"), keysOf("organiser"));
+        // Spec 0024: organiser no longer inherits judge, so it can't record or correct scores.
+        assertFalse(pairs.contains("organiser>judge"), pairs.toString());
+        assertEquals(List.of("EDIT_SCORING_HISTORY", "VIEW_SCORING_CHECKS", "VIEW_SCORING_HISTORY",
+            "VIEW_UNPUBLISHED_RESULTS"), keysOf("judge"));
+        assertEquals(List.of("ACCESS_COMPETITION_ADMIN", "ARCHIVE_COMPETITIONS", "MANAGE_COMPETITIONS", "MANAGE_SCORING_AGENTS", "MANAGE_SCORING_CHECKS",
+            "VIEW_SCORING_CHECKS", "VIEW_SCORING_HISTORY", "VIEW_UNPUBLISHED_RESULTS"), keysOf("organiser"));
         assertEquals("any", jdbc.queryForObject("SELECT assignable_scope FROM role WHERE name = 'scorer'", String.class));
     }
 
@@ -64,26 +69,26 @@ class RoleHierarchyE2ETests extends PamWebE2EBase {
             INSERT INTO competition (name, start_time, end_time, publish_scores)
             VALUES (?, now() - interval '1 day', now() + interval '1 day', false) RETURNING id""",
             Integer.class, unique("Hierarchy"));
-        CreatedUser organiser = createUserThroughApi("hierorg");
-        mockMvc.perform(post("/v2/user/{id}/roles", organiser.id()).contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("role_id", roleId("organiser"), "competition_id", competition))))
+        CreatedUser judge = createUserThroughApi("hierjudge");
+        mockMvc.perform(post("/v2/user/{id}/roles", judge.id()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("role_id", roleId("judge"), "competition_id", competition))))
             .andExpect(status().isOk());
 
-        // organiser > judge > scorer: recording comes from scorer, two levels down, only in that competition.
-        mockMvc.perform(get("/v2/user/{id}/permissions", organiser.id()).param("competition_id", String.valueOf(competition)))
+        // judge > scorer: recording comes from scorer, one level down, only in that competition.
+        mockMvc.perform(get("/v2/user/{id}/permissions", judge.id()).param("competition_id", String.valueOf(competition)))
             .andExpect(jsonPath("$[*].key").value(hasItem("RECORD_SCORING_RESULTS")))
-            .andExpect(jsonPath("$[*].key").value(hasItem("MANAGE_COMPETITIONS")));
-        mockMvc.perform(get("/v2/user/{id}/permissions", organiser.id()))
+            .andExpect(jsonPath("$[*].key").value(hasItem("VIEW_UNPUBLISHED_RESULTS")));
+        mockMvc.perform(get("/v2/user/{id}/permissions", judge.id()))
             .andExpect(jsonPath("$[*].key").value(not(hasItem("RECORD_SCORING_RESULTS"))));
 
-        mockMvc.perform(get("/v2/user/{id}/roles", organiser.id()).param("inherited", "true"))
-            .andExpect(jsonPath("$[?(@.role_name == 'scorer')].inherited_from").value(hasItem("organiser")))
+        mockMvc.perform(get("/v2/user/{id}/roles", judge.id()).param("inherited", "true"))
+            .andExpect(jsonPath("$[?(@.role_name == 'scorer')].inherited_from").value(hasItem("judge")))
             .andExpect(jsonPath("$[?(@.role_name == 'scorer')].competition_id").value(hasItem(competition)));
         mockMvc.perform(get("/v2/roles/{id}/users", roleId("scorer")).param("inherited", "true"))
-            .andExpect(jsonPath("$[*].username").value(hasItem(organiser.username())));
-        mockMvc.perform(get("/v2/roles/{id}/permissions", roleId("organiser")).param("inherited", "true"))
+            .andExpect(jsonPath("$[*].username").value(hasItem(judge.username())));
+        mockMvc.perform(get("/v2/roles/{id}/permissions", roleId("judge")).param("inherited", "true"))
             .andExpect(jsonPath("$[*].key").value(hasItem("RECORD_SCORING_RESULTS")));
-        mockMvc.perform(get("/v2/roles/{id}/permissions", roleId("organiser")))
+        mockMvc.perform(get("/v2/roles/{id}/permissions", roleId("judge")))
             .andExpect(jsonPath("$[*].key").value(not(hasItem("RECORD_SCORING_RESULTS"))));
     }
 
