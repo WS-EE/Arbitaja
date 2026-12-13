@@ -5,16 +5,20 @@ import com.arbitaja.backend.competition.core.domain.exception.ValidationExceptio
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
+import com.arbitaja.backend.competition.core.domain.model.ScoresOutsideTimes;
 import com.arbitaja.backend.competition.core.port.in.competition.GetCompetitionUseCase;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
+import com.arbitaja.backend.competition.core.port.out.competition.CompetitionScoreTimesPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
@@ -32,11 +36,23 @@ public class GetCompetitionService implements GetCompetitionUseCase {
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
     private final CompetitionMembershipPort competitionMembershipPort;
     private final DeletedDataRetention retention;
+    private final CompetitionScoreTimesPort scoreTimes;
 
     @Override
     public Page<DeletedCompetition> getDeletedCompetitions(Pageable pageable) {
         return competitionRepository.findDeleted(pageable)
             .map(deleted -> deleted.withPurgeDate(retention.purgeDateOf(deleted.deletedAt())));
+    }
+
+    @Override
+    public ScoresOutsideTimes getScoresOutsideTimes(@NonNull Integer id, Instant start, Instant end) {
+        competitionRepository.findById(id).orElseThrow(() -> EntityNotFoundException.competition(id));
+        Competition.builder()
+            .startTime(start == null ? null : Timestamp.from(start))
+            .endTime(end == null ? null : Timestamp.from(end))
+            .build()
+            .validateTimes();
+        return scoreTimes.findScoresOutside(id, start, end);
     }
 
     @Override

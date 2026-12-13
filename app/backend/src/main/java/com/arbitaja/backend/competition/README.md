@@ -27,7 +27,8 @@ Competitions live under `/v2/competition`:
 - `GET /v2/competition/by-name?name=...`
 - `GET /v2/competition/competitor/{competitorId}`: every competition the competitor is in, newest first
 - `POST /v2/competition`
-- `PUT /v2/competition/{id}`: `MANAGE_COMPETITIONS` **in this competition** (an `organiser` there is enough)
+- `PUT /v2/competition/{id}`: `MANAGE_COMPETITIONS` **in this competition** (an `organiser` there is enough). Valid times are always accepted; the response adds `scores_before_start` and `scores_after_end`, the current scores now outside the times (spec 0027).
+- `GET /v2/competition/{id}/scores-outside?start_time=&end_time=`: `MANAGE_COMPETITIONS` in this competition; read-only counts of current scores before `start_time` (with the earliest) and after `end_time` (with the latest), for the form's confirmation before saving new times. `400` for times `validateTimes()` refuses. The counts come from `scoring_history` through `CompetitionScoreTimesPort` (spec 0027).
 - `DELETE /v2/competition/{id}`: without scores, removes the competition with its competitor memberships, criterion links, revoked or expired API keys limited to it, and its check setup and runs; **409** while users hold a role in it (agents' accounts count) or API keys limited to it still work. With scores, it must be archived (**409** otherwise) and the caller needs `DELETE_SCORING_RESULTS` globally; it is only marked deleted, and its name stays taken until the purge (`decisions/0027.*`).
 - `POST /v2/competition/{id}/archive`: `ARCHIVE_COMPETITIONS` in this competition; only after the end time with published scores. An archived competition refuses changes (409).
 - `POST /v2/competition/{id}/unarchive`: `UNARCHIVE_COMPETITIONS` globally

@@ -5,9 +5,12 @@ import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.O
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.CompetitionResponse;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.DeletedCompetitionResponse;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.GeneralMessageResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.ScoresOutsideTimesResponse;
 import com.arbitaja.backend.competition.adapter.in.web.annotations.RequiresCompetitionPermission;
 import com.arbitaja.backend.competition.adapter.util.CompetitionWebMapper;
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
+import com.arbitaja.backend.competition.core.domain.model.Competition;
+import com.arbitaja.backend.competition.core.domain.model.ScoresOutsideTimes;
 import com.arbitaja.backend.competition.core.port.in.competition.GetCompetitionUseCase;
 import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
 import com.arbitaja.backend.competition.core.port.in.security.CheckCompetitionPermissionUseCase;
@@ -19,11 +22,13 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -89,14 +94,33 @@ public class CompetitionControllerV2 {
 
     @PutMapping("/{id}")
     @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "id")
+    @Operation(summary = "Update a competition",
+        description = "Valid times are always accepted. The response also counts the recorded scores that now "
+            + "fall outside the times: scores_before_start still count but aren't drawn on the chart, "
+            + "scores_after_end stop counting.")
     public ResponseEntity<CompetitionResponse> updateCompetition(
         @PathVariable Integer id,
         @RequestBody @Valid CompetitionUpsertRequest request
     ) {
         log.info("Updating competition id: {}", id);
-        return ResponseEntity.ok(
-            mapper.toResponse(manageCompetitionUseCase.updateCompetition(id, mapper.toCommand(request)), viewer())
-        );
+        Competition saved = manageCompetitionUseCase.updateCompetition(id, mapper.toCommand(request));
+        ScoresOutsideTimes outside = getCompetitionUseCase.getScoresOutsideTimes(id, saved.getStartTime().toInstant(),
+            saved.getEndTime().toInstant());
+        return ResponseEntity.ok(mapper.toResponse(saved, viewer(), outside));
+    }
+
+    @GetMapping("/{id}/scores-outside")
+    @RequiresCompetitionPermission(value = CompetitionPermissionCode.MANAGE_COMPETITIONS, competitionParam = "id")
+    @Operation(summary = "Count scores outside new times",
+        description = "How many recorded scores of the competition would fall before start_time (with the "
+            + "earliest) and after end_time (with the latest). Read-only: the admin form asks before saving "
+            + "times that leave scores outside.")
+    public ResponseEntity<ScoresOutsideTimesResponse> getScoresOutsideTimes(
+        @PathVariable Integer id,
+        @RequestParam("start_time") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant startTime,
+        @RequestParam("end_time") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant endTime
+    ) {
+        return ResponseEntity.ok(mapper.toResponse(getCompetitionUseCase.getScoresOutsideTimes(id, startTime, endTime)));
     }
 
     @PostMapping("/{competitionId}/competitors/{competitorId}")

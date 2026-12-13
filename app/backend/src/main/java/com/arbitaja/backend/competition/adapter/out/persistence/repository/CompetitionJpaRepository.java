@@ -41,6 +41,21 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
         nativeQuery = true)
     long countScores(@Param("competitionId") Integer competitionId);
 
+    /**
+     * One row: current scores before the start and the earliest of them, current scores after the end and the
+     * latest of them (spec 0027). A replaced score is left out, its correction counts (it keeps the score time).
+     */
+    @Query(value = """
+        SELECT COUNT(*) FILTER (WHERE sh.created_at < :start),
+               MIN(sh.created_at) FILTER (WHERE sh.created_at < :start),
+               COUNT(*) FILTER (WHERE sh.created_at > :end),
+               MAX(sh.created_at) FILTER (WHERE sh.created_at > :end)
+        FROM scoring_history sh
+        WHERE sh.competition_id = :competitionId
+          AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)""", nativeQuery = true)
+    List<Object[]> findCurrentScoresOutside(@Param("competitionId") Integer competitionId,
+                                            @Param("start") Timestamp start, @Param("end") Timestamp end);
+
     @Query(value = """
         SELECT c.id, c.name, c.deleted_at, u.username,
                (SELECT COUNT(*) FROM scoring_history sh WHERE sh.competition_id = c.id)

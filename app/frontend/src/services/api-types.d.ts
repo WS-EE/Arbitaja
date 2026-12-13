@@ -445,6 +445,10 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getCompetitionById"];
+        /**
+         * Update a competition
+         * @description Valid times are always accepted. The response also counts the recorded scores that now fall outside the times: scores_before_start still count but aren't drawn on the chart, scores_after_end stop counting.
+         */
         put: operations["updateCompetition"];
         post?: never;
         /**
@@ -1536,6 +1540,26 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getCompetitorsByCompetitionId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competition/{id}/scores-outside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count scores outside new times
+         * @description How many recorded scores of the competition would fall before start_time (with the earliest) and after end_time (with the latest). Read-only: the admin form asks before saving times that leave scores outside.
+         */
+        get: operations["getScoresOutsideTimes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2720,6 +2744,10 @@ export interface components {
             /** Format: date-time */
             archived_at?: string;
             archived_by?: string;
+            /** Format: int64 */
+            scores_before_start?: number;
+            /** Format: int64 */
+            scores_after_end?: number;
         };
         OrganizerResponse: {
             /** Format: int32 */
@@ -3474,6 +3502,16 @@ export interface components {
             totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+        };
+        ScoresOutsideTimesResponse: {
+            /** Format: int64 */
+            scores_before_start: number;
+            /** Format: date-time */
+            first_before_start?: string;
+            /** Format: int64 */
+            scores_after_end: number;
+            /** Format: date-time */
+            last_after_end?: string;
         };
         DeletedCompetitionResponse: {
             /** Format: int32 */
@@ -6546,6 +6584,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CompetitorResponse"][];
+                };
+            };
+        };
+    };
+    getScoresOutsideTimes: {
+        parameters: {
+            query: {
+                start_time: string;
+                end_time: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoresOutsideTimesResponse"];
                 };
             };
         };
