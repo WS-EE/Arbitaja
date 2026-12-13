@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-12
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-13
 
 ## How the code is organised
 
@@ -86,7 +86,7 @@ Run the tests as a non-root user: the local-run tests skip as root. The PowerShe
 
 ## Updating dependencies
 
-Dependabot opens pull requests for Maven, npm and Docker image updates against `devel`; minor and patch updates come grouped. Before merging one, run `./mvnw verify` (with a test PostgreSQL) and `npm run build`, and for an image update build both compose profiles. Take Java and Node majors only when they are LTS, and keep `java.version` in `pom.xml` and the Temurin images on the same major. TypeScript majors are ignored until `openapi-typescript` and `vue-tsc` support them. A new PostgreSQL major needs the dump and restore in [operations/maintenance.md](operations/maintenance.md#moving-from-postgresql-17-to-19).
+Dependabot opens pull requests for Maven, npm and Docker image updates against `devel`; minor and patch updates come grouped. Before merging one, run `./mvnw verify` (with a test PostgreSQL) and `npm run build`, and for an image update build both compose profiles. Take Java and Node majors only when they are LTS, and keep `java.version` in `pom.xml` and the Temurin images on the same major; Dependabot already skips non-LTS majors, nginx mainline and PostgreSQL majors for images. The backend images use the Maven wrapper, so a Maven update is a change to `app/backend/.mvn/wrapper/maven-wrapper.properties` (`./mvnw wrapper:wrapper -Dmaven=<version>`); check it now and then, as Dependabot may not propose it. TypeScript majors are ignored until `openapi-typescript` and `vue-tsc` support them. A new PostgreSQL major needs the dump and restore in [operations/maintenance.md](operations/maintenance.md#moving-from-postgresql-17-to-19).
 
 ## Changing the API
 
