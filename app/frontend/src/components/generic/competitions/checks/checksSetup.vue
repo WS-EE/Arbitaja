@@ -41,7 +41,8 @@ const load = async () => {
     if (s.success) scripts.value = s.data
     if (c.success) checks.value = c.data
     if (a.success) agents.value = a.data
-    if (f.success) criteria.value = f.data.criteria.filter(criterion => criterion.active)
+    // Linked criteria that aren't manual: a manual criterion can't have a check (the backend refuses it too).
+    if (f.success) criteria.value = f.data.criteria.filter(criterion => criterion.active && !criterion.is_manual)
     if (v.success) {
         variables.value = v.data
         variableText.value = Object.fromEntries(v.data.map(row => [row.competitor_id, toText(row.variables)]))

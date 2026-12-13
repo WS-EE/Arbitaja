@@ -219,3 +219,73 @@ func TestExitCodeComesThrough(t *testing.T) {
 		t.Fatalf("err = %v, want exit status 3", err)
 	}
 }
+
+// psRoundTripBody writes every ARB_VAR_V* value, then the argument count and every argument, as UTF-8
+// with a NUL after each, so values with line breaks and any characters can be compared exactly.
+const psRoundTripBody = "$out = [Console]::OpenStandardOutput()\n" +
+	"function W($s) { $b = [Text.Encoding]::UTF8.GetBytes([string]$s + [char]0); $out.Write($b, 0, $b.Length) }\n" +
+	"Get-ChildItem env: | Where-Object Name -clike 'ARB_VAR_V*' | Sort-Object Name | ForEach-Object { W $_.Value }\n" +
+	"W ('#args=' + $args.Count)\n" +
+	"foreach ($a in $args) { W $a }\n$out.Flush()\n"
+
+// psArgs are arguments PowerShell could mistake for something else.
+var psArgs = []string{"it's", "two words", "$(id)", "", "‘smart’", "-Force", "--"}
+
+// psRoundTripWant is what psRoundTripBody prints for the tricky values and psArgs on Linux, where an
+// empty value stays set (on Windows, setting a variable to an empty string removes it; see
+// windows_host_test.go).
+func psRoundTripWant() []string {
+	want := append(append([]string{}, tricky...), "#args=7")
+	return append(want, psArgs...)
+}
+
+func trickyVars() []Var {
+	vars := make([]Var, len(tricky))
+	for i, v := range tricky {
+		vars[i] = Var{"ARB_VAR_V" + string(rune('A'+i)), v}
+	}
+	return vars
+}
+
+func TestPowerShellRoundTrip(t *testing.T) {
+	for _, interpreter := range []string{"pwsh", "powershell"} {
+		t.Run(interpreter, func(t *testing.T) {
+			got := strings.Split(runRemote(t, interpreter, psRoundTripBody, trickyVars(), psArgs), "\x00")
+			got = got[:len(got)-1]
+			if want := psRoundTripWant(); !reflect.DeepEqual(got, want) {
+				t.Fatalf("got  %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+func TestPowerShellLongScriptRuns(t *testing.T) {
+	// Over SSH, Windows PowerShell hung reading more than about 4 KB of standard input with [Console]::In.
+	out := runRemote(t, "pwsh", "# "+strings.Repeat("x", 40000)+"\n'long ok'\n", nil, nil)
+	if strings.TrimSpace(out) != "long ok" {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestPowerShellExitCodes(t *testing.T) {
+	if _, err := exec.LookPath("pwsh"); err != nil {
+		t.Skip("pwsh isn't installed")
+	}
+	for body, want := range map[string]int{"exit 3": 3, "sh -c 'exit 4'": 4, "Write-Output ok": 0, "throw 'boom'": 1} {
+		remote, err := ForSSH("pwsh", body, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", remote.Command)
+		cmd.Stdin = bytes.NewReader(remote.Stdin)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		_ = cmd.Run()
+		if got := cmd.ProcessState.ExitCode(); got != want {
+			t.Errorf("%q: exit %d, want %d", body, got, want)
+		}
+		if body != "throw 'boom'" && stderr.Len() > 0 {
+			t.Errorf("%q: unexpected standard error %q", body, stderr.String())
+		}
+	}
+}

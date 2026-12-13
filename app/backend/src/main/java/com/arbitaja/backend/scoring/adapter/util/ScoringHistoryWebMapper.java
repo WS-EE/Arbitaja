@@ -83,6 +83,6 @@ public class ScoringHistoryWebMapper {
     }
 
     private static List<HistoryRefResponse> refs(List<NamedRef> refs) {
-        return refs.stream().map(ref -> new HistoryRefResponse(ref.id(), ref.name(), ref.active(), ref.totalPoints())).toList();
+        return refs.stream().map(ref -> new HistoryRefResponse(ref.id(), ref.name(), ref.active(), ref.totalPoints(), ref.manual())).toList();
     }
 }

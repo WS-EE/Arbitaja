@@ -44,7 +44,7 @@ socket.create_connection((os.environ["ARB_TARGET"], 443), timeout=5).close()
         target: '%ARB_TARGET%',
         competitor: '%ARB_COMPETITOR_ID%',
         variable: '%ARB_VAR_TEAM%',
-        args: '%1, %2, … (%* for all)',
+        args: '%~1, %~2, … (each comes in double quotes; %~1 removes them)',
         example: `@echo off
 rem Prints the team file; match it with "exact" against team{{team}}.
 type C:\\team.txt

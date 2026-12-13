@@ -220,7 +220,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         Query criteria = entityManager.createNativeQuery("""
             SELECT sc.id, sc.name,
                    EXISTS (SELECT 1 FROM competition_scoring_criteria csc WHERE csc.competition_id = :competitionId AND csc.criteria_id = sc.id),
-                   sc.total_points
+                   sc.total_points, sc.is_manual
             FROM scoring_criteria sc
             WHERE sc.id IN (SELECT criteria_id FROM competition_scoring_criteria WHERE competition_id = :competitionId
                             UNION SELECT scoring_criteria_id FROM scoring_history WHERE competition_id = :competitionId
@@ -450,7 +450,8 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         for (Object row : rows) {
             Object[] r = (Object[]) row;
             refs.add(new NamedRef(integer(r[0]), text(r[1]), bool(r[2]),
-                r.length > 3 && r[3] != null ? ((Number) r[3]).doubleValue() : null));
+                r.length > 3 && r[3] != null ? ((Number) r[3]).doubleValue() : null,
+                r.length > 4 && r[4] != null ? bool(r[4]) : null));
         }
         return refs;
     }

@@ -49,4 +49,11 @@ docker run --rm -u 1000:1000 -e GOCACHE=/tmp/gocache -v "$PWD:/src" -w /src gola
 docker build -t arbitaja-agent .
 ```
 
-Run the tests as a non-root user: the local-run tests skip as root, because the agent refuses local checks as root without `local_user`. The SSH tests start SSH servers inside the test process (two jump hosts forwarding the same address to different targets), so they need no containers. Windows (`powershell`, `cmd`) can only be checked by hand.
+Run the tests as a non-root user: the local-run tests skip as root, because the agent refuses local checks as root without `local_user`. The SSH tests start SSH servers inside the test process (two jump hosts forwarding the same address to different targets), so they need no containers. The PowerShell tests run when `pwsh` is installed (install it in the container to run them; `powershell` is tested too when a `powershell` command exists). Windows itself is tested by `internal/script/windows_host_test.go` against a real host, only when its variables are set:
+
+```bash
+ARBITAJA_TEST_WINDOWS_HOST=10.0.0.5 ARBITAJA_TEST_WINDOWS_USER=Administrator \
+ARBITAJA_TEST_WINDOWS_KEY=/path/to/id_ed25519 go test -run Windows ./internal/script/
+```
+
+Run it after any change to `internal/script` that touches `powershell`, `pwsh` or `cmd`: Windows PowerShell 5.1 behaves differently from PowerShell 7 on Linux (standard input over about 4 KB, splatting, code pages), and only a Windows host shows it.

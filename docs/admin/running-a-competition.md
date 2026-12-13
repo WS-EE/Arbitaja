@@ -113,9 +113,16 @@ A script never gets competitors' names or emails. The agent passes these values 
 | the target host's address | `$ARB_TARGET` | `os.environ["ARB_TARGET"]` | `$env:ARB_TARGET` | `%ARB_TARGET%` |
 | the competitor's id | `$ARB_COMPETITOR_ID` | `os.environ["ARB_COMPETITOR_ID"]` | `$env:ARB_COMPETITOR_ID` | `%ARB_COMPETITOR_ID%` |
 | the competitor variable `team` | `$ARB_VAR_TEAM` | `os.environ["ARB_VAR_TEAM"]` | `$env:ARB_VAR_TEAM` | `%ARB_VAR_TEAM%` |
-| the check's arguments | `$1`, `$2`, … | `sys.argv[1:]` | `$args[0]`, … | `%1`, `%2`, … |
+| the check's arguments | `$1`, `$2`, … | `sys.argv[1:]` | `$args[0]`, … | `%~1`, `%~2`, … |
 
 A variable's name is upper-cased after `ARB_VAR_`. Placeholders such as `{{team}}` are filled only in target hosts and the expected output, not in the script body: read the variable instead.
+
+On Windows targets:
+
+- **cmd** gets each argument in double quotes, so `--port=8080` and `a,b` stay one argument: read them with `%~1` (`%1` keeps the quotes). Arguments may hold only letters, digits and `_ . : / = , @ + -`, and no value may hold a double quote or a line break; a check that breaks this reports `error`.
+- **cmd** reads its script and values in the Windows code page (OEM, for example 437 or 850): characters outside it, such as `✓` or typographic quotes, change. Use `powershell` for other text.
+- **Output** of Windows programs arrives in that code page too, so compare ASCII text: an expected output with `ä` or `õ` doesn't match what `Write-Output` prints there.
+- A variable with an empty value isn't set at all, so test it with `if (-not $env:ARB_VAR_TEAM)` or `if not defined ARB_VAR_TEAM`.
 
 Choose the match rule by what the script reports:
 

@@ -209,23 +209,36 @@ type Remote struct {
 // command line and the script may be longer than a command line allows. It runs the script with the
 // arguments; the exit code is the script's `exit N`, else that of its last native command, else 0, and 1
 // for an error that stops the script.
-const psBootstrap = `$ErrorActionPreference = 'Stop'
-$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())) | ConvertFrom-Json
+//
+// Checked on Windows Server 2022 (Windows PowerShell 5.1) and with PowerShell 7:
+//   - Standard input is read through $input: Windows PowerShell's [Console]::In.ReadToEnd() hangs on more
+//     than about 4 KB from sshd, so bigger checks timed out.
+//   - The arguments are splatted from a variable: `@(...)` passes the whole array as one argument.
+//   - Progress is off: module auto-loading otherwise writes CLIXML progress records to standard error.
+const psBootstrap = `$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((@($input) -join ''))) | ConvertFrom-Json
 $ErrorActionPreference = 'Continue'
 $global:LASTEXITCODE = $null
-try { & ([scriptblock]::Create($p.s)) @($p.a) } catch { [Console]::Error.WriteLine($_.ToString()); exit 1 }
+$arbitajaArgs = @($p.a)
+try { & ([scriptblock]::Create($p.s)) @arbitajaArgs } catch { [Console]::Error.WriteLine($_.ToString()); exit 1 }
 if ($null -ne $global:LASTEXITCODE) { exit $global:LASTEXITCODE }
 exit 0`
 
 // cmdBootstrap writes the script to a temporary .cmd file, runs it with the arguments, deletes it, and
-// exits with its exit code. cmd reads batch files in the OEM code page, so it is written in that.
-const cmdBootstrap = `$ErrorActionPreference = 'Stop'
-$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())) | ConvertFrom-Json
+// exits with its exit code. cmd reads batch files in the OEM code page, so it is written in that. Each
+// argument is passed in double quotes, because cmd splits unquoted ones at = and , (the script reads
+// them with %~1); cmdPlainArg keeps quotes and spaces out of them. It runs under Windows PowerShell 5.1,
+// which passes such an argument through as written.
+const cmdBootstrap = `$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((@($input) -join ''))) | ConvertFrom-Json
 $f = Join-Path ([IO.Path]::GetTempPath()) ('arbitaja-' + [Guid]::NewGuid().ToString('N') + '.cmd')
 $enc = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
 [IO.File]::WriteAllText($f, $p.s, $enc)
 $ErrorActionPreference = 'Continue'
-try { & $env:ComSpec /D /Q /C $f @($p.a); $code = $LASTEXITCODE } finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+$arbitajaArgs = @($p.a | ForEach-Object { '"' + $_ + '"' })
+try { & $env:ComSpec /D /Q /C $f @arbitajaArgs; $code = $LASTEXITCODE } finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
 exit $code`
 
 // EncodeCommand encodes a PowerShell script for -EncodedCommand: base64 of UTF-16LE.

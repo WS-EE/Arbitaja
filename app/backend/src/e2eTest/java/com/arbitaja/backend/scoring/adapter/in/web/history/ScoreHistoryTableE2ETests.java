@@ -347,4 +347,25 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
         org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataAccessException.class,
             () -> jdbc.queryForObject("SELECT 1", Integer.class));
     }
+
+    @Test
+    void filtersSayWhichCriteriaAreManual() throws Exception {
+        // The checks setup offers only criteria that aren't manual (spec 0030); organisers read them here.
+        int manualId = createCriterionLinkedToCompetition(competitionId, 5.0);
+        // createCriterionLinkedToCompetition makes manual criteria; set both explicitly.
+        jdbc.update("UPDATE scoring_criteria SET is_manual = true WHERE id = ?", manualId);
+        jdbc.update("UPDATE scoring_criteria SET is_manual = false WHERE id = ?", criterionId);
+
+        JsonNode filters = objectMapper.readTree(mockMvc.perform(get(BASE + "/filters", competitionId))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        Map<Integer, Boolean> manual = new java.util.HashMap<>();
+        for (JsonNode criterion : filters.get("criteria")) {
+            manual.put(criterion.get("id").asInt(), criterion.get("is_manual").asBoolean());
+        }
+        org.assertj.core.api.Assertions.assertThat(manual).containsEntry(manualId, true).containsEntry(criterionId, false);
+        for (JsonNode competitor : filters.get("competitors")) {
+            org.assertj.core.api.Assertions.assertThat(competitor.path("is_manual").isMissingNode()
+                || competitor.get("is_manual").isNull()).isTrue();
+        }
+    }
 }

@@ -3024,6 +3024,7 @@ export interface components {
             active: boolean;
             /** Format: double */
             total_points?: number;
+            is_manual?: boolean;
         };
         HistorySummaryResponse: {
             /** Format: int64 */

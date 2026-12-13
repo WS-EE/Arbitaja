@@ -1,6 +1,6 @@
 # Running a scoring agent
 
-Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml` · Checked against code: 2026-12-12
+Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml` · Checked against code: 2026-12-13
 
 The scoring agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja. It is one static binary (Linux, Windows, macOS) with no runtime to install, or a small Docker image. It isn't part of the Docker Compose stack, because it runs in the competition network, not next to Arbitaja. What it sends and receives is in [app/scoring-agents.md](../app/scoring-agents.md).
 
@@ -91,7 +91,11 @@ For a target reached through a jump host, lines in this form are used when there
 
 ### Windows targets
 
-Windows hosts are reached over OpenSSH Server, with `powershell`, `pwsh` or `cmd` scripts. The agent runs `powershell -NoProfile -NonInteractive -EncodedCommand` with a short bootstrap that reads the script from standard input; a `cmd` script is written to a temporary `.cmd` file and deleted after the run. In a `cmd` script, a variable or argument holding a double quote or a line break is refused (the run reports `error`), because cmd can't receive it safely.
+Windows hosts are reached over OpenSSH Server, with `powershell`, `pwsh` or `cmd` scripts. The agent runs `powershell -NoProfile -NonInteractive -EncodedCommand` (or `pwsh`) with a short bootstrap that reads the script from standard input; a `cmd` script is written to a temporary `.cmd` file and deleted after the run. In a `cmd` script, a variable holding a double quote or a line break, or an argument with anything but letters, digits and `_ . : / = , @ + -`, is refused (the run reports `error`), because cmd can't receive it safely. How scripts read values and arguments on Windows is in [../admin/running-a-competition.md](../admin/running-a-competition.md#writing-check-scripts).
+
+- `powershell` is the Windows PowerShell 5.1 every Windows has. For `pwsh`, install PowerShell 7 and put it on the machine `PATH`, then restart the `sshd` service: SSH sessions get the `PATH` it had when it started.
+- Check with `ssh <user>@<host> "pwsh -NoProfile -Command $PSVersionTable.PSVersion.ToString()"` from the agent host.
+- These were tested against Windows Server 2022 with Windows PowerShell 5.1 and PowerShell 7.7; the tests are in `app/agent/internal/script/windows_host_test.go` and run against any Windows host you name.
 
 ## Check, then run
 
