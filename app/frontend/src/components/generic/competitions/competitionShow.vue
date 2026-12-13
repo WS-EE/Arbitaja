@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
-import { computed, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useFullscreen } from '@vueuse/core';
 import { DateTime } from 'luxon';
@@ -11,6 +11,10 @@ import { useUserStore } from '@/stores/userStore'
 
 import competitionChartResults from './competitionChartResults.vue';
 import competitionResultTabel from './competitionResultTabel.vue';
+
+// Score history and Checks are only for some users, so they load when opened (specs 0023, 0024).
+const competitionScoreHistory = defineAsyncComponent(() => import('./competitionScoreHistory.vue'))
+const competitionChecks = defineAsyncComponent(() => import('./checks/competitionChecks.vue'))
 
 const route = useRoute();
 const userStore = useUserStore();
@@ -52,6 +56,15 @@ const formatTime = (iso?: string) =>
     iso ? DateTime.fromISO(iso, { zone: "utc" }).toLocal().toFormat("dd/MM/yyyy HH:mm") : '—'
 const startTime = computed(() => formatTime(competition.value.start_time))
 const endTime = computed(() => formatTime(competition.value.end_time))
+
+const canSeeHistory = computed(() => userStore.hasPrivilege('VIEW_SCORING_HISTORY', competitionId.value))
+const canSeeChecks = computed(() => userStore.hasPrivilege('VIEW_SCORING_CHECKS', competitionId.value))
+// '' shows no tab; the tab buttons open and close them.
+const tab = ref<'' | 'history' | 'checks'>('')
+watch(competitionId, () => { tab.value = '' })
+
+// A score, a correction, a delete or a release changes the results: reload them.
+const onScoresChanged = () => { getResults() }
 
 const getCompetition = async () => {
     const response = await apiClient.competitions.details(competitionId.value)
@@ -114,8 +127,11 @@ const tableFullscreen = useFullscreen(tableCard)
         <!-- Show competition data -->
         <div class="row" >
             <h1 class="text-center border border-2 rounded mt-2">{{ competition.name }}</h1>
-            
-        </div> 
+        </div>
+        <!-- Archive, Unarchive and Delete are on the competition admin page's Details tab (spec 0030). -->
+        <div v-if="competition.archived_at" class="mb-2">
+            <span class="badge text-bg-secondary">Archived {{ new Date(competition.archived_at).toLocaleDateString() }}</span>
+        </div>
         <!-- Show basic data about competitions -->
         <div class="row">
             <div class="col-md-2 col-sm-12">
@@ -220,6 +236,34 @@ const tableFullscreen = useFullscreen(tableCard)
                     :competition-id="competitionId"
                     :show-details="showCriteriaDetails"
                     :refresh-key="resultsVersion"
+                />
+            </div>
+        </div>
+        <div v-if="canSeeHistory || canSeeChecks" class="row mt-4 mb-4">
+            <ul class="nav nav-tabs">
+                <li v-if="canSeeHistory" class="nav-item">
+                    <button type="button" class="nav-link" :class="{ active: tab === 'history' }"
+                            @click="tab = tab === 'history' ? '' : 'history'">Score history</button>
+                </li>
+                <li v-if="canSeeChecks" class="nav-item">
+                    <button type="button" class="nav-link" :class="{ active: tab === 'checks' }"
+                            @click="tab = tab === 'checks' ? '' : 'checks'">Checks</button>
+                </li>
+            </ul>
+            <div class="pt-3">
+                <competitionScoreHistory
+                    v-if="tab === 'history'"
+                    :competition-id="competitionId"
+                    :competition="competition"
+                    :refresh-key="resultsVersion"
+                    @changed="onScoresChanged"
+                />
+                <competitionChecks
+                    v-if="tab === 'checks'"
+                    :competition-id="competitionId"
+                    :competition="competition"
+                    :refresh-key="resultsVersion"
+                    @changed="onScoresChanged"
                 />
             </div>
         </div>
