@@ -7,6 +7,8 @@ import { apiClient } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { ScoringCriterionResponse } from '@/services/api';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
+import DataTable from '@/components/generic/table/DataTable.vue';
+import SortHeader from '@/components/generic/table/SortHeader.vue';
 
 const deleteId = ref<number | undefined>();
 const deleteName = ref<string | undefined>();
@@ -62,39 +64,36 @@ onMounted(() => load());
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
         <div v-if="isLoading" class="text-center p-4">Loading...</div>
         <div v-else>
-            <div class="row border-5 border rounded m-2 p-2 justify-content-center align-items-center text-center fw-bold user-select-none">
-                <div class="col-1" style="cursor:pointer" @click="setSort('id')">
-                    ID <span v-if="sortField === 'id'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-3" style="cursor:pointer" @click="setSort('name')">
-                    Name <span v-if="sortField === 'name'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-2" style="cursor:pointer" @click="setSort('totalPoints')">
-                    Max Points <span v-if="sortField === 'totalPoints'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-4 d-none d-md-block">Description</div>
-                <div class="col-2"></div>
-            </div>
-            <div
-                v-for="criteria in criterias"
-                :key="criteria.id"
-                class="row border-2 border rounded m-2 p-2 justify-content-center align-items-center text-center"
-            >
-                <div class="col-1">{{ criteria.id }}</div>
-                <div class="col-3">{{ criteria.name }}</div>
-                <div class="col-2">{{ criteria.total_points }}</div>
-                <div class="col-4 d-none d-md-block text-truncate">{{ criteria.description }}</div>
-                <div class="col-2 d-flex justify-content-end gap-1">
-                    <RouterLink :to="'/admin/criteria/edit/' + criteria.id" class="btn btn-outline-success btn-sm">Edit</RouterLink>
-                    <button
-                        @click.prevent="setToDelete(criteria.id, criteria.name)"
-                        type="button"
-                        data-bs-toggle="modal"
-                        data-bs-target="#deleteCriteriaModal"
-                        class="btn btn-danger btn-sm"
-                    >Delete</button>
-                </div>
-            </div>
+            <DataTable>
+                <thead>
+                    <tr>
+                        <SortHeader field="id" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">ID</SortHeader>
+                        <SortHeader field="name" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">Name</SortHeader>
+                        <SortHeader field="totalPoints" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">Max points</SortHeader>
+                        <th scope="col" class="d-none d-md-table-cell">Description</th>
+                        <th scope="col"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="criteria in criterias" :key="criteria.id">
+                        <td>{{ criteria.id }}</td>
+                        <td>{{ criteria.name }} <span v-if="criteria.is_manual" class="badge text-bg-secondary">manual</span></td>
+                        <td>{{ criteria.total_points }}</td>
+                        <td class="d-none d-md-table-cell text-truncate" style="max-width: 24rem">{{ criteria.description }}</td>
+                        <td class="text-end text-nowrap">
+                            <RouterLink :to="'/admin/criteria/edit/' + criteria.id" class="btn btn-outline-success btn-sm me-1">Edit</RouterLink>
+                            <button
+                                @click.prevent="setToDelete(criteria.id, criteria.name)"
+                                type="button"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteCriteriaModal"
+                                class="btn btn-danger btn-sm"
+                            >Delete</button>
+                        </td>
+                    </tr>
+                    <tr v-if="!criterias.length"><td colspan="5" class="text-center text-muted">No criteria.</td></tr>
+                </tbody>
+            </DataTable>
 
             <PaginationControls
                 :page="page"

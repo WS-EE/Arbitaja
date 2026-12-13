@@ -6,6 +6,8 @@ import { apiClient } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { SchoolResponse } from '@/services/api';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
+import DataTable from '@/components/generic/table/DataTable.vue';
+import SortHeader from '@/components/generic/table/SortHeader.vue';
 
 const { items: schools, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
@@ -107,39 +109,38 @@ onMounted(() => load());
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
         <div v-if="isLoading" class="text-center p-4">Loading...</div>
         <div v-else>
-            <div class="row border-5 border rounded m-2 p-2 justify-content-center align-items-center text-center fw-bold user-select-none">
-                <div class="col-2" style="cursor:pointer" @click="setSort('id')">
-                    ID <span v-if="sortField === 'id'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-6" style="cursor:pointer" @click="setSort('name')">
-                    Name <span v-if="sortField === 'name'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-4"></div>
-            </div>
-            <div
-                v-for="school in schools"
-                :key="school.id"
-                class="row border-2 border rounded m-2 p-2 justify-content-center align-items-center text-center"
-            >
-                <div class="col-2">{{ school.id }}</div>
-                <div class="col-6">{{ school.name }}</div>
-                <div class="col-4 d-flex justify-content-end gap-1">
-                    <button
-                        @click.prevent="setSchoolToEdit(school.id, school.name)"
-                        type="button"
-                        data-bs-toggle="modal"
-                        data-bs-target="#editSchoolModal"
-                        class="btn btn-outline-success btn-sm"
-                    >Edit</button>
-                    <button
-                        @click.prevent="setSchoolToDelete(school.id, school.name)"
-                        type="button"
-                        data-bs-toggle="modal"
-                        data-bs-target="#deleteSchoolModal"
-                        class="btn btn-danger btn-sm"
-                    >Delete</button>
-                </div>
-            </div>
+            <DataTable>
+                <thead>
+                    <tr>
+                        <SortHeader field="id" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">ID</SortHeader>
+                        <SortHeader field="name" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">Name</SortHeader>
+                        <th scope="col"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="school in schools" :key="school.id">
+                        <td>{{ school.id }}</td>
+                        <td>{{ school.name }}</td>
+                        <td class="text-end text-nowrap">
+                            <button
+                                @click.prevent="setSchoolToEdit(school.id, school.name)"
+                                type="button"
+                                data-bs-toggle="modal"
+                                data-bs-target="#editSchoolModal"
+                                class="btn btn-outline-success btn-sm me-1"
+                            >Edit</button>
+                            <button
+                                @click.prevent="setSchoolToDelete(school.id, school.name)"
+                                type="button"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteSchoolModal"
+                                class="btn btn-danger btn-sm"
+                            >Delete</button>
+                        </td>
+                    </tr>
+                    <tr v-if="!schools.length"><td colspan="3" class="text-center text-muted">No schools.</td></tr>
+                </tbody>
+            </DataTable>
 
             <PaginationControls
                 :page="page"

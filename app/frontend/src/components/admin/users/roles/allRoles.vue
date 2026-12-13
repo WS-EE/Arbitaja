@@ -7,6 +7,8 @@ import { apiClient } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { RoleResponse } from '@/services/api';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
+import DataTable from '@/components/generic/table/DataTable.vue';
+import SortHeader from '@/components/generic/table/SortHeader.vue';
 
 const deleteRoleId = ref<number | undefined>();
 const deleteRoleName = ref<string | undefined>();
@@ -69,41 +71,39 @@ onMounted(async () => {
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
         <div v-if="isLoading" class="text-center p-4">Loading...</div>
         <div v-else>
-            <div class="row border-5 border rounded m-2 p-2 justify-content-center align-items-center text-center fw-bold user-select-none">
-                <div class="col-2" style="cursor:pointer" @click="setSort('id')">
-                    ID <span v-if="sortField === 'id'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-4" style="cursor:pointer" @click="setSort('name')">
-                    Name <span v-if="sortField === 'name'">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
-                </div>
-                <div class="col-3">Permissions</div>
-                <div class="col-3"></div>
-            </div>
-
-            <div
-                v-for="role in roles"
-                :key="role.id"
-                class="row border-2 border rounded m-2 p-2 justify-content-center align-items-center text-center"
-            >
-                <div class="col-2">{{ role.id }}</div>
-                <div class="col-4">
-                    {{ role.name }}
-                    <span v-if="role.is_system" class="badge text-bg-secondary ms-1" title="The system relies on this role: it can't be renamed or deleted">system</span>
-                    <div v-if="role.description" class="text-muted small">{{ role.description }}</div>
-                </div>
-                <div class="col-3">{{ role.permissions?.length ?? 0 }}</div>
-                <div class="col-3 text-end">
-                    <RouterLink :to="'/admin/users/role_edit/' + role.id" class="btn btn-outline-success btn-sm me-1">Edit</RouterLink>
-                    <button
-                        v-if="!role.is_system"
-                        @click.prevent="setRoleToDelete(role.id, role.name)"
-                        type="button"
-                        data-bs-toggle="modal"
-                        data-bs-target="#deleteRoleModal"
-                        class="btn btn-danger btn-sm"
-                    >Delete</button>
-                </div>
-            </div>
+            <DataTable>
+                <thead>
+                    <tr>
+                        <SortHeader field="id" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">ID</SortHeader>
+                        <SortHeader field="name" :sort-field="sortField" :sort-dir="sortDir" @sort="setSort">Name</SortHeader>
+                        <th scope="col">Permissions</th>
+                        <th scope="col"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="role in roles" :key="role.id">
+                        <td>{{ role.id }}</td>
+                        <td>
+                            {{ role.name }}
+                            <span v-if="role.is_system" class="badge text-bg-secondary ms-1" title="The system relies on this role: it can't be renamed or deleted">system</span>
+                            <div v-if="role.description" class="text-muted small">{{ role.description }}</div>
+                        </td>
+                        <td>{{ role.permissions?.length ?? 0 }}</td>
+                        <td class="text-end text-nowrap">
+                            <RouterLink :to="'/admin/users/role_edit/' + role.id" class="btn btn-outline-success btn-sm me-1">Edit</RouterLink>
+                            <button
+                                v-if="!role.is_system"
+                                @click.prevent="setRoleToDelete(role.id, role.name)"
+                                type="button"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteRoleModal"
+                                class="btn btn-danger btn-sm"
+                            >Delete</button>
+                        </td>
+                    </tr>
+                    <tr v-if="!roles.length"><td colspan="4" class="text-center text-muted">No roles.</td></tr>
+                </tbody>
+            </DataTable>
 
             <PaginationControls
                 :page="page"

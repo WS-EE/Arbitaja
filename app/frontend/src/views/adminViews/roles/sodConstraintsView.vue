@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { computed, onMounted, ref } from 'vue'
 import { apiClient } from '@/services/api'
@@ -77,7 +78,7 @@ onMounted(load)
     </p>
 
     <div v-if="isLoading" class="text-center p-4">Loading...</div>
-    <table v-else class="table table-sm align-middle">
+    <DataTable v-else>
       <thead>
         <tr><th>Name</th><th>Kind</th><th>Limit</th><th>Roles</th><th v-if="canManage"></th></tr>
       </thead>
@@ -94,7 +95,7 @@ onMounted(load)
           </td>
         </tr>
       </tbody>
-    </table>
+    </DataTable>
 
     <form v-if="canManage" class="border rounded p-3 mb-4" @submit.prevent="save">
       <h5>{{ form.id === null ? 'New set' : 'Edit set' }}</h5>

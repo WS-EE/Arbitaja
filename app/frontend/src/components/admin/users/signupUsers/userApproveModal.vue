@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
-import { ref, computed } from 'vue'
-import { DateTime } from 'luxon'
+import { ref, computed, watch } from 'vue'
 import { apiClient, SignupResponse, ApproveSignupRequest, SchoolResponse } from '@/services/api'
 
+// The Accept and Decline dialogs for the signup the table's buttons chose (`user`); the rows are in userApprove.vue.
 const props = defineProps<{
-  users: SignupResponse[]
+  user: SignupResponse | null
   schools: SchoolResponse[]
 }>()
 
 const emit = defineEmits(['approveSignupUser'])
 
-const signupUsers = ref<SignupResponse[]>(props.users)
 const allSchools = computed(() => props.schools)
 
 const commitedUserData = ref<SignupResponse>({} as SignupResponse)
@@ -23,10 +22,11 @@ const selectedSchoolName = computed(() => {
   return match?.name ?? 'Select school'
 })
 
-function setCommitedUserData(user: SignupResponse) {
-  commitSet.value = true
-  commitedUserData.value = user
-}
+// A copy, so editing the fields in the dialog doesn't change the table row until it is approved.
+watch(() => props.user, (user) => {
+  commitSet.value = !!user
+  commitedUserData.value = user ? { ...user } : ({} as SignupResponse)
+}, { immediate: true })
 
 function deleteCommitedUserData() {
   commitSet.value = false
@@ -37,11 +37,6 @@ function changeSchool(id?: number) {
   if (commitedUserData.value) {
     commitedUserData.value.schoolId = id
   }
-}
-
-const formatDate = (iso?: string) => {
-  if (!iso) return '—'
-  return DateTime.fromISO(iso).toFormat('dd MMM yyyy HH:mm')
 }
 
 const buildSignupPayload = (): ApproveSignupRequest => {
@@ -86,21 +81,6 @@ const deleteUser = async () => {
 </script>
 
 <template>
-  <div v-for="user in signupUsers" :key="user.userId" class="row border rounded m-2 p-1 p-md-2 text-center justify-content-center align-items-center">
-    <div class="col-lg-3 col-sm-4">
-      <strong>{{ user.username }}</strong>
-    </div>
-    <div class="col-lg-3 col-sm-3">
-      {{ user.fullName }}
-    </div>
-    <div class="col-lg-2 d-none d-lg-block">
-      {{ formatDate(user.createdAt) }}
-    </div>
-    <div class="col-lg-4 col-sm-5 text-end">
-      <button @click.prevent="setCommitedUserData(user)" type="button" class="me-2 btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#ApproveModal">Accept</button>
-      <button @click.prevent="setCommitedUserData(user)" type="button" data-bs-toggle="modal" data-bs-target="#DeleteModal" class="btn btn-danger btn-sm">Decline</button>
-    </div>
-  </div>
   <!-- Modal for accept -->
   <div class="modal fade" id="ApproveModal" tabindex="-1" aria-labelledby="ApproveModalLabel" aria-hidden="true">
     <div class="modal-dialog">

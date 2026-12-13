@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
+import DataTable from '@/components/generic/table/DataTable.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { apiClient, AuditEventResponse, PageParams } from '@/services/api';
 
@@ -30,6 +31,36 @@ const actions: { value: Action; label: string }[] = [
     { value: 'SOD_CONSTRAINT_CREATED', label: 'Separation of duties set created' },
     { value: 'SOD_CONSTRAINT_UPDATED', label: 'Separation of duties set changed' },
     { value: 'SOD_CONSTRAINT_DELETED', label: 'Separation of duties set deleted' },
+    // Spec 0024: scores and the competition lifecycle
+    { value: 'SCORE_ADDED_IN_APP', label: 'Score added in the app' },
+    { value: 'SCORE_CORRECTED', label: 'Score corrected' },
+    { value: 'SCORES_DELETED', label: 'Scores deleted' },
+    { value: 'SCORES_RESTORED', label: 'Scores restored' },
+    { value: 'COMPETITION_ARCHIVED', label: 'Competition archived' },
+    { value: 'COMPETITION_UNARCHIVED', label: 'Competition unarchived' },
+    { value: 'COMPETITION_DELETED', label: 'Competition deleted' },
+    { value: 'COMPETITION_RESTORED', label: 'Competition restored' },
+    { value: 'DELETED_DATA_PURGED', label: 'Deleted data purged' },
+    // Spec 0023: scoring agents and checks
+    { value: 'SCORING_AGENT_REGISTERED', label: 'Scoring agent registered' },
+    { value: 'SCORING_AGENT_CHANGED', label: 'Scoring agent changed' },
+    { value: 'SCORING_AGENT_KEY_RENEWED', label: 'Scoring agent key renewed' },
+    { value: 'SCORING_AGENT_DELETED', label: 'Scoring agent deleted' },
+    { value: 'SCORING_CHECK_CREATED', label: 'Check created' },
+    { value: 'SCORING_CHECK_CHANGED', label: 'Check changed' },
+    { value: 'SCORING_CHECK_DELETED', label: 'Check deleted' },
+    { value: 'CHECK_SCRIPT_CREATED', label: 'Script created' },
+    { value: 'CHECK_SCRIPT_CHANGED', label: 'Script changed' },
+    { value: 'CHECK_SCRIPT_DELETED', label: 'Script deleted' },
+    { value: 'TARGET_HOST_CREATED', label: 'Target host created' },
+    { value: 'TARGET_HOST_CHANGED', label: 'Target host changed' },
+    { value: 'TARGET_HOST_DELETED', label: 'Target host deleted' },
+    { value: 'COMPETITOR_VARIABLES_CHANGED', label: 'Competitor variables changed' },
+    { value: 'COMPETITOR_AGENT_CHANGED', label: "Competitor's agent changed" },
+    { value: 'SCORE_HELD', label: 'Points set by hand (held)' },
+    { value: 'SCORE_RELEASED', label: 'Released to agent' },
+    { value: 'AGENT_SCORING_CLOSED', label: 'Agent scoring closed' },
+    { value: 'AGENT_SCORING_REOPENED', label: 'Agent scoring reopened' },
 ];
 const actionLabel = (action: Action) => actions.find(a => a.value === action)?.label ?? action;
 
@@ -82,6 +113,47 @@ const describe = (event: AuditEventResponse): string => {
             const keyName = detail(event, 'key_name');
             return keyName ? `"${keyName}" of ${user}` : user;
         }
+        case 'SCORE_ADDED_IN_APP':
+        case 'SCORE_HELD':
+            return `${detail(event, 'criterion_name')}: ${detail(event, 'points')} for competitor #${detail(event, 'competitor_id')}${inCompetition}`;
+        case 'SCORE_CORRECTED':
+            return `${detail(event, 'criterion_name')}: ${detail(event, 'old_points')} → ${detail(event, 'new_points')}${inCompetition}`;
+        case 'SCORE_RELEASED':
+            return `${detail(event, 'criterion_name')} for competitor #${detail(event, 'competitor_id')}${inCompetition}`;
+        case 'SCORES_DELETED':
+        case 'SCORES_RESTORED':
+            return `${detail(event, 'count')} score(s)${inCompetition}`;
+        case 'COMPETITION_ARCHIVED':
+        case 'COMPETITION_UNARCHIVED':
+        case 'COMPETITION_RESTORED':
+        case 'AGENT_SCORING_CLOSED':
+        case 'AGENT_SCORING_REOPENED':
+            return competition;
+        case 'COMPETITION_DELETED':
+            return `${competition} (${detail(event, 'score_count')} scores, purged on ${detail(event, 'purge_date')})`;
+        case 'DELETED_DATA_PURGED':
+            return detail(event, 'competition_names') || 'deleted scores';
+        case 'SCORING_AGENT_REGISTERED':
+        case 'SCORING_AGENT_CHANGED':
+        case 'SCORING_AGENT_KEY_RENEWED':
+        case 'SCORING_AGENT_DELETED':
+            return `${detail(event, 'agent_name')}${inCompetition}`;
+        case 'CHECK_SCRIPT_CREATED':
+        case 'CHECK_SCRIPT_CHANGED':
+        case 'CHECK_SCRIPT_DELETED':
+            return `${detail(event, 'name')} (sha256 ${detail(event, 'sha256').slice(0, 12)}…)${inCompetition}`;
+        case 'TARGET_HOST_CREATED':
+        case 'TARGET_HOST_CHANGED':
+        case 'TARGET_HOST_DELETED':
+            return `${detail(event, 'name')}: ${detail(event, 'address')}${inCompetition}`;
+        case 'SCORING_CHECK_CREATED':
+        case 'SCORING_CHECK_CHANGED':
+        case 'SCORING_CHECK_DELETED':
+            return `check of ${detail(event, 'criterion_name')}${inCompetition}`;
+        case 'COMPETITOR_VARIABLES_CHANGED':
+            return `competitor #${detail(event, 'competitor_id')}${inCompetition}`;
+        case 'COMPETITOR_AGENT_CHANGED':
+            return `competitor #${detail(event, 'competitor_id')} → ${detail(event, 'agent_name') || 'default agent'}${inCompetition}`;
         default: return user;
     }
 };
@@ -106,23 +178,25 @@ onMounted(load);
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
         <div v-if="isLoading" class="text-center p-4">Loading...</div>
         <div v-else>
-            <div class="row border-5 border rounded m-2 p-2 align-items-center fw-bold user-select-none">
-                <div class="col-3">When</div>
-                <div class="col-2">Who</div>
-                <div class="col-2">Action</div>
-                <div class="col-5">What</div>
-            </div>
-            <div v-if="events.length === 0" class="text-center text-muted p-3">No events.</div>
-            <div
-                v-for="event in events"
-                :key="event.id"
-                class="row border-2 border rounded m-2 p-2 align-items-center"
-            >
-                <div class="col-3">{{ new Date(event.occurred_at).toLocaleString() }}</div>
-                <div class="col-2">{{ detail(event, 'actor_username') || (event.actor_user_id ? '#' + event.actor_user_id : 'system') }}</div>
-                <div class="col-2">{{ actionLabel(event.action) }}</div>
-                <div class="col-5">{{ describe(event) }}</div>
-            </div>
+            <DataTable>
+                <thead>
+                    <tr>
+                        <th scope="col">When</th>
+                        <th scope="col">Who</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">What</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="event in events" :key="event.id">
+                        <td class="small text-nowrap">{{ new Date(event.occurred_at).toLocaleString() }}</td>
+                        <td>{{ detail(event, 'actor_username') || (event.actor_user_id ? '#' + event.actor_user_id : 'system') }}</td>
+                        <td>{{ actionLabel(event.action) }}</td>
+                        <td>{{ describe(event) }}</td>
+                    </tr>
+                    <tr v-if="!events.length"><td colspan="4" class="text-center text-muted">No events.</td></tr>
+                </tbody>
+            </DataTable>
 
             <PaginationControls
                 :page="page"
