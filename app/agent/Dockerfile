@@ -1,6 +1,6 @@
 # Scoring agent image (spec 0023): the static binary plus the tools local checks usually need.
 # Build from app/agent:  docker build -t arbitaja-agent .
-FROM docker.io/library/golang:1-bookworm AS build
+FROM docker.io/library/golang:1.27.5-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -8,7 +8,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/arbitaja-agent ./cmd/arbitaja-agent
 
-FROM docker.io/library/alpine:3
+FROM docker.io/library/alpine:3.25.0
 # Tools for local checks; add what your scripts need.
 RUN apk add --no-cache ca-certificates bash curl bind-tools netcat-openbsd python3 \
  && adduser -D -H -u 10001 agent \

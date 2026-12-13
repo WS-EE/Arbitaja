@@ -80,3 +80,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0031 | Organisers open a competition admin page with a scopable key, not the admin panel | accepted |
 | 0032 | Each check says how its agent is picked, and a competition has a chosen default agent | accepted |
 | 0033 | Registering a scoring agent needs `MANAGE_SCORING_AGENTS`, not the keys of `scorer` | accepted |
+| 0034 | Dependabot follows our version policy; backend images build on the JDK image with the Maven wrapper | accepted |
