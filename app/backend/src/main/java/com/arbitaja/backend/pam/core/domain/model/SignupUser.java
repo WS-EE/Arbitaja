@@ -30,19 +30,19 @@ public class SignupUser {
     @Builder.Default
     private Boolean isApproved = false;
 
-    @Builder.Default
-    private Instant createdAt = Instant.now();
+    private Instant createdAt;
 
     /**
      * Factory method to create new SignupUser
      */
-    public static SignupUser createNew(@NonNull String username, @NonNull String saltedPassword, @NonNull PersonalData personalData) {
+    public static SignupUser createNew(@NonNull String username, @NonNull String saltedPassword,
+                                       @NonNull PersonalData personalData, @NonNull Instant at) {
         return SignupUser.builder()
             .username(username)
             .saltedPassword(saltedPassword)
             .personalData(personalData)
             .isApproved(false)
-            .createdAt(Instant.now())
+            .createdAt(at)
             .build();
     }
 }

@@ -5,6 +5,8 @@ import com.arbitaja.backend.competition.adapter.out.persistence.entity.Competito
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitorSchoolJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.mapper.CompetitorPersistenceMapper;
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorJpaRepository;
+import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorPersonJpaRepository;
+import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitorPersonJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorPersonalDataJpaRepository;
 import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorSchoolJpaRepository;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
@@ -18,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -30,19 +33,21 @@ import java.util.Set;
 public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
 
     private final CompetitorJpaRepository competitorRepository;
+    private final CompetitorPersonJpaRepository people;
     private final CompetitorPersonalDataJpaRepository personalDataRepository;
     private final CompetitorSchoolJpaRepository schoolRepository;
     private final CompetitorPersistenceMapper mapper;
     private final EntityManager entityManager;
+    private final Clock clock;
 
     @Override
     public Optional<com.arbitaja.backend.competition.core.domain.model.Competitor> findById(@NonNull Integer id) {
-        return competitorRepository.findById(id).map(mapper::toDomain);
+        return people.findById(id).map(mapper::toDomain);
     }
 
     @Override
     public Set<Competitor> getAllCompetitors() {
-        return competitorRepository.findAll().stream()
+        return people.findAll().stream()
             .map(mapper::toDomain)
             .collect(java.util.stream.Collectors.toSet());
     }
@@ -63,14 +68,91 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
     public com.arbitaja.backend.competition.core.domain.model.Competitor save(@NonNull com.arbitaja.backend.competition.core.domain.model.Competitor competitor) {
         CompetitorJpaEntity entity = mapper.toEntity(competitor);
         entity.setPersonalData(resolvePersonalData(competitor.getPersonalData()));
-        return mapper.toDomain(competitorRepository.save(entity));
+        Integer id = competitorRepository.saveAndFlush(entity).getId();
+        // The view shows the saved row only after the flush; a cached view row would be stale.
+        detachPerson(id);
+        return people.findById(id).map(mapper::toDomain).orElseThrow();
     }
 
     @Override
-    public Page<Competitor> findPaged(String search, Pageable pageable) {
+    public Page<Competitor> findPaged(String search, Integer userId, Pageable pageable) {
         String s = search == null ? "" : search;
-        return competitorRepository.findBySearchTerm(s, pageable)
+        return people.findBySearchTerm(s, userId, pageable)
             .map(mapper::toDomain);
+    }
+
+    @Override
+    public Set<Competitor> findByCompetitionId(@NonNull Integer competitionId) {
+        return people.findByCompetitionId(competitionId).stream()
+            .map(mapper::toDomain)
+            .collect(java.util.stream.Collectors.toSet());
+    }
+
+    @Override
+    public void setLinkedUser(@NonNull Integer competitorId, Integer userId) {
+        entityManager.flush();
+        if (userId == null) {
+            entityManager.createNativeQuery("UPDATE competitor SET user_id = NULL WHERE id = :id")
+                .setParameter("id", competitorId)
+                .executeUpdate();
+        } else {
+            entityManager.createNativeQuery("UPDATE competitor SET user_id = :userId WHERE id = :id")
+                .setParameter("userId", userId)
+                .setParameter("id", competitorId)
+                .executeUpdate();
+        }
+        detachPerson(competitorId);
+    }
+
+    private static final String PUBLISHED_WITHOUT_KEPT_DATA = """
+        FROM competitor_competition cc
+        JOIN competition co ON co.id = cc.competition_id
+        WHERE cc.competitor_id = :id AND cc.kept_at IS NULL
+          AND (co.publish_scores OR co.archived_at IS NOT NULL OR co.deleted_at IS NOT NULL)
+        """;
+
+    @Override
+    public void keepOwnDataInPublishedCompetitions(@NonNull Integer competitorId) {
+        entityManager.flush();
+        entityManager.createNativeQuery("""
+                UPDATE competitor_competition m
+                SET kept_full_name = pd.full_name, kept_email = pd.email, kept_school_id = pd.school_id, kept_at = now()
+                FROM competitor c LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
+                WHERE c.id = :id AND m.competitor_id = c.id
+                  AND m.id IN (SELECT cc.id\s""" + PUBLISHED_WITHOUT_KEPT_DATA + ")")
+            .setParameter("id", competitorId)
+            .executeUpdate();
+        // The views now show other data than the rows read earlier in this request.
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    @Override
+    public List<String> publishedCompetitionsWithoutKeptData(@NonNull Integer competitorId) {
+        return entityManager.createNativeQuery("SELECT co.name " + PUBLISHED_WITHOUT_KEPT_DATA + " ORDER BY co.start_time, co.name")
+            .setParameter("id", competitorId)
+            .getResultList().stream().map(String::valueOf).toList();
+    }
+
+    @Override
+    public void clearKeptData(@NonNull Integer competitorId) {
+        entityManager.flush();
+        entityManager.createNativeQuery("""
+                UPDATE competitor_competition
+                SET kept_full_name = NULL, kept_email = NULL, kept_school_id = NULL, kept_at = NULL
+                WHERE competitor_id = :id""")
+            .setParameter("id", competitorId)
+            .executeUpdate();
+        // The views now show other data than the rows read earlier in this request.
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private void detachPerson(Integer competitorId) {
+        CompetitorPersonJpaEntity cached = entityManager.find(CompetitorPersonJpaEntity.class, competitorId);
+        if (cached != null) {
+            entityManager.detach(cached);
+        }
     }
 
     @Override
@@ -103,7 +185,7 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
         int removed = entityManager.createNativeQuery("DELETE FROM competitor WHERE id = ANY(CAST(:ids AS integer[]))")
             .setParameter("ids", doomed)
             .executeUpdate();
-        // A competitor linked to a user shares the user's personal data: the user keeps it (decisions/0017.*).
+        // Since spec 0034 no competitor shares a user's personal data; the guard stays for signups and other competitors.
         entityManager.createNativeQuery("""
                 DELETE FROM personal_data pd
                 WHERE pd.id = ANY(CAST(:ids AS integer[]))
@@ -169,7 +251,7 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
             }
         }
 
-        return personalDataRepository.save(mapper.toNewPersonalDataEntity(personalData, school));
+        return personalDataRepository.save(mapper.toNewPersonalDataEntity(personalData, school, clock.instant()));
     }
 }
 

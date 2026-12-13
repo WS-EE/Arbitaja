@@ -57,6 +57,9 @@ class CreateUserServiceTest {
     @Mock
     private com.arbitaja.backend.pam.core.application.audit.AuditTrail auditTrail;
 
+    @org.mockito.Spy
+    private java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-13T10:00:00Z"), java.time.ZoneOffset.UTC);
+
     @InjectMocks
     private CreateUserService createUserService;
 
@@ -71,7 +74,6 @@ class CreateUserServiceTest {
             .build();
 
         when(userRepository.existsByUsername("alice")).thenReturn(false);
-        when(signupUserRepository.existsByUsername("alice")).thenReturn(false);
         when(schoolRepository.findById(3)).thenReturn(Optional.of(School.builder().id(3).name("School").build()));
         when(passwordEncoder.encode("raw")).thenReturn("encoded");
         when(signupUserRepository.save(any(SignupUser.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -142,5 +144,77 @@ class CreateUserServiceTest {
             createUserService.approveSignupUser(CreateUserUseCase.ApproveSignupCommand.builder().signupUserId(404).build())
         );
     }
-}
 
+    private static SignupUser pending(int id) {
+        return SignupUser.builder().id(id).username("pending").saltedPassword("hashed")
+            .personalData(PersonalData.builder().fullName("Pending").email("p@example.com").build()).build();
+    }
+
+    private static CreateUserUseCase.SignupCommand newUser(String username, Integer schoolId) {
+        return CreateUserUseCase.SignupCommand.builder().username(username).password("password1")
+            .fullName("New").email("new@example.com").schoolId(schoolId).build();
+    }
+
+    @Test
+    void aNameOnlyAPendingSignupHasIsTakenForADirectlyCreatedUser() {
+        when(signupUserRepository.findByUsername("pending"))
+            .thenReturn(Optional.of(pending(10)));
+
+        var ex = assertThrows(DuplicateEntityException.class, () -> createUserService.createUser(
+            newUser("pending", null)));
+
+        assertEquals("User with username already exists: pending", ex.getMessage());
+        verify(userRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void approvingUnderANameAUserHasIsRefused() {
+        SignupUser signupUser = pending(10);
+        when(signupUserRepository.findById(10)).thenReturn(Optional.of(signupUser));
+        when(userRepository.existsByUsername("taken")).thenReturn(true);
+
+        assertThrows(DuplicateEntityException.class, () -> createUserService.approveSignupUser(
+            CreateUserUseCase.ApproveSignupCommand.builder().signupUserId(10).username("taken").build()));
+        verify(signupUserRepository, org.mockito.Mockito.never()).delete(any());
+    }
+
+    @Test
+    void approvingUnderItsOwnNameIgnoresTheSignupItself() {
+        SignupUser signupUser = pending(10);
+        when(signupUserRepository.findById(10)).thenReturn(Optional.of(signupUser));
+        when(signupUserRepository.findByUsername("pending")).thenReturn(Optional.of(signupUser));
+        when(personalDataRepository.save(any(PersonalData.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(roleRepository.findDefaultRole()).thenReturn(Optional.of(Role.builder().id(2).name("user").build()));
+        when(userRoleRepository.saveUserRole(any(UserRole.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertEquals("pending", createUserService.approveSignupUser(
+            CreateUserUseCase.ApproveSignupCommand.builder().signupUserId(10).build()).getUsername());
+    }
+
+    @Test
+    void creatingAUserWithAnUnknownSchoolIs404() {
+        when(schoolRepository.findById(99)).thenReturn(Optional.empty());
+
+        var ex = assertThrows(EntityNotFoundException.class, () -> createUserService.createUser(
+            newUser("new", 99)));
+
+        assertEquals("School not found with id: 99", ex.getMessage());
+    }
+
+    @Test
+    void decliningASignupIsAudited() {
+        SignupUser signupUser = pending(10);
+        when(signupUserRepository.findById(10)).thenReturn(Optional.of(signupUser));
+
+        createUserService.declineSignupUser(10);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(
+            com.arbitaja.backend.pam.core.domain.model.AuditEvent.AuditEventBuilder.class);
+        verify(auditTrail).record(captor.capture());
+        var event = captor.getValue().build();
+        assertEquals(com.arbitaja.backend.pam.core.domain.enums.AuditAction.SIGNUP_DECLINED, event.getAction());
+        assertEquals(java.util.Map.of("username", "pending", "email", "p@example.com"), event.getDetails());
+        verify(signupUserRepository).delete(signupUser);
+    }
+}

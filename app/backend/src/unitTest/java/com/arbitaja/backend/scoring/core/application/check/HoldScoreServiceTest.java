@@ -33,6 +33,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -77,6 +78,10 @@ class HoldScoreServiceTest {
     void setUp() {
         service = new HoldScoreService(rules, setup, runs, holds, history, new AgentScores(history), userLookup, audit,
             Clock.fixed(NOW, ZoneOffset.UTC));
+        // The shared checks run for real, against the stubbed lookups below.
+        org.mockito.Mockito.when(rules.personScore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
         competition = ScoringCompetition.builder().id(3).name("Final")
             .startTime(Timestamp.from(END.minusSeconds(8 * 3600))).endTime(Timestamp.from(END))
             .publishScores(false).build();
@@ -91,7 +96,7 @@ class HoldScoreServiceTest {
 
     @Test
     void setPointsRecordsAsTheJudgeAndHoldsAfterTheEndTime() {
-        var held = service.setPoints(3, 7, 9, 1.5, "judge1");
+        var held = service.setPoints(3, 7, 9, 1.5, null, null, "judge1");
 
         assertEquals(1.5, held.entry().getPointsGiven());
         assertEquals(20, held.entry().getAddedByUserId());
@@ -103,15 +108,15 @@ class HoldScoreServiceTest {
     @Test
     void setPointsNeedsACheckAndOpenAgentScoring() {
         when(setup.findCheckOfCriterion(3, 9)).thenReturn(Optional.empty());
-        assertThrows(EntityNotFoundException.class, () -> service.setPoints(3, 7, 9, 1.0, "judge1"));
+        assertThrows(EntityNotFoundException.class, () -> service.setPoints(3, 7, 9, 1.0, null, null, "judge1"));
 
         when(setup.findCheckOfCriterion(3, 9)).thenReturn(Optional.of(check));
         competition.setAgentScoringClosedAt(NOW.minusSeconds(1));
-        assertThrows(StateConflictException.class, () -> service.setPoints(3, 7, 9, 1.0, "judge1"));
+        assertThrows(StateConflictException.class, () -> service.setPoints(3, 7, 9, 1.0, null, null, "judge1"));
 
         competition.setAgentScoringClosedAt(null);
         competition.setPublishScores(true);
-        assertThrows(StateConflictException.class, () -> service.setPoints(3, 7, 9, 1.0, "judge1"));
+        assertThrows(StateConflictException.class, () -> service.setPoints(3, 7, 9, 1.0, null, null, "judge1"));
         verify(history, never()).save(any());
     }
 
@@ -150,5 +155,39 @@ class HoldScoreServiceTest {
         competition.setPublishScores(true);
         assertThrows(StateConflictException.class, () -> service.release(3, 7, 9, "judge1"));
         verify(holds, never()).release(any(), any(), any());
+    }
+
+    @Test
+    void setPointsKeepsTheShownRunsOutputAndTheReason() {
+        UUID shown = UUID.randomUUID();
+        Instant started = NOW.minusSeconds(30);
+        when(runs.find(5, 7)).thenReturn(Optional.of(CheckRun.builder().runId(shown).agentId(1).points(2.0)
+            .stdout("200 OK").stderr("warning: slow").startedAt(started).build()));
+
+        var held = service.setPoints(3, 7, 9, 1.0, shown, "  page loads but is wrong ", "judge1");
+
+        assertEquals("200 OK", held.entry().getResult());
+        assertEquals("warning: slow", held.entry().getResultStderr());
+        assertEquals(shown, held.entry().getCheckRunId());
+        assertEquals(started, held.entry().getCheckRunStartedAt());
+        assertEquals("page loads but is wrong", held.entry().getReason());
+    }
+
+    @Test
+    void setPointsForARunThatIsNoLongerTheLatestIsAConflict() {
+        when(runs.find(5, 7)).thenReturn(Optional.of(CheckRun.builder().runId(UUID.randomUUID()).build()));
+
+        StateConflictException ex = assertThrows(StateConflictException.class,
+            () -> service.setPoints(3, 7, 9, 1.0, UUID.randomUUID(), null, "judge1"));
+        assertEquals("A newer run arrived for this check. Look at its output and set the points again.", ex.getMessage());
+        verify(history, never()).save(any());
+    }
+
+    @Test
+    void setPointsWithoutARunKeepsNoOutput() {
+        var held = service.setPoints(3, 7, 9, 1.0, null, null, "judge1");
+
+        assertNull(held.entry().getResult());
+        assertNull(held.entry().getCheckRunId());
     }
 }

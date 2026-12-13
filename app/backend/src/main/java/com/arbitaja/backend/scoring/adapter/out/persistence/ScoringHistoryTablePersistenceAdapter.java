@@ -1,10 +1,13 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.scoring.core.domain.model.HistoryFilter;
 import com.arbitaja.backend.scoring.core.domain.model.HistoryFilterOptions;
 import com.arbitaja.backend.scoring.core.domain.model.HistorySummary;
 import com.arbitaja.backend.scoring.core.domain.model.NamedRef;
 import com.arbitaja.backend.scoring.core.domain.model.ScoreChange;
+import com.arbitaja.backend.scoring.core.domain.model.ScoreOutput;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryRow;
@@ -25,20 +28,22 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.bool;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.decimal;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.instant;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.intArray;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.integer;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.longValue;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.text;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.timestamp;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.uuid;
+import static com.arbitaja.backend.common.persistence.NativeValues.bool;
+import static com.arbitaja.backend.common.persistence.NativeValues.decimal;
+import static com.arbitaja.backend.common.persistence.NativeValues.instant;
+import static com.arbitaja.backend.common.persistence.NativeValues.intArray;
+import static com.arbitaja.backend.common.persistence.NativeValues.integer;
+import static com.arbitaja.backend.common.persistence.NativeValues.longValue;
+import static com.arbitaja.backend.common.persistence.NativeValues.text;
+import static com.arbitaja.backend.common.persistence.NativeValues.timestamp;
+import static com.arbitaja.backend.common.persistence.NativeValues.uuid;
 
 /**
  * The score history table, the Score changes view and the archive table (spec 0024), in native SQL:
@@ -50,13 +55,14 @@ import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.
 @RequiredArgsConstructor
 public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTableQueryPort, ScoringHistoryArchivePort {
 
-    /** How a competitor is shown, as {@code ScoringCompetitor.resolvedDisplayName} (1 full name, 2 school, else alias). */
-    private static final String COMPETITOR_NAME =
-        "CASE c.public_display_name_type WHEN 1 THEN pd.full_name WHEN 2 THEN s.name ELSE c.alias END";
+    /**
+     * How a competitor is shown (spec 0034): as this competition shows them, from the database views that hold the
+     * display-name rule; a competitor no longer in the competition by their current data.
+     */
+    private static final String COMPETITOR_NAME = "COALESCE(ccp.display_name, cp.display_name)";
     private static final String COMPETITOR_JOINS = """
-        LEFT JOIN competitor c ON c.id = %1$s
-        LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
-        LEFT JOIN school s ON s.id = pd.school_id
+        LEFT JOIN competition_competitor_person ccp ON ccp.competitor_id = %1$s AND ccp.competition_id = :competitionId
+        LEFT JOIN competitor_person cp ON cp.competitor_id = %1$s
         """;
     private static final String NOT_REPLACED = "NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = %s.id)";
 
@@ -64,7 +70,8 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         SELECT sh.id, sh.created_at, sh.competitor_id, sh.scoring_criteria_id, sh.points_given, sh.added_by_user_id,
                sh.replaces_id, sh.corrected_at, sh.scoring_check_id,
                (SELECT r.id FROM scoring_history r WHERE r.replaces_id = sh.id) AS replaced_by_id,
-               false AS deleted, CAST(NULL AS timestamptz) AS deleted_at, CAST(NULL AS integer) AS deleted_by_user_id
+               false AS deleted, CAST(NULL AS timestamptz) AS deleted_at, CAST(NULL AS integer) AS deleted_by_user_id,
+               sh.reason, CAST(NULL AS uuid) AS deletion_batch_id
         FROM scoring_history sh WHERE sh.competition_id = :competitionId
         """;
     private static final String DELETED_ROWS = """
@@ -72,12 +79,38 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         SELECT d.id, d.created_at, d.competitor_id, d.scoring_criteria_id, d.points_given, d.added_by_user_id,
                d.replaces_id, d.corrected_at, d.scoring_check_id,
                (SELECT r.id FROM scoring_history_deleted r WHERE r.replaces_id = d.id),
-               true, d.deleted_at, d.deleted_by_user_id
+               true, d.deleted_at, d.deleted_by_user_id, d.reason, d.deletion_batch_id
         FROM scoring_history_deleted d WHERE d.competition_id = :competitionId
         """;
 
     private static final String ARCHIVE_COLUMNS = "id, competition_id, competitor_id, scoring_criteria_id, points_given, "
-        + "result, created_at, added_by_user_id, scoring_host_id, replaces_id, corrected_at, scoring_check_id";
+        + "result, created_at, added_by_user_id, scoring_host_id, replaces_id, corrected_at, scoring_check_id, "
+        + "result_stderr, check_run_id, check_run_started_at, reason";
+
+    /** A row counts as having check output when it came from a check or kept a run (spec 0035). */
+    private static final String HAS_OUTPUT =
+        "(%1$s.scoring_check_id IS NOT NULL OR %1$s.check_run_id IS NOT NULL OR %1$s.result IS NOT NULL)";
+
+    /**
+     * For each of {@code :ids}, the nearest row up its correction chain (itself first) that has output, live and
+     * deleted rows alike: {@code start_id, id, depth}.
+     */
+    private static final String OUTPUT_SOURCES = """
+        WITH RECURSIVE all_rows AS (
+            SELECT id, replaces_id, scoring_check_id, check_run_id, result FROM scoring_history
+            WHERE competition_id = :competitionId
+            UNION ALL
+            SELECT id, replaces_id, scoring_check_id, check_run_id, result FROM scoring_history_deleted
+            WHERE competition_id = :competitionId
+        ), up(start_id, id, replaces_id, has_output, depth) AS (
+            SELECT a.id, a.id, a.replaces_id, %1$s, 0 FROM all_rows a WHERE a.id = ANY(CAST(:ids AS integer[]))
+            UNION ALL
+            SELECT up.start_id, p.id, p.replaces_id, %2$s, up.depth + 1
+            FROM up JOIN all_rows p ON p.id = up.replaces_id
+            WHERE NOT up.has_output
+        )
+        SELECT DISTINCT ON (start_id) start_id, id FROM up WHERE has_output ORDER BY start_id, depth
+        """.formatted(HAS_OUTPUT.formatted("a"), HAS_OUTPUT.formatted("p"));
     private static final String RETURNED_COLUMNS = "id, competition_id, competitor_id, scoring_criteria_id, points_given, "
         + "created_at, added_by_user_id, replaces_id, corrected_at";
 
@@ -114,7 +147,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
                    EXISTS (SELECT 1 FROM competition_scoring_criteria csc
                            WHERE csc.competition_id = :competitionId AND csc.criteria_id = t.scoring_criteria_id),
                    t.points_given, u.username, t.replaces_id, t.replaced_by_id, t.corrected_at,
-                   t.deleted, t.deleted_at, du.username, t.scoring_check_id,
+                   t.deleted, t.deleted_at, du.username, t.scoring_check_id, t.reason, db.reason,
                    (NOT t.deleted AND t.replaced_by_id IS NULL AND t.id = (
                        SELECT l.id FROM scoring_history l
                        WHERE l.competition_id = :competitionId AND l.competitor_id = t.competitor_id
@@ -126,6 +159,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
             LEFT JOIN scoring_criteria sc ON sc.id = t.scoring_criteria_id
             LEFT JOIN "user" u ON u.id = t.added_by_user_id
             LEFT JOIN "user" du ON du.id = t.deleted_by_user_id
+            LEFT JOIN scoring_history_change_batch db ON db.id = t.deletion_batch_id
             %s
             ORDER BY t.created_at DESC, t.id DESC
             """.formatted(COMPETITOR_NAME, source, COMPETITOR_JOINS.formatted("t.competitor_id"), where.sql());
@@ -158,10 +192,15 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
                 .deletedAt(instant(r[15]))
                 .deletedBy(text(r[16]))
                 .scoringCheckId(integer(r[17]))
-                .current(bool(r[18]))
+                .reason(text(r[18]))
+                .deletionReason(text(r[19]))
+                .current(bool(r[20]))
                 .outsideCompetitionTime(competition.isOutsideCompetitionTime(scoreTime))
                 .build());
         }
+        Map<Integer, Integer> sources = outputSources(competitionId,
+            content.stream().map(ScoringHistoryRow::id).toList());
+        content.replaceAll(row -> row.toBuilder().outputScoreId(sources.get(row.id())).build());
         return new PageImpl<>(content, pageable, total);
     }
 
@@ -178,12 +217,11 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         Object[] t = (Object[]) totals.getSingleResult();
 
         Query competitors = entityManager.createNativeQuery("""
-            SELECT c.id, %s,
-                   EXISTS (SELECT 1 FROM competitor_competition cc WHERE cc.competition_id = :competitionId AND cc.competitor_id = c.id)
-            FROM competitor c
-            LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
-            LEFT JOIN school s ON s.id = pd.school_id
-            WHERE c.id IN (SELECT sh.competitor_id %s)
+            SELECT cp.competitor_id, %s, ccp.membership_id IS NOT NULL
+            FROM competitor_person cp
+            LEFT JOIN competition_competitor_person ccp
+                   ON ccp.competitor_id = cp.competitor_id AND ccp.competition_id = :competitionId
+            WHERE cp.competitor_id IN (SELECT sh.competitor_id %s)
             ORDER BY 2, 1
             """.formatted(COMPETITOR_NAME, from));
         competitors.setParameter("competitionId", competitionId);
@@ -206,12 +244,11 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
     @Override
     public HistoryFilterOptions filterOptions(@NonNull Integer competitionId) {
         Query competitors = entityManager.createNativeQuery("""
-            SELECT c.id, %s,
-                   EXISTS (SELECT 1 FROM competitor_competition cc WHERE cc.competition_id = :competitionId AND cc.competitor_id = c.id)
-            FROM competitor c
-            LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
-            LEFT JOIN school s ON s.id = pd.school_id
-            WHERE c.id IN (SELECT competitor_id FROM competitor_competition WHERE competition_id = :competitionId
+            SELECT cp.competitor_id, %s, ccp.membership_id IS NOT NULL
+            FROM competitor_person cp
+            LEFT JOIN competition_competitor_person ccp
+                   ON ccp.competitor_id = cp.competitor_id AND ccp.competition_id = :competitionId
+            WHERE cp.competitor_id IN (SELECT competitor_id FROM competitor_competition WHERE competition_id = :competitionId
                            UNION SELECT competitor_id FROM scoring_history WHERE competition_id = :competitionId
                            UNION SELECT competitor_id FROM scoring_history_deleted WHERE competition_id = :competitionId)
             ORDER BY 2, 1
@@ -231,6 +268,50 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         return new HistoryFilterOptions(refs(competitors.getResultList()), refs(criteria.getResultList()));
     }
 
+    @Override
+    public Optional<ScoreOutput> findOutput(@NonNull Integer competitionId, @NonNull Integer scoreId) {
+        boolean exists = !entityManager.createNativeQuery("""
+                SELECT 1 FROM scoring_history WHERE id = :id AND competition_id = :competitionId
+                UNION ALL
+                SELECT 1 FROM scoring_history_deleted WHERE id = :id AND competition_id = :competitionId""")
+            .setParameter("id", scoreId)
+            .setParameter("competitionId", competitionId)
+            .getResultList().isEmpty();
+        if (!exists) {
+            return Optional.empty();
+        }
+        Integer sourceId = outputSources(competitionId, List.of(scoreId)).get(scoreId);
+        if (sourceId == null) {
+            return Optional.of(ScoreOutput.none(scoreId));
+        }
+        Object[] r = (Object[]) entityManager.createNativeQuery("""
+                SELECT result, result_stderr, check_run_id, check_run_started_at FROM scoring_history WHERE id = :id
+                UNION ALL
+                SELECT result, result_stderr, check_run_id, check_run_started_at FROM scoring_history_deleted
+                WHERE id = :id""")
+            .setParameter("id", sourceId)
+            .getResultList().getFirst();
+        UUID runId = uuid(r[2]);
+        return Optional.of(new ScoreOutput(scoreId, sourceId.equals(scoreId) ? null : sourceId, text(r[0]),
+            text(r[1]), runId != null, runId, instant(r[3])));
+    }
+
+    /** Row id → the row whose output it shows, for the rows that have some (see {@link #OUTPUT_SOURCES}). */
+    private Map<Integer, Integer> outputSources(Integer competitionId, Collection<Integer> ids) {
+        Map<Integer, Integer> sources = new HashMap<>();
+        if (ids.isEmpty()) {
+            return sources;
+        }
+        for (Object result : entityManager.createNativeQuery(OUTPUT_SOURCES)
+            .setParameter("competitionId", competitionId)
+            .setParameter("ids", intArray(ids))
+            .getResultList()) {
+            Object[] r = (Object[]) result;
+            sources.put(integer(r[0]), integer(r[1]));
+        }
+        return sources;
+    }
+
     // ---------------------------------------------------------------- Score changes
 
     @Override
@@ -240,17 +321,18 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
             (SELECT 'CORRECTED' AS kind, sh.corrected_at AS at, sh.added_by_user_id AS actor_id, sh.id AS row_id,
                     sh.replaces_id, sh.created_at AS score_time, sh.competitor_id, sh.scoring_criteria_id,
                     o.points_given AS old_points, sh.points_given AS new_points, o.added_by_user_id AS original_actor_id,
-                    CAST(NULL AS uuid) AS batch_id, CAST(NULL AS text) AS filter, CAST(NULL AS integer) AS row_count
+                    CAST(NULL AS uuid) AS batch_id, CAST(NULL AS text) AS filter, CAST(NULL AS integer) AS row_count,
+                    sh.reason
              FROM scoring_history sh JOIN scoring_history o ON o.id = sh.replaces_id
              WHERE sh.competition_id = :competitionId
              UNION ALL
              SELECT 'CORRECTED', d.corrected_at, d.added_by_user_id, d.id, d.replaces_id, d.created_at, d.competitor_id,
-                    d.scoring_criteria_id, o.points_given, d.points_given, o.added_by_user_id, NULL, NULL, NULL
+                    d.scoring_criteria_id, o.points_given, d.points_given, o.added_by_user_id, NULL, NULL, NULL, d.reason
              FROM scoring_history_deleted d JOIN scoring_history_deleted o ON o.id = d.replaces_id
              WHERE d.competition_id = :competitionId
              UNION ALL
              SELECT UPPER(b.kind), b.created_at, b.user_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                    b.id, CAST(b.filter AS text), b.row_count
+                    b.id, CAST(b.filter AS text), b.row_count, b.reason
              FROM scoring_history_change_batch b
              WHERE b.competition_id = :competitionId) x
             LEFT JOIN "user" u ON u.id = x.actor_id
@@ -280,7 +362,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
 
         Query rows = entityManager.createNativeQuery("""
             SELECT x.kind, x.at, u.username, x.row_id, x.replaces_id, x.score_time, x.competitor_id, %s,
-                   x.scoring_criteria_id, sc.name, x.old_points, x.new_points, ou.username, x.batch_id, x.filter, x.row_count
+                   x.scoring_criteria_id, sc.name, x.old_points, x.new_points, ou.username, x.batch_id, x.filter, x.row_count, x.reason
             FROM %s
             LEFT JOIN "user" ou ON ou.id = x.original_actor_id
             %s
@@ -313,6 +395,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
                 .batchId(uuid(r[13]))
                 .filter(parseFilter(text(r[14])))
                 .rowCount(integer(r[15]))
+                .reason(text(r[16]))
                 .build());
         }
         return new PageImpl<>(content, pageable, total);
@@ -403,11 +486,13 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
 
     @Override
     public void recordBatch(@NonNull UUID batchId, @NonNull Integer competitionId, @NonNull String kind,
-                            Map<String, Object> filter, Integer userId, @NonNull Instant at,
+                            Map<String, Object> filter, String reason, Integer userId, @NonNull Instant at,
                             @NonNull Collection<Integer> rowIds) {
         entityManager.createNativeQuery("""
-                INSERT INTO scoring_history_change_batch (id, competition_id, kind, filter, row_count, user_id, created_at)
-                VALUES (:id, :competitionId, :kind, CAST(:filter AS jsonb), :rowCount, CAST(:userId AS integer), :at)""")
+                INSERT INTO scoring_history_change_batch
+                  (id, competition_id, kind, filter, row_count, user_id, created_at, reason)
+                VALUES (:id, :competitionId, :kind, CAST(:filter AS jsonb), :rowCount, CAST(:userId AS integer), :at,
+                        CAST(:reason AS text))""")
             .setParameter("id", batchId)
             .setParameter("competitionId", competitionId)
             .setParameter("kind", kind)
@@ -415,6 +500,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
             .setParameter("rowCount", rowIds.size())
             .setParameter("userId", userId)
             .setParameter("at", at)
+            .setParameter("reason", reason)
             .executeUpdate();
         entityManager.createNativeQuery("""
                 INSERT INTO scoring_history_change_batch_row (batch_id, row_id)
@@ -450,7 +536,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
         for (Object row : rows) {
             Object[] r = (Object[]) row;
             refs.add(new NamedRef(integer(r[0]), text(r[1]), bool(r[2]),
-                r.length > 3 && r[3] != null ? ((Number) r[3]).doubleValue() : null,
+                r.length > 3 ? NativeValues.decimal(r[3]) : null,
                 r.length > 4 && r[4] != null ? bool(r[4]) : null));
         }
         return refs;

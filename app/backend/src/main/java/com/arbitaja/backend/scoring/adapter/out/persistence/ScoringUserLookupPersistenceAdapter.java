@@ -1,5 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
 import jakarta.persistence.EntityManager;
 import lombok.NonNull;

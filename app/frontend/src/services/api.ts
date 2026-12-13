@@ -44,6 +44,20 @@ const toErrorResponse = (error: unknown): ApiError => {
   return { error: 'Error', message: error instanceof Error ? error.message : String(error) }
 };
 
+/**
+ * The data of a successful call, or an `Error` carrying the server's message (spec 0033). For calls a
+ * component handles in one `try`/`catch` that shows `errorMessage(e)`.
+ */
+export const dataOrThrow = <T>(response: ApiResponse<T>): T => {
+  ensureOk(response)
+  return response.data
+}
+
+/** The same check where the code goes on reading `response`: narrows it to the success side, or throws. */
+export function ensureOk<T>(response: ApiResponse<T>): asserts response is { success: true; data: T } {
+  if (!response.success) throw new Error(response.error.message)
+}
+
 const unwrap = <T>(promise: Promise<AxiosResponse<T>>): Promise<ApiResponse<T>> =>
   promise.then(response => ({ success: true, data: response.data } as const))
          .catch(error => ({ success: false, error: toErrorResponse(error) } as const));
@@ -66,6 +80,8 @@ export type CompetitionCompetitorsUpdateRequest = components['schemas']['Overwri
 
 export type CompetitorResponse = components['schemas']['CompetitorResponse'];
 export type CompetitorUpsertRequest = components['schemas']['CompetitorUpsertRequest'];
+export type CompetitorUserLinkPreviewResponse = components['schemas']['CompetitorUserLinkPreviewResponse'];
+export type PossibleUserResponse = components['schemas']['PossibleUserResponse'];
 export type PersonalDataResponse = components['schemas']['PersonalDataResponse'];
 
 export type ScoringDashboardResponse = components['schemas']['ScoringDashboardResponse'];
@@ -114,6 +130,8 @@ export type HistorySummaryResponse = components['schemas']['HistorySummaryRespon
 export type HistoryFilterOptionsResponse = components['schemas']['HistoryFilterOptionsResponse'];
 export type HistoryRefResponse = components['schemas']['HistoryRefResponse'];
 export type ScoreChangeResponse = components['schemas']['ScoreChangeResponse'];
+/** Spec 0035: the check output behind a score. Untrusted: render as plain text only. */
+export type ScoreOutputResponse = components['schemas']['ScoreOutputResponse'];
 export type DeletedScoresResponse = components['schemas']['DeletedScoresResponse'];
 export type DeletedCompetitionResponse = components['schemas']['DeletedCompetitionResponse'];
 /** The history table's filters; the same filters select what Delete all matching deletes. */
@@ -138,6 +156,7 @@ export type ScoringCheckRequest = components['schemas']['ScoringCheckRequest'];
 export type CompetitorVariablesResponse = components['schemas']['CompetitorVariablesResponse'];
 export type CheckRunsResponse = components['schemas']['CheckRunsResponse'];
 export type CheckRunEntry = components['schemas']['CheckRunEntry'];
+export type RecordedScore = components['schemas']['RecordedScore'];
 export type ScoreHoldEntry = components['schemas']['ScoreHoldEntry'];
 export type ScoringAgentResponse = components['schemas']['ScoringAgentResponse'];
 export type ScoringAgentRequest = components['schemas']['ScoringAgentRequest'];
@@ -234,6 +253,20 @@ export const apiClient = {
     byCompetition: (competitionId: number): Promise<ApiResponse<CompetitorResponse[]>> => unwrap(api.get(`/v2/competitor/competition/${competitionId}`)),
     create: (payload: CompetitorUpsertRequest): Promise<ApiResponse<CompetitorResponse>> => unwrap(api.post('/v2/competitor', payload)),
     update: (id: number, payload: CompetitorUpsertRequest): Promise<ApiResponse<CompetitorResponse>> => unwrap(api.put(`/v2/competitor/${id}`, payload)),
+    // Spec 0034: the explicit link between a competitor and a user.
+    linkedTo: (userId: number): Promise<ApiResponse<PagedResponse<CompetitorResponse>>> =>
+      unwrap(api.get(`/v2/competitor?user_id=${userId}&size=100`)),
+    linkPreview: (id: number, userId: number): Promise<ApiResponse<CompetitorUserLinkPreviewResponse>> =>
+      unwrap(api.get(`/v2/competitor/${id}/user-link-preview?user_id=${userId}`)),
+    linkUser: (id: number, userId: number): Promise<ApiResponse<CompetitorResponse>> =>
+      unwrap(api.put(`/v2/competitor/${id}/user`, { user_id: userId })),
+    unlinkUser: (id: number): Promise<ApiResponse<CompetitorResponse>> => unwrap(api.delete(`/v2/competitor/${id}/user`)),
+    possibleUsers: (email?: string, fullName?: string): Promise<ApiResponse<PossibleUserResponse[]>> => {
+      const query = new URLSearchParams();
+      if (email?.trim()) query.set('email', email.trim());
+      if (fullName?.trim()) query.set('full_name', fullName.trim());
+      return unwrap(api.get(`/v2/competitor/possible-users?${query.toString()}`));
+    },
   },
   scoring: {
     dashboard: {
@@ -258,18 +291,22 @@ export const apiClient = {
         unwrap(api.get(`/v2/scoring/history/competition/${competitionId}${withFilters(params, filter)}`)),
       filters: (competitionId: number): Promise<ApiResponse<HistoryFilterOptionsResponse>> =>
         unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/filters`)),
-      add: (competitionId: number, payload: { competitor_id: number; criteria_id: number; points: number }): Promise<ApiResponse<ScoringHistoryEntryResponse>> =>
+      // Spec 0035: every change takes an optional reason (up to 500 characters).
+      add: (competitionId: number, payload: { competitor_id: number; criteria_id: number; points: number; reason?: string }): Promise<ApiResponse<ScoringHistoryEntryResponse>> =>
         unwrap(api.post(`/v2/scoring/history/competition/${competitionId}`, payload)),
-      correct: (competitionId: number, scoreId: number, points: number): Promise<ApiResponse<ScoringHistoryEntryResponse>> =>
-        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/${scoreId}/corrections`, { points })),
-      deleteOne: (competitionId: number, scoreId: number): Promise<ApiResponse<DeletedScoresResponse>> =>
-        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}/${scoreId}`)),
+      correct: (competitionId: number, scoreId: number, points: number, reason?: string): Promise<ApiResponse<ScoringHistoryEntryResponse>> =>
+        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/${scoreId}/corrections`, { points, reason })),
+      deleteOne: (competitionId: number, scoreId: number, reason?: string): Promise<ApiResponse<DeletedScoresResponse>> =>
+        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}/${scoreId}${withFilters({}, { reason })}`)),
       summary: (competitionId: number, filter: HistoryFilter = {}): Promise<ApiResponse<HistorySummaryResponse>> =>
         unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/summary${withFilters({}, filter)}`)),
-      deleteMatching: (competitionId: number, filter: HistoryFilter, expectedCount: number): Promise<ApiResponse<DeletedScoresResponse>> =>
-        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}${withFilters({}, { ...filter, expected_count: expectedCount })}`)),
-      restore: (competitionId: number, ids: number[]): Promise<ApiResponse<DeletedScoresResponse>> =>
-        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/restore`, { ids })),
+      deleteMatching: (competitionId: number, filter: HistoryFilter, expectedCount: number, reason?: string): Promise<ApiResponse<DeletedScoresResponse>> =>
+        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}${withFilters({}, { ...filter, expected_count: expectedCount, reason })}`)),
+      restore: (competitionId: number, ids: number[], reason?: string): Promise<ApiResponse<ScoringHistoryEntryResponse[]>> =>
+        unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/restore`, { ids, reason })),
+      /** Needs VIEW_SCORING_HISTORY and VIEW_SCORING_CHECKS in the competition. */
+      output: (competitionId: number, scoreId: number): Promise<ApiResponse<ScoreOutputResponse>> =>
+        unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/${scoreId}/output`)),
       changes: (competitionId: number, params: PageParams = {}, filter: ScoreChangesFilter = {}): Promise<ApiResponse<PagedResponse<ScoreChangeResponse>>> =>
         unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/changes${withFilters(params, filter)}`)),
     },
@@ -291,8 +328,9 @@ export const apiClient = {
       variables: (competitionId: number): Promise<ApiResponse<CompetitorVariablesResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/competitor-variables`)),
       setVariables: (competitionId: number, competitorId: number, variables: Record<string, string | number>): Promise<ApiResponse<CompetitorVariablesResponse>> =>
         unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor-variables/${competitorId}`, { variables })),
-      setPoints: (competitionId: number, competitorId: number, criterionId: number, points: number): Promise<ApiResponse<HeldScoreResponse>> =>
-        unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor/${competitorId}/criteria/${criterionId}/hold`, { points })),
+      /** {@code runId}: the run on screen, whose output the score keeps (409 if a newer run replaced it). */
+      setPoints: (competitionId: number, competitorId: number, criterionId: number, points: number, runId?: string, reason?: string): Promise<ApiResponse<HeldScoreResponse>> =>
+        unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor/${competitorId}/criteria/${criterionId}/hold`, { points, run_id: runId, reason })),
       release: (competitionId: number, competitorId: number, criterionId: number): Promise<ApiResponse<ReleasedScoreResponse>> =>
         unwrap(api.delete(`/v2/scoring/competition/${competitionId}/competitor/${competitorId}/criteria/${criterionId}/hold`)),
     },

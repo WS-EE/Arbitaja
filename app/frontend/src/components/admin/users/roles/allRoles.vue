@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
@@ -17,9 +18,14 @@ const { items: roles, search, page, pageSize, totalElements, totalPages, isLoadi
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
     usePagedList<RoleResponse>((params) => apiClient.roles.list(params), 'id,asc');
 
-const setRoleToDelete = (id?: number, name?: string) => {
+const setRoleToDelete = async (id?: number, name?: string) => {
     deleteRoleId.value = id;
     deleteRoleName.value = name;
+    if (await confirm({ title: 'Delete the role', message: `Delete the role "${name}" (ID: ${id})?`, confirmLabel: 'Delete', variant: 'danger' })) {
+        await deleteRole();
+    } else {
+        deleteRoleId.value = undefined; deleteRoleName.value = undefined;
+    }
 };
 
 const deleteRole = async () => {
@@ -95,8 +101,6 @@ onMounted(async () => {
                                 v-if="!role.is_system"
                                 @click.prevent="setRoleToDelete(role.id, role.name)"
                                 type="button"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteRoleModal"
                                 class="btn btn-danger btn-sm"
                             >Delete</button>
                         </td>
@@ -116,21 +120,4 @@ onMounted(async () => {
         </div>
     </div>
 
-    <div class="modal fade" id="deleteRoleModal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Are you sure?</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    You are about to delete <strong>{{ deleteRoleName }}</strong> (ID: {{ deleteRoleId }}).
-                </div>
-                <div class="modal-footer">
-                    <button @click.prevent="deleteRole()" type="button" class="btn btn-danger" data-bs-dismiss="modal">Delete</button>
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </template>

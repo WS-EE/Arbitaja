@@ -413,6 +413,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/competitor/{id}/user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link a competitor to a user
+         * @description Spec 0034. Every published competition the competitor is in keeps the competitor's own name, email and school where they differ from the user's; elsewhere the user's data shows. Needs ASSIGN_ROLES and every permission the user holds (403 otherwise); 409 if it is linked to another user.
+         */
+        put: operations["linkUser"];
+        post?: never;
+        /**
+         * Unlink a competitor from its user
+         * @description Spec 0034. Removes the kept data: every competition shows the competitor's own data again. The same permissions as linking; 409 if it isn't linked.
+         */
+        delete: operations["unlinkUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/competition/{id}": {
         parameters: {
             query?: never;
@@ -1120,6 +1144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/scoring/history/competition/{competitionId}/{scoreId}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The check output behind a score
+         * @description Standard output and error of the run a live or deleted score came from; for a correction, of the nearest row up its chain that has output. Untrusted: show it as plain text.
+         */
+        get: operations["output"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/scoring/history/competition/{competitionId}/summary": {
         parameters: {
             query?: never;
@@ -1436,6 +1480,46 @@ export interface paths {
          * @description Retrieve a specific permission by ID
          */
         get: operations["getPermissionById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competitor/{id}/user-link-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview linking a competitor to a user
+         * @description Spec 0034. The fields that differ and the published competitions that will keep the competitor's data. The same permissions as linking; changes nothing.
+         */
+        get: operations["previewUserLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competitor/possible-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Users who may be a competitor
+         * @description Spec 0034: users with this email (trimmed, case ignored) or this full name, for the competitor form's Possible user hint.
+         */
+        get: operations["possibleUsers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2407,6 +2491,13 @@ export interface components {
         SetPointsRequest: {
             /** Format: double */
             points: number;
+            /**
+             * Format: uuid
+             * @description The run on screen. 409 if a newer run has replaced it; leave out when there is no run.
+             */
+            run_id?: string;
+            /** @description Why, up to 500 characters; blank means none */
+            reason?: string;
         };
         HeldScoreResponse: {
             score: components["schemas"]["ScoringHistoryEntryResponse"];
@@ -2562,16 +2653,22 @@ export interface components {
             alias: string;
             /** Format: int32 */
             public_display_name_type: number;
-            /** Format: int32 */
-            personal_data_id?: number;
             full_name?: string;
             email?: string;
             /** Format: int32 */
             school_id?: number;
             /** Format: int32 */
             competition_id?: number;
-            /** @description Make the competitor the user who has this email: share that user's personal data. Needs ASSIGN_ROLES and every permission the user holds. */
-            link_to_user?: boolean;
+            /**
+             * Format: int32
+             * @description Create only (spec 0034): link the new competitor to this user; its name, email and school are then a copy of the user's. Needs ASSIGN_ROLES and every permission the user holds. Ignored on edit: use PUT /v2/competitor/{id}/user.
+             */
+            user_id?: number;
+        };
+        CompetitorLinkedUser: {
+            /** Format: int32 */
+            id: number;
+            username?: string;
         };
         CompetitorResponse: {
             /** Format: int32 */
@@ -2579,7 +2676,14 @@ export interface components {
             alias?: string;
             /** Format: int32 */
             public_display_name_type?: number;
+            /** @description The competitor's current data: the linked user's when linked, else its own (spec 0034) */
             personal_data?: components["schemas"]["PersonalDataResponse"];
+            /** @description The linked user, or null (spec 0034) */
+            user?: components["schemas"]["CompetitorLinkedUser"];
+        };
+        LinkCompetitorUserRequest: {
+            /** Format: int32 */
+            user_id: number;
         };
         CompetitionUpsertRequest: {
             name: string;
@@ -2874,13 +2978,19 @@ export interface components {
             criteria_id: number;
             /** Format: double */
             points: number;
+            /** @description Why, up to 500 characters; blank means none */
+            reason?: string;
         };
         CorrectScoreRequest: {
             /** Format: double */
             points: number;
+            /** @description Why, up to 500 characters; blank means none */
+            reason?: string;
         };
         RestoreScoresRequest: {
             ids: number[];
+            /** @description Why, up to 500 characters; blank means none */
+            reason?: string;
         };
         NewAgentKeyResponse: {
             /** Format: int32 */
@@ -3016,6 +3126,30 @@ export interface components {
             deleted_by?: string;
             /** Format: int32 */
             scoring_check_id?: number;
+            reason?: string;
+            deletion_reason?: string;
+            /**
+             * Format: int32
+             * @description The row whose check output this row shows (itself, or for a correction the nearest row up its chain with output); null when there is none. Read it from .../{scoreId}/output.
+             */
+            output_score_id?: number;
+        };
+        ScoreOutputResponse: {
+            /** Format: int32 */
+            score_id: number;
+            /**
+             * Format: int32
+             * @description The row the output belongs to when the score is a correction based on it; else null
+             */
+            based_on_score_id?: number;
+            stdout?: string;
+            stderr?: string;
+            /** @description False for an agent score recorded before standard error was kept */
+            stderr_stored: boolean;
+            /** Format: uuid */
+            run_id?: string;
+            /** Format: date-time */
+            run_started_at?: string;
         };
         HistoryRefResponse: {
             /** Format: int32 */
@@ -3080,6 +3214,7 @@ export interface components {
             };
             /** Format: int32 */
             row_count?: number;
+            reason?: string;
         };
         CompetitorDashboardResponse: {
             /** Format: int32 */
@@ -3150,6 +3285,8 @@ export interface components {
             competitor_id: number;
             /** Format: int32 */
             agent_id?: number;
+            /** Format: uuid */
+            run_id: string;
             outcome: string;
             /** Format: double */
             points?: number;
@@ -3170,6 +3307,21 @@ export interface components {
             holds: components["schemas"]["ScoreHoldEntry"][];
             unfilled: components["schemas"]["UnfilledTarget"][];
             agents: components["schemas"]["AgentStatus"][];
+            /** @description The current scores, only for viewers with VIEW_SCORING_HISTORY in the competition; else null */
+            scores?: components["schemas"]["RecordedScore"][];
+        };
+        RecordedScore: {
+            /** Format: int32 */
+            competitor_id: number;
+            /** Format: int32 */
+            criterion_id: number;
+            /** Format: double */
+            points: number;
+            recorded_by?: string;
+            /** Format: int32 */
+            score_id: number;
+            /** Format: date-time */
+            recorded_at: string;
         };
         ScoreHoldEntry: {
             /** Format: int32 */
@@ -3284,6 +3436,34 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        CompetitorUserLinkPerson: {
+            full_name?: string;
+            email?: string;
+            /** Format: int32 */
+            school_id?: number;
+            school_name?: string;
+        };
+        CompetitorUserLinkPreviewResponse: {
+            /** Format: int32 */
+            competitor_id: number;
+            alias?: string;
+            competitor: components["schemas"]["CompetitorUserLinkPerson"];
+            /** Format: int32 */
+            user_id: number;
+            username?: string;
+            user: components["schemas"]["CompetitorUserLinkPerson"];
+            /** @description full_name, email, school: where the competitor's data and the user's differ */
+            differing_fields: string[];
+            /** @description Published competitions that will keep showing the competitor's own data */
+            kept_in_competitions: string[];
+        };
+        PossibleUserResponse: {
+            /** Format: int32 */
+            id: number;
+            username?: string;
+            full_name?: string;
+            email?: string;
+        };
         PagedResponseCompetitionResponse: {
             content?: components["schemas"]["CompetitionResponse"][];
             /** Format: int32 */
@@ -3327,7 +3507,7 @@ export interface components {
             /** Format: int32 */
             actor_user_id?: number;
             /** @enum {string} */
-            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED";
+            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED" | "SIGNUP_DECLINED" | "COMPETITOR_UNLINKED_FROM_USER";
             /** Format: int32 */
             target_user_id?: number;
             /** Format: int32 */
@@ -4465,6 +4645,54 @@ export interface operations {
             };
         };
     };
+    linkUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkCompetitorUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitorResponse"];
+                };
+            };
+        };
+    };
+    unlinkUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitorResponse"];
+                };
+            };
+        };
+    };
     getCompetitionById: {
         parameters: {
             query?: never;
@@ -4923,6 +5151,8 @@ export interface operations {
                 criteria_id?: number;
                 from?: string;
                 to?: string;
+                /** @description Why, up to 500 characters; blank means none */
+                reason?: string;
             };
             header?: never;
             path: {
@@ -5459,6 +5689,8 @@ export interface operations {
         parameters: {
             query: {
                 search?: string;
+                /** @description Only competitors linked to this user (spec 0034) */
+                user_id?: number;
                 pageable: components["schemas"]["Pageable"];
             };
             header?: never;
@@ -5795,6 +6027,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenException"];
+                };
+            };
+        };
+    };
+    output: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                scoreId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoreOutputResponse"];
                 };
             };
         };
@@ -6226,6 +6481,53 @@ export interface operations {
             };
         };
     };
+    previewUserLink: {
+        parameters: {
+            query: {
+                user_id: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitorUserLinkPreviewResponse"];
+                };
+            };
+        };
+    };
+    possibleUsers: {
+        parameters: {
+            query?: {
+                email?: string;
+                full_name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PossibleUserResponse"][];
+                };
+            };
+        };
+    };
     getCompetitorsByCompetitionId: {
         parameters: {
             query?: never;
@@ -6317,7 +6619,7 @@ export interface operations {
     getAuditEvents: {
         parameters: {
             query: {
-                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED";
+                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED" | "SIGNUP_DECLINED" | "COMPETITOR_UNLINKED_FROM_USER";
                 actor_user_id?: number;
                 target_user_id?: number;
                 role_id?: number;
@@ -6481,7 +6783,10 @@ export interface operations {
     };
     deleteOne: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Why, up to 500 characters; blank means none */
+                reason?: string;
+            };
             header?: never;
             path: {
                 competitionId: number;

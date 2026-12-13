@@ -1,7 +1,7 @@
 package com.arbitaja.backend.competition.adapter.out.persistence;
 
 import com.arbitaja.backend.competition.adapter.out.persistence.mapper.CompetitionPersistenceMapper;
-import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitorJpaRepository;
+import com.arbitaja.backend.competition.adapter.out.persistence.repository.CompetitionCompetitorPersonJpaRepository;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import lombok.NonNull;
@@ -17,12 +17,12 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CompetitionCompetitorQueryPersistenceAdapter implements CompetitionCompetitorQueryPort {
 
-    private final CompetitorJpaRepository competitorRepository;
+    private final CompetitionCompetitorPersonJpaRepository people;
     private final CompetitionPersistenceMapper mapper;
 
     @Override
     public Set<CompetitionCompetitor> findByCompetitionId(@NonNull Integer competitionId) {
-        return mapper.toDomainCompetitors(competitorRepository.findByCompetitionId(competitionId));
+        return mapper.toDomainCompetitors(people.findByCompetitionId(competitionId));
     }
 }
 

@@ -14,13 +14,17 @@ import java.util.List;
  */
 public interface ManageScoringHistoryUseCase {
 
-    ScoringHistoryEntry correct(@NonNull Integer competitionId, @NonNull Integer scoreId, @NonNull Double points,
-                                @NonNull String username);
+    // Every reason is optional (spec 0035): trimmed, at most 500 characters, blank means none.
 
-    DeletedScores deleteOne(@NonNull Integer competitionId, @NonNull Integer scoreId, @NonNull String username);
+    ScoringHistoryEntry correct(@NonNull Integer competitionId, @NonNull Integer scoreId, @NonNull Double points,
+                                String reason, @NonNull String username);
+
+    DeletedScores deleteOne(@NonNull Integer competitionId, @NonNull Integer scoreId, String reason,
+                            @NonNull String username);
 
     DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount,
-                                 @NonNull String username);
+                                 String reason, @NonNull String username);
 
-    List<ScoringHistoryEntry> restore(@NonNull Integer competitionId, @NonNull List<Integer> ids, @NonNull String username);
+    List<ScoringHistoryEntry> restore(@NonNull Integer competitionId, @NonNull List<Integer> ids, String reason,
+                                      @NonNull String username);
 }

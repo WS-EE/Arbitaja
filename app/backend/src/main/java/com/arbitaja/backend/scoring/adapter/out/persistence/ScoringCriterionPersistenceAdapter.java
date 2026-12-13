@@ -1,5 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCriterionJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.mapper.ScoringPersistenceMapper;
 import com.arbitaja.backend.scoring.adapter.out.persistence.repository.ScoringCriterionJpaRepository;
@@ -61,13 +63,13 @@ public class ScoringCriterionPersistenceAdapter implements ScoringCriterionRepos
     public Optional<RecordedScore> findHighestCurrentScore(@NonNull Integer criterionId) {
         return scoringCriterionRepository.findHighestCurrentScore(criterionId).stream()
             .findFirst()
-            .map(row -> new RecordedScore(((Number) row[0]).doubleValue(), (String) row[1]));
+            .map(row -> new RecordedScore(NativeValues.decimal(row[0]), NativeValues.text(row[1])));
     }
 
     @Override
     public List<FrozenCompetition> findArchivedOrDeletedCompetitionsLinking(@NonNull Integer criterionId) {
         return scoringCriterionRepository.findArchivedOrDeletedCompetitionsLinking(criterionId).stream()
-            .map(row -> new FrozenCompetition((String) row[0], NativeValues.instant(row[1])))
+            .map(row -> new FrozenCompetition(NativeValues.text(row[0]), NativeValues.instant(row[1])))
             .toList();
     }
 

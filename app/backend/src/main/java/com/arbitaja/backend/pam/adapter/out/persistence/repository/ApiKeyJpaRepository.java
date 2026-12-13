@@ -50,6 +50,6 @@ public interface ApiKeyJpaRepository
     @Query("UPDATE ApiKeyJpaEntity k SET k.createdByUserId = NULL WHERE k.createdByUserId = :userId")
     void clearCreator(@Param("userId") Integer userId);
 
-    @Query(value = "SELECT name FROM competition WHERE id = :id", nativeQuery = true)
+    @Query(value = "SELECT name FROM competition WHERE id = :id AND deleted_at IS NULL", nativeQuery = true)
     Optional<String> findCompetitionName(@Param("id") Integer id);
 }

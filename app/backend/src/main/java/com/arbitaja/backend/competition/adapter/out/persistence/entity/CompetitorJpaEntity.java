@@ -46,6 +46,10 @@ public class CompetitorJpaEntity {
     @JoinColumn(name = "personal_data_id")
     private CompetitorPersonalDataJpaEntity personalData;
 
+    /** The linked user (spec 0034), or null. */
+    @Column(name = "user_id")
+    private Integer userId;
+
     @Builder.Default
     @OneToMany(mappedBy = "competitor", cascade = CascadeType.REMOVE)
     private Set<CompetitorCompetitionJpaEntity> competitorCompetitions = new LinkedHashSet<>();

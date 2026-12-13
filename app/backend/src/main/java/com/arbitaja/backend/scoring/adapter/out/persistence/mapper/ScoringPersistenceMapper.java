@@ -1,7 +1,6 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence.mapper;
 
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCompetitionJpaEntity;
-import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCompetitorJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCriterionJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringHistoryJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.projection.ScoringCompetitorProjection;
@@ -66,23 +65,6 @@ public class ScoringPersistenceMapper {
             .build();
     }
 
-    public ScoringCompetitor toDomain(ScoringCompetitorJpaEntity entity) {
-        if (entity == null) {
-            return null;
-        }
-        String fullName = entity.getPersonalData() != null ? entity.getPersonalData().getFullName() : null;
-        String schoolName = (entity.getPersonalData() != null && entity.getPersonalData().getSchool() != null)
-            ? entity.getPersonalData().getSchool().getName()
-            : null;
-        return ScoringCompetitor.builder()
-            .id(entity.getId())
-            .alias(entity.getAlias())
-            .publicDisplayNameType(entity.getPublicDisplayNameType())
-            .fullName(fullName)
-            .schoolName(schoolName)
-            .build();
-    }
-
     public ScoringCompetitor toDomain(ScoringCompetitorProjection projection) {
         if (projection == null) {
             return null;
@@ -93,6 +75,7 @@ public class ScoringPersistenceMapper {
             .publicDisplayNameType(projection.getPublicDisplayNameType())
             .fullName(projection.getFullName())
             .schoolName(projection.getSchoolName())
+            .displayName(projection.getDisplayName())
             .build();
     }
 
@@ -113,6 +96,10 @@ public class ScoringPersistenceMapper {
             .scoringCheckId(entry.getScoringCheckId())
             .scoringHostId(entry.getScoringHostId())
             .result(entry.getResult())
+            .resultStderr(entry.getResultStderr())
+            .checkRunId(entry.getCheckRunId())
+            .checkRunStartedAt(entry.getCheckRunStartedAt())
+            .reason(entry.getReason())
             .build();
     }
 
@@ -134,6 +121,10 @@ public class ScoringPersistenceMapper {
             .scoringCheckId(entity.getScoringCheckId())
             .scoringHostId(entity.getScoringHostId())
             .result(entity.getResult())
+            .resultStderr(entity.getResultStderr())
+            .checkRunId(entity.getCheckRunId())
+            .checkRunStartedAt(entity.getCheckRunStartedAt())
+            .reason(entity.getReason())
             .build();
     }
 

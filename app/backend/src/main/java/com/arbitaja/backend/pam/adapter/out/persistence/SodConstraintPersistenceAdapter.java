@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.pam.core.domain.enums.SodKind;
 import com.arbitaja.backend.pam.core.domain.model.RoleRef;
 import com.arbitaja.backend.pam.core.domain.model.SodConstraint;
@@ -10,9 +12,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,12 +63,12 @@ public class SodConstraintPersistenceAdapter implements SodConstraintRepositoryP
     public Integer save(Integer id, @NonNull String name, @NonNull SodKind kind, int cardinality, @NonNull Set<Integer> roleIds) {
         Integer savedId = id;
         if (id == null) {
-            savedId = ((Number) entityManager.createNativeQuery(
+            savedId = NativeValues.integer(entityManager.createNativeQuery(
                     "INSERT INTO sod_constraint (name, kind, cardinality) VALUES (:name, :kind, :cardinality) RETURNING id")
                 .setParameter("name", name)
                 .setParameter("kind", kind.dbValue())
                 .setParameter("cardinality", cardinality)
-                .getSingleResult()).intValue();
+                .getSingleResult());
         } else {
             entityManager.createNativeQuery(
                     "UPDATE sod_constraint SET name = :name, kind = :kind, cardinality = :cardinality, changed_at = now() WHERE id = :id")
@@ -117,29 +116,17 @@ public class SodConstraintPersistenceAdapter implements SodConstraintRepositoryP
         Map<Integer, Object[]> heads = new LinkedHashMap<>();
         Map<Integer, List<RoleRef>> roles = new LinkedHashMap<>();
         for (Object[] row : rows) {
-            Integer id = ((Number) row[0]).intValue();
+            Integer id = NativeValues.integer(row[0]);
             heads.putIfAbsent(id, row);
             List<RoleRef> members = roles.computeIfAbsent(id, key -> new ArrayList<>());
             if (row[6] != null) {
-                members.add(new RoleRef(((Number) row[6]).intValue(), (String) row[7]));
+                members.add(new RoleRef(NativeValues.integer(row[6]), NativeValues.text(row[7])));
             }
         }
         List<SodConstraint> result = new ArrayList<>();
-        heads.forEach((id, row) -> result.add(new SodConstraint(id, (String) row[1], SodKind.fromDbValue((String) row[2]),
-            ((Number) row[3]).intValue(), List.copyOf(roles.get(id)), toInstant(row[4]), toInstant(row[5]))));
+        heads.forEach((id, row) -> result.add(new SodConstraint(id, NativeValues.text(row[1]), SodKind.fromDbValue(NativeValues.text(row[2])),
+            NativeValues.integer(row[3]), List.copyOf(roles.get(id)), NativeValues.instant(row[4]), NativeValues.instant(row[5]))));
         return result;
     }
 
-    private static Instant toInstant(Object value) {
-        if (value instanceof Instant instant) {
-            return instant;
-        }
-        if (value instanceof OffsetDateTime offset) {
-            return offset.toInstant();
-        }
-        if (value instanceof Timestamp timestamp) {
-            return timestamp.toInstant();
-        }
-        return null;
-    }
 }

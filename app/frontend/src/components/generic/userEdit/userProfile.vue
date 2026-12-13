@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 
@@ -6,7 +7,7 @@ import { errorMessage } from '@/utils/errors'
 import { onMounted, ref, computed, watch } from 'vue';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useUserStore } from "@/stores/userStore";
-import {apiClient, UserProfileResponse, SchoolResponse, UpdateUserRequest, RoleResponse, RoleAssignmentResponse, RoleAssignmentRequest, CompetitionResponse} from '@/services/api'
+import {apiClient, UserProfileResponse, SchoolResponse, UpdateUserRequest, RoleResponse, RoleAssignmentResponse, RoleAssignmentRequest, CompetitionResponse, CompetitorResponse, ensureOk } from '@/services/api'
 
 const store = useUserStore();
 
@@ -60,9 +61,7 @@ const isLoading = ref(true)
 const getSchools = async() => {
     try {
         const response = await apiClient.schools.list({ size: 500 });
-        if(!response.success){
-          throw new Error(response.error.message || 'Unknown error')
-        }
+        ensureOk(response)
         allSchools.value = response.data.content;
     } catch(error) {
         showAlert('Couldn\'t get data for all the schools.\n' + errorMessage(error), 'danger', 9000)
@@ -72,10 +71,10 @@ const getSchools = async() => {
 const getRoles = async () => {
     try {
         const response = await apiClient.roles.list({ size: 500 });
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         allRoles.value = response.data.content;
         const competitionResponse = await apiClient.competitions.list({ size: 500 });
-        if (!competitionResponse.success) throw new Error(competitionResponse.error.message || 'Unknown error');
+        ensureOk(competitionResponse)
         competitions.value = competitionResponse.data.content;
     } catch (error) {
         showAlert('Couldn\'t load roles.\n' + errorMessage(error), 'danger', 9000);
@@ -120,7 +119,7 @@ const removeScopedAssignment = (index: number) => {
 const grantedBy = (roleId: number, competitionId?: number): string => {
     const assignment = assignments.value.find(a => a.role_id === roleId && a.competition_id == competitionId);
     if (!assignment) return '';
-    const date = assignment.created_at ? new Date(assignment.created_at).toLocaleDateString() : '';
+    const date = assignment.created_at ? formatDate(assignment.created_at) : '';
     return assignment.granted_by_username
         ? `granted by ${assignment.granted_by_username}${date ? ' on ' + date : ''}`
         : (date ? `since ${date}` : '');
@@ -132,7 +131,7 @@ const saveRoles = async () => {
             ...selectedRoleIds.value.map(roleId => ({ role_id: roleId })),
             ...scopedAssignments.value,
         ]);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         if (canSeeAssignments.value) await getAssignments();
         showAlert('Roles updated successfully.', 'success');
     } catch (error) {
@@ -140,11 +139,20 @@ const saveRoles = async () => {
     }
 };
 
+// Spec 0034: the competitors linked to this user ("Competes as").
+const canSeeCompetitors = computed(() => store.hasPrivilege('VIEW_COMPETITORS'))
+const linkedCompetitors = ref<CompetitorResponse[]>([])
+const getLinkedCompetitors = async () => {
+  const res = await apiClient.competitors.linkedTo(props.user.id)
+  if (res.success) linkedCompetitors.value = res.data.content ?? []
+}
+
 onMounted(async () => {
   // Try getting school data
   await getSchools();
   if (canAssignRoles.value) await getRoles();
   if (canSeeAssignments.value) await getAssignments();
+  if (canSeeCompetitors.value) await getLinkedCompetitors();
   isLoading.value = false;
 });
 
@@ -164,9 +172,7 @@ const saveProfile = (async () =>{
     try {
       const response = await apiClient.users.update(props.user?.id, getEditRequestFromProfile());
 
-      if(!response.success){
-        throw new Error(response.error.message || 'Unknown error')
-      }
+      ensureOk(response)
 
       user.value = cloneUser(response.data)
       emit('userUpdate', response.data)
@@ -405,6 +411,15 @@ import apiKeysCard from '@/components/generic/apiKeys/apiKeysCard.vue';
                     </ul>
                     <ul v-else class="list-group list-group-horizontal">
                         <li v-for="role in user.roles" :key="role.id" class="list-group-item disabled">{{ role.name }}</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div v-if="canSeeCompetitors && linkedCompetitors.length" class="row mt-3">
+                <div class="col-12">
+                    <h5>Competes as</h5>
+                    <ul class="list-group list-group-horizontal flex-wrap">
+                        <li v-for="c in linkedCompetitors" :key="c.id" class="list-group-item">{{ c.alias }} (competitor {{ c.id }})</li>
                     </ul>
                 </div>
             </div>

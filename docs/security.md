@@ -29,7 +29,8 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 - **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. In production the backend won't start without a key of at least 32 characters that isn't the example value ([operations/configuration.md](operations/configuration.md)).
 - **Failed logins are limited.** After 5 wrong passwords for one account from one address within 15 minutes, logins for it from there get `429 Too many failed logins. Try again in 15 minutes.` for 15 minutes. One address gets the same after 20 failures over all accounts, and one account after 30 failures from any address. A successful login clears its count. The counts are in memory (one backend instance) and a restart clears them. The client address is the real one: the backend reads `X-Forwarded-For` from the right and trusts only proxies on private networks (`.ai/decisions/0019.*`).
 - Passwords are stored as bcrypt hashes.
-- The backend logs each login attempt's username and address, never the password.
+- The backend logs each login attempt's username and address, never the password. No other log line holds a password or an API or agent key either: creating a user logs only the username.
+- Backend logs written between January 2026 and the fix in spec 0031 (December 2026) can hold the plain-text passwords of users created through `POST /v2/user/create` and `/v2/user/admin-create`. Delete those logs, and ask the users created in that time to change their passwords.
 - A user whose **Can log in with a password** is off (`login_enabled = false`, for script accounts) gets `401` on login. Their API keys still work.
 
 ## The API keys

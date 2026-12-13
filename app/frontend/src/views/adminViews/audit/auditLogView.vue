@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTimeSeconds } from '@/utils/format'
 import { onMounted, ref } from 'vue';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
 import DataTable from '@/components/generic/table/DataTable.vue';
@@ -61,6 +62,7 @@ const actions: { value: Action; label: string }[] = [
     { value: 'SCORE_RELEASED', label: 'Released to agent' },
     { value: 'AGENT_SCORING_CLOSED', label: 'Agent scoring closed' },
     { value: 'AGENT_SCORING_REOPENED', label: 'Agent scoring reopened' },
+    { value: 'SIGNUP_DECLINED', label: 'Signup declined' },
 ];
 const actionLabel = (action: Action) => actions.find(a => a.value === action)?.label ?? action;
 
@@ -154,6 +156,10 @@ const describe = (event: AuditEventResponse): string => {
             return `competitor #${detail(event, 'competitor_id')}${inCompetition}`;
         case 'COMPETITOR_AGENT_CHANGED':
             return `competitor #${detail(event, 'competitor_id')} → ${detail(event, 'agent_name') || 'default agent'}${inCompetition}`;
+        case 'SIGNUP_DECLINED': {
+            const email = detail(event, 'email');
+            return email ? `${user} (${email})` : user;
+        }
         default: return user;
     }
 };
@@ -189,7 +195,7 @@ onMounted(load);
                 </thead>
                 <tbody>
                     <tr v-for="event in events" :key="event.id">
-                        <td class="small text-nowrap">{{ new Date(event.occurred_at).toLocaleString() }}</td>
+                        <td class="small text-nowrap">{{ formatDateTimeSeconds(event.occurred_at) }}</td>
                         <td>{{ detail(event, 'actor_username') || (event.actor_user_id ? '#' + event.actor_user_id : 'system') }}</td>
                         <td>{{ actionLabel(event.action) }}</td>
                         <td>{{ describe(event) }}</td>

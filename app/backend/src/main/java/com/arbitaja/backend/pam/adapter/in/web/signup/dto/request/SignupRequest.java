@@ -28,6 +28,7 @@ public class SignupRequest {
     @NotBlank
     @NotNull
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @ToString.Exclude
     private String password;
 
     @NotNull

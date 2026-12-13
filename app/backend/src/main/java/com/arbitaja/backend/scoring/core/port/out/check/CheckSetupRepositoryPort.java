@@ -93,6 +93,12 @@ public interface CheckSetupRepositoryPort {
     /** The competitor's own agent in the competition (spec 0023), if they have one. */
     Optional<Integer> findCompetitorAgentId(@NonNull Integer competitionId, @NonNull Integer competitorId);
 
+    /** Every competitor in the competition with its own agent (null: the default agent), in one query. */
+    List<Membership> findMemberships(@NonNull Integer competitionId);
+
+    record Membership(Integer competitorId, Integer agentId) {
+    }
+
     /** Sets or clears (null) the competitor's own agent. */
     void saveCompetitorAgent(@NonNull Integer competitionId, @NonNull Integer competitorId, Integer agentId);
 

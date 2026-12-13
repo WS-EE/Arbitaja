@@ -9,6 +9,7 @@ import com.arbitaja.backend.pam.core.port.in.session.GetSessionUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -53,12 +54,12 @@ public class SessionControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @PutMapping("/active-roles")
     public ResponseEntity<SessionResponse> setActiveRoles(Authentication authentication,
-                                                          @RequestBody SetActiveRolesRequest request) {
+                                                          @RequestBody @Valid SetActiveRolesRequest request) {
         if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
             throw new AuthenticationRequiredException();
         }
         return ResponseEntity.ok(toResponse(getSessionUseCase.setActiveRoles(authentication.getName(),
-            request.roleIds() == null ? List.of() : request.roleIds())));
+            request.roleIds())));
     }
 
     private static SessionResponse toResponse(AccessSession session) {

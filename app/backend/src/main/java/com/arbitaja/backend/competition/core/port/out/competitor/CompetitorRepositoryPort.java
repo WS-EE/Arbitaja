@@ -5,6 +5,7 @@ import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,7 +24,26 @@ public interface CompetitorRepositoryPort {
 
 	Competitor save(@NonNull Competitor competitor);
 
-    Page<Competitor> findPaged(String search, Pageable pageable);
+    /** @param userId only competitors linked to this user, or null for all */
+    Page<Competitor> findPaged(String search, Integer userId, Pageable pageable);
+
+    /** The competition's competitors with their current data (spec 0034). */
+    Set<Competitor> findByCompetitionId(@NonNull Integer competitionId);
+
+    /** Links the competitor to the user, or unlinks it with null (spec 0034). */
+    void setLinkedUser(@NonNull Integer competitorId, Integer userId);
+
+    /**
+     * Linking (spec 0034): every membership in a competition whose scores are published (archived and deleted ones
+     * always are) that keeps nothing yet keeps the competitor's own name, email and school, read-only.
+     */
+    void keepOwnDataInPublishedCompetitions(@NonNull Integer competitorId);
+
+    /** The competitions {@link #keepOwnDataInPublishedCompetitions} would keep data in, by name. */
+    List<String> publishedCompetitionsWithoutKeptData(@NonNull Integer competitorId);
+
+    /** Unlinking: removes every membership's kept data. */
+    void clearKeptData(@NonNull Integer competitorId);
 
     /**
      * @return true if any scoring history entry references the competitor

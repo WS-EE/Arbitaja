@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { PermissionKey } from '@/utils/permissions'
+import { formatDateTimeSeconds } from '@/utils/format'
 import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, onMounted, ref, watch } from 'vue'
-import { DateTime } from 'luxon'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { apiClient } from '@/services/api'
 import type {
@@ -9,6 +10,7 @@ import type {
     CheckRunsResponse,
     CompetitionResponse,
     CompetitorVariablesResponse,
+    RecordedScore,
     ScoreHoldEntry,
     ScoringCheckResponse,
 } from '@/services/api'
@@ -16,7 +18,8 @@ import { useUserStore } from '@/stores/userStore'
 
 /**
  * The Checks tab (spec 0023), shown with VIEW_SCORING_CHECKS in the competition: competitors × checks with
- * each latest run. A cell opens the run, whose output is shown as plain text only (it comes from competitors'
+ * each latest run and, for viewers with VIEW_SCORING_HISTORY, the recorded score, which can differ from what the
+ * agent measured (held, published, closed; spec 0035). A cell opens the run, whose output is shown as plain text only (it comes from competitors'
  * machines, decisions/0006.*). Set points and Release need RECORD_SCORING_RESULTS in the competition. Setting up
  * checks and agents is on the competition admin page (spec 0030), linked here with ACCESS_COMPETITION_ADMIN.
  */
@@ -28,7 +31,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'changed'): void }>()
 
 const userStore = useUserStore()
-const can = (key: string) => userStore.hasPrivilege(key, props.competitionId)
+const can = (key: PermissionKey) => userStore.hasPrivilege(key, props.competitionId)
 const canSetPoints = computed(() => can('RECORD_SCORING_RESULTS'))
 
 const status = ref<CheckRunsResponse | null>(null)
@@ -77,11 +80,19 @@ const runOf = (checkId: number, competitorId: number): CheckRunEntry | undefined
     status.value?.runs.find(r => r.check_id === checkId && r.competitor_id === competitorId)
 const holdOf = (criterionId: number, competitorId: number): ScoreHoldEntry | undefined =>
     status.value?.holds.find(h => h.criterion_id === criterionId && h.competitor_id === competitorId)
+// Null when the viewer may not see scores (no VIEW_SCORING_HISTORY): then cells show the run only.
+const scoreOf = (criterionId: number, competitorId: number): RecordedScore | undefined =>
+    status.value?.scores?.find(s => s.criterion_id === criterionId && s.competitor_id === competitorId)
+const showsScores = computed(() => !!status.value?.scores)
+/** The run's points when they differ from the recorded score, for the muted "agent:" note. */
+const agentDiffers = (check: ScoringCheckResponse, competitorId: number) => {
+    const run = runOf(check.id, competitorId)
+    const score = scoreOf(check.criterion_id, competitorId)
+    return run?.points != null && (!score || score.points !== run.points)
+}
 const missingOf = (checkId: number, competitorId: number) =>
     status.value?.unfilled.find(u => u.check_id === checkId && u.competitor_id === competitorId)?.missing_variables
 
-const formatTime = (iso?: string) =>
-    iso ? DateTime.fromISO(iso, { zone: 'utc' }).toLocal().toFormat('dd/MM HH:mm:ss') : '—'
 const outcomeClass: Record<string, string> = { pass: 'text-bg-success', fail: 'text-bg-danger', error: 'text-bg-warning' }
 
 // Agents that haven't polled for two minutes, while agent scoring is open.
@@ -93,23 +104,29 @@ const scoringOpen = computed(() => !status.value?.agent_scoring_closed_at)
 // The opened run
 const opened = ref<{ check: ScoringCheckResponse; competitor: CompetitorVariablesResponse } | null>(null)
 const pointsInput = ref<number | ''>('')
+const reasonInput = ref('')
 const openCell = (check: ScoringCheckResponse, competitor: CompetitorVariablesResponse) => {
     opened.value = { check, competitor }
-    pointsInput.value = runOf(check.id, competitor.competitor_id)?.points ?? ''
+    // The score that counts, not what the agent measured; empty when there is none.
+    pointsInput.value = scoreOf(check.criterion_id, competitor.competitor_id)?.points ?? ''
+    reasonInput.value = ''
 }
 const openedRun = computed(() => opened.value ? runOf(opened.value.check.id, opened.value.competitor.competitor_id) : undefined)
 const openedHold = computed(() => opened.value ? holdOf(opened.value.check.criterion_id, opened.value.competitor.competitor_id) : undefined)
+const openedScore = computed(() => opened.value ? scoreOf(opened.value.check.criterion_id, opened.value.competitor.competitor_id) : undefined)
 
 const setPoints = async () => {
     if (!opened.value || pointsInput.value === '') return
     const { check, competitor } = opened.value
+    // The run on screen: the score keeps its output, and a newer run makes this a 409 (spec 0035).
     const response = await apiClient.scoring.checks.setPoints(props.competitionId, competitor.competitor_id,
-        check.criterion_id, Number(pointsInput.value))
+        check.criterion_id, Number(pointsInput.value), openedRun.value?.run_id, reasonInput.value.trim() || undefined)
     if (!response.success) {
         showAlert("Couldn't set the points.\n" + response.error.message, 'danger', 9000)
         return
     }
     showAlert('Points set. The agent leaves this criterion alone until it is released.', 'success', 6000)
+    reasonInput.value = ''
     await loadRuns()
     emit('changed')
 }
@@ -145,10 +162,10 @@ const release = async () => {
             Agent outcomes are stored but record no scores now (not started yet, or the scores are published).
         </div>
         <div v-if="status?.agent_scoring_closed_at" class="alert alert-secondary py-2 small">
-            Agent scoring was closed {{ formatTime(status.agent_scoring_closed_at) }}.
+            Agent scoring was closed {{ formatDateTimeSeconds(status.agent_scoring_closed_at) }}.
         </div>
         <div v-for="agent in silentAgents" :key="agent.id" class="alert alert-warning py-2 small">
-            Agent {{ agent.name }} hasn't polled {{ agent.last_seen_at ? 'since ' + formatTime(agent.last_seen_at) : 'yet' }}.
+            Agent {{ agent.name }} hasn't polled {{ agent.last_seen_at ? 'since ' + formatDateTimeSeconds(agent.last_seen_at) : 'yet' }}.
         </div>
 
         <div v-if="checks.length === 0" class="text-muted">No checks yet.</div>
@@ -166,12 +183,23 @@ const release = async () => {
                         <td v-for="check in checks" :key="check.id" role="button" class="small"
                             :class="{ 'table-active': opened?.check.id === check.id && opened?.competitor.competitor_id === competitor.competitor_id }"
                             @click="openCell(check, competitor)">
+                            <div v-if="showsScores">
+                                <span v-if="scoreOf(check.criterion_id, competitor.competitor_id)" class="fw-semibold"
+                                      :title="'Recorded by ' + (scoreOf(check.criterion_id, competitor.competitor_id)!.recorded_by ?? 'unknown')">
+                                    {{ scoreOf(check.criterion_id, competitor.competitor_id)!.points }}<span
+                                        v-if="criterionTotals[check.criterion_id] !== undefined"> / {{ criterionTotals[check.criterion_id] }}</span>
+                                </span>
+                                <span v-else class="text-muted">no score</span>
+                            </div>
                             <template v-if="runOf(check.id, competitor.competitor_id)">
                                 <span class="badge" :class="outcomeClass[runOf(check.id, competitor.competitor_id)!.outcome]">
                                     {{ runOf(check.id, competitor.competitor_id)!.outcome }}
                                 </span>
-                                {{ runOf(check.id, competitor.competitor_id)!.points ?? '' }}
-                                <span class="text-muted">{{ formatTime(runOf(check.id, competitor.competitor_id)!.received_at) }}</span>
+                                <template v-if="!showsScores">{{ runOf(check.id, competitor.competitor_id)!.points ?? '' }}</template>
+                                <span v-else-if="agentDiffers(check, competitor.competitor_id)" class="text-muted">
+                                    agent: {{ runOf(check.id, competitor.competitor_id)!.points }}
+                                </span>
+                                <span class="text-muted">{{ formatDateTimeSeconds(runOf(check.id, competitor.competitor_id)!.received_at) }}</span>
                             </template>
                             <span v-else-if="missingOf(check.id, competitor.competitor_id)" class="text-danger">
                                 missing {{ missingOf(check.id, competitor.competitor_id)!.join(', ') }}
@@ -195,13 +223,19 @@ const release = async () => {
                     </h5>
                     <button type="button" class="btn-close" aria-label="Close" @click="opened = null"></button>
                 </div>
+                <div v-if="showsScores" class="small mb-1">
+                    <template v-if="openedScore">
+                        Score: {{ openedScore.points }} points, set by {{ openedScore.recorded_by ?? 'unknown' }}<span v-if="openedHold"> (held)</span>
+                    </template>
+                    <span v-else class="text-muted">Score: none yet</span>
+                </div>
                 <div v-if="openedRun" class="small mb-2">
-                    {{ openedRun.outcome }}, {{ openedRun.points ?? 'no' }} points, started {{ formatTime(openedRun.started_at) }},
+                    Latest run: {{ openedRun.outcome }}, {{ openedRun.points ?? 'no' }} points, started {{ formatDateTimeSeconds(openedRun.started_at) }},
                     {{ openedRun.duration_ms ?? '?' }} ms
                 </div>
                 <div v-else class="small text-muted mb-2">No run yet.</div>
                 <div v-if="openedHold" class="small text-warning-emphasis mb-2">
-                    Held by {{ openedHold.held_by ?? 'a judge' }} since {{ formatTime(openedHold.held_at) }}: the agent's outcomes record nothing here.
+                    Held by {{ openedHold.held_by ?? 'a judge' }} since {{ formatDateTimeSeconds(openedHold.held_at) }}: the agent's outcomes record nothing here.
                 </div>
                 <template v-if="openedRun">
                     <div class="fw-semibold small">Standard output</div>
@@ -217,6 +251,11 @@ const release = async () => {
                         </label>
                         <input id="set-points" v-model="pointsInput" type="number" step="any" min="0"
                                :max="criterionTotals[opened.check.criterion_id]" class="form-control form-control-sm" />
+                    </div>
+                    <div class="flex-grow-1">
+                        <label class="form-label small mb-0" for="set-points-reason">Reason (optional)</label>
+                        <input id="set-points-reason" v-model="reasonInput" type="text" maxlength="500"
+                               class="form-control form-control-sm" />
                     </div>
                     <button type="button" class="btn btn-sm btn-primary" @click="setPoints">Set points</button>
                     <button v-if="openedHold" type="button" class="btn btn-sm btn-outline-secondary" @click="release">

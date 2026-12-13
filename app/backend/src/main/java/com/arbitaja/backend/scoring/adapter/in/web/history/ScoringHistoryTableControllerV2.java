@@ -9,6 +9,7 @@ import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.DeletedS
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.HistoryFilterOptionsResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.HistorySummaryResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoreChangeResponse;
+import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoreOutputResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoringHistoryEntryResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoringHistoryRowResponse;
 import com.arbitaja.backend.scoring.adapter.util.ScoringHistoryWebMapper;
@@ -18,6 +19,7 @@ import com.arbitaja.backend.scoring.core.port.in.history.GetScoringHistoryUseCas
 import com.arbitaja.backend.scoring.core.port.in.history.ManageScoringHistoryUseCase;
 import com.arbitaja.backend.scoring.core.port.in.history.RecordScoringHistoryUseCase;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -44,6 +46,7 @@ import java.util.UUID;
 import static com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode.DELETE_SCORING_RESULTS;
 import static com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode.EDIT_SCORING_HISTORY;
 import static com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode.RECORD_SCORING_RESULTS;
+import static com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode.VIEW_SCORING_CHECKS;
 import static com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode.VIEW_SCORING_HISTORY;
 
 /**
@@ -59,6 +62,7 @@ import static com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCo
 public class ScoringHistoryTableControllerV2 {
 
     private static final int MAX_PAGE_SIZE = 200;
+    private static final String REASON = "Why, up to 500 characters; blank means none";
 
     private final GetScoringHistoryUseCase getHistory;
     private final ManageScoringHistoryUseCase manageHistory;
@@ -78,6 +82,7 @@ public class ScoringHistoryTableControllerV2 {
                 .competitorId(request.competitorId())
                 .criterionId(request.criteriaId())
                 .points(request.points())
+                .reason(request.reason())
                 .username(username())
                 .build())));
     }
@@ -135,7 +140,7 @@ public class ScoringHistoryTableControllerV2 {
                                                                @PathVariable Integer scoreId,
                                                                @RequestBody @Valid CorrectScoreRequest request) {
         return ResponseEntity.status(201).body(mapper.toResponse(
-            manageHistory.correct(competitionId, scoreId, request.points(), username())));
+            manageHistory.correct(competitionId, scoreId, request.points(), request.reason(), username())));
     }
 
     @DeleteMapping("/{scoreId}")
@@ -144,8 +149,10 @@ public class ScoringHistoryTableControllerV2 {
         description = "Moves the row and its whole correction chain to the archive until the purge, and returns them "
             + "with the row that counts now.")
     public ResponseEntity<DeletedScoresResponse> deleteOne(@PathVariable Integer competitionId,
-                                                           @PathVariable Integer scoreId) {
-        return ResponseEntity.ok(mapper.toResponse(manageHistory.deleteOne(competitionId, scoreId, username())));
+                                                           @PathVariable Integer scoreId,
+                                                           @Parameter(description = REASON)
+                                                           @RequestParam(required = false) String reason) {
+        return ResponseEntity.ok(mapper.toResponse(manageHistory.deleteOne(competitionId, scoreId, reason, username())));
     }
 
     @GetMapping("/summary")
@@ -174,12 +181,13 @@ public class ScoringHistoryTableControllerV2 {
         @RequestParam(name = "competitor_id", required = false) Integer competitorId,
         @RequestParam(name = "criteria_id", required = false) Integer criteriaId,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+        @Parameter(description = REASON) @RequestParam(required = false) String reason
     ) {
         HistoryFilter filter = new HistoryFilter(competitorId, criteriaId, from, to, false, false, null);
         log.info("Deleting scores of competition {} matching {}, expecting {}", competitionId, filter, expectedCount);
         return ResponseEntity.ok(mapper.toResponse(
-            manageHistory.deleteMatching(competitionId, filter, expectedCount, username())));
+            manageHistory.deleteMatching(competitionId, filter, expectedCount, reason, username())));
     }
 
     @PostMapping("/restore")
@@ -188,7 +196,17 @@ public class ScoringHistoryTableControllerV2 {
         description = "Puts deleted rows back with their original ids, times and correction chains.")
     public ResponseEntity<List<ScoringHistoryEntryResponse>> restore(@PathVariable Integer competitionId,
                                                                      @RequestBody @Valid RestoreScoresRequest request) {
-        return ResponseEntity.ok(mapper.toResponses(manageHistory.restore(competitionId, request.ids(), username())));
+        return ResponseEntity.ok(mapper.toResponses(manageHistory.restore(competitionId, request.ids(), request.reason(), username())));
+    }
+
+    @GetMapping("/{scoreId}/output")
+    @RequiresScoringPermission(value = {VIEW_SCORING_HISTORY, VIEW_SCORING_CHECKS}, competitionParam = "competitionId")
+    @Operation(summary = "The check output behind a score",
+        description = "Standard output and error of the run a live or deleted score came from; for a correction, of "
+            + "the nearest row up its chain that has output. Untrusted: show it as plain text.")
+    public ResponseEntity<ScoreOutputResponse> output(@PathVariable Integer competitionId,
+                                                      @PathVariable Integer scoreId) {
+        return ResponseEntity.ok(mapper.toResponse(getHistory.getOutput(competitionId, scoreId)));
     }
 
     private static Pageable limited(Pageable pageable) {

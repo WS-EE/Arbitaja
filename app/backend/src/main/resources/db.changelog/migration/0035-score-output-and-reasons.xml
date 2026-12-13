@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0035: a score keeps the check run it came from (standard output was already kept in result; now also
+    standard error, the run id and the run's start time) and an optional reason; delete and restore batches keep a
+    reason too. Deleted rows keep every column until the purge (decisions/0027.*), so the archive table gets them.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="0035-01-score-output-and-reason-columns" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE scoring_history
+              ADD COLUMN result_stderr text,
+              ADD COLUMN check_run_id uuid,
+              ADD COLUMN check_run_started_at timestamptz,
+              ADD COLUMN reason text;
+            ALTER TABLE scoring_history_deleted
+              ADD COLUMN result_stderr text,
+              ADD COLUMN check_run_id uuid,
+              ADD COLUMN check_run_started_at timestamptz,
+              ADD COLUMN reason text;
+            ALTER TABLE scoring_history_change_batch ADD COLUMN reason text;
+        </sql>
+    </changeSet>
+
+    <!--
+        Gives agent scores recorded before 0035-01 their standard error and run back where the run is still stored.
+        scoring_check_run keeps the latest run per check and competitor, and an agent score is written with exactly
+        that run's arrival time, so only the latest agent score per check and competitor can match. Every condition
+        must hold, so a doubtful row stays without rather than getting another run's output. created_at is a
+        timestamp without time zone written in the backend's zone; the JDBC session runs in that zone, so the cast
+        of received_at converts in it.
+    -->
+    <changeSet id="0035-02-recover-agent-score-stderr" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            UPDATE scoring_history sh
+               SET result_stderr = r.stderr, check_run_id = r.run_id, check_run_started_at = r.started_at
+              FROM scoring_check_run r
+              JOIN scoring_agent a ON a.id = r.agent_id
+             WHERE sh.check_run_id IS NULL
+               AND sh.scoring_check_id = r.check_id
+               AND sh.competitor_id = r.competitor_id
+               AND sh.points_given = r.points
+               AND sh.result IS NOT DISTINCT FROM r.stdout
+               AND sh.added_by_user_id = a.user_id
+               AND sh.created_at = CAST(r.received_at AS timestamp);
+            UPDATE scoring_history_deleted sh
+               SET result_stderr = r.stderr, check_run_id = r.run_id, check_run_started_at = r.started_at
+              FROM scoring_check_run r
+              JOIN scoring_agent a ON a.id = r.agent_id
+             WHERE sh.check_run_id IS NULL
+               AND sh.scoring_check_id = r.check_id
+               AND sh.competitor_id = r.competitor_id
+               AND sh.points_given = r.points
+               AND sh.result IS NOT DISTINCT FROM r.stdout
+               AND sh.added_by_user_id = a.user_id
+               AND sh.created_at = CAST(r.received_at AS timestamp);
+        </sql>
+    </changeSet>
+</databaseChangeLog>

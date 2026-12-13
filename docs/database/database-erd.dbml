@@ -147,8 +147,18 @@ Table "competitor" {
   "id" INTEGER [pk, increment]
   "public_display_name_type" integer [note: '1 - full_name, 2 - school, 3 - alias']
   "alias" varchar [note: 'For anonymose alias']
-  "personal_data_id" integer
+  "personal_data_id" integer [note: 'the competitor\'s own data, never shared with a user (spec 0034)']
+  "user_id" integer [note: 'spec 0034: the linked user; their data shows unless the membership kept the competitor\'s']
+
+  Indexes {
+    user_id [name: 'competitor_user_idx']
+  }
 }
+
+// Views (spec 0034), read-only, holding the display-name rule once:
+// competitor_person: a competitor's current data (the linked user's, else its own) and display_name.
+// competition_competitor_person: per membership (membership_id = competitor_competition.id), the kept
+// data if any, else the linked user's, else the competitor's own; is_kept marks the first.
 
 Table "competitor_competition" {
   "id" INTEGER [pk, increment]
@@ -156,6 +166,10 @@ Table "competitor_competition" {
   "competition_id" integer
   "variables" jsonb [note: 'spec 0023: the competitor\'s check variables in this competition']
   "agent_id" integer [note: 'spec 0023: the competitor\'s own agent for competitor_default checks; null: the default agent']
+  "kept_full_name" text [note: 'spec 0034: the competitor\'s own data kept when linked to a user in a published competition; null: nothing kept']
+  "kept_email" text
+  "kept_school_id" integer
+  "kept_at" timestamptz
 }
 
 // Allow user to signup
@@ -205,6 +219,10 @@ Table "scoring_history" {
   "replaces_id" integer [unique, note: 'a correction: the row it replaces']
   "corrected_at" timestamptz
   "scoring_check_id" integer [note: 'recorded by an agent for this check']
+  "result_stderr" text [note: 'the run\'s cut standard error (spec 0035)']
+  "check_run_id" uuid [note: 'the agent run the output came from; no foreign key']
+  "check_run_started_at" timestamptz
+  "reason" text [note: 'why a person added or corrected it']
 
   Indexes {
     (competition_id, competitor_id, scoring_criteria_id, created_at, id) [name: 'idx_scoring_history_dashboard', note: 'INCLUDE (points_given) WHERE competitor_id IS NOT NULL']
@@ -225,6 +243,10 @@ Table "scoring_history_deleted" {
   "replaces_id" integer
   "corrected_at" timestamptz
   "scoring_check_id" integer
+  "result_stderr" text
+  "check_run_id" uuid
+  "check_run_started_at" timestamptz
+  "reason" text
   "deleted_at" timestamptz [not null]
   "deleted_by_user_id" integer
   "deletion_batch_id" uuid [not null]
@@ -243,6 +265,7 @@ Table "scoring_history_change_batch" {
   "kind" varchar(16) [not null, note: 'deleted, restored']
   "filter" jsonb
   "row_count" integer [not null]
+  "reason" text [note: 'why the rows were deleted or restored']
   "user_id" integer [note: 'no foreign key']
   "created_at" timestamptz [not null, default: `now()`]
 
@@ -410,6 +433,10 @@ Ref:"personal_data"."id" < "competitor"."personal_data_id"
 Ref:"competition"."id" < "competitor_competition"."competition_id"
 
 Ref:"competitor"."id" < "competitor_competition"."competitor_id"
+
+Ref:"user"."id" < "competitor"."user_id"
+
+Ref:"school"."id" < "competitor_competition"."kept_school_id"
 
 Ref:"personal_data"."id" < "signup_user"."personal_data_id"
 

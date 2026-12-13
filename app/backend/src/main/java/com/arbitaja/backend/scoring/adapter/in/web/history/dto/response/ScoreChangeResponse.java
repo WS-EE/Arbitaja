@@ -27,6 +27,7 @@ public record ScoreChangeResponse(
     @JsonProperty("original_recorded_by") String originalRecordedBy,
     @JsonProperty("batch_id") UUID batchId,
     Map<String, Object> filter,
-    @JsonProperty("row_count") Integer rowCount
+    @JsonProperty("row_count") Integer rowCount,
+    String reason
 ) {
 }

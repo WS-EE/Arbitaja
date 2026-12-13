@@ -187,4 +187,16 @@ class ApiKeyE2ETests extends PamWebE2EBase {
             .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("secret").asText();
     }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aKeyCannotBeLimitedToADeletedCompetition() throws Exception {
+        int competitionId = fixture.competition();
+        jdbc.update("UPDATE competition SET archived_at = now(), deleted_at = now() WHERE id = ?", competitionId);
+
+        mockMvc.perform(post("/v2/user/me/api-keys").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.createObjectNode().put("name", "deleted").put("competition_id", competitionId)
+                    .toString()))
+            .andExpect(status().isNotFound());
+    }
 }

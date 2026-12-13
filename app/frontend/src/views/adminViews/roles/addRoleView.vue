@@ -3,7 +3,7 @@ import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { apiClient, PermissionResponse, CreateRoleRequest } from '@/services/api';
+import { apiClient, PermissionResponse, CreateRoleRequest, ensureOk } from '@/services/api';
 import { allowedInScope, groupByObjectType, objectTypeLabel, roleScopeOptions } from '@/utils/permissions';
 import type { RoleScope } from '@/utils/permissions';
 
@@ -24,7 +24,7 @@ const notAllowedSelected = computed(() => allPermissions.value
 onMounted(async () => {
     try {
         const response = await apiClient.permissions.list();
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         allPermissions.value = response.data;
     } catch (e) {
         showAlert('Could not load permissions.\n' + errorMessage(e), 'danger', 9000);
@@ -48,7 +48,7 @@ const submit = async () => {
             assignable_scope: assignableScope.value,
         };
         const response = await apiClient.roles.create(payload);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('Role "' + roleName.value + '" created successfully.', 'success');
         setTimeout(() => router.push('/admin/users/role'), 1000);
     } catch (e) {

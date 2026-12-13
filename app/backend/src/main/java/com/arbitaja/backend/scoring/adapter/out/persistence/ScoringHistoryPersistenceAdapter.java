@@ -82,6 +82,13 @@ public class ScoringHistoryPersistenceAdapter implements ScoringHistoryRepositor
     }
 
     @Override
+    public List<ScoringHistoryEntry> findCurrentInCompetition(@NonNull Integer competitionId) {
+        return scoringHistoryRepository.findCurrentInCompetition(competitionId).stream()
+            .map(mapper::toDomain)
+            .toList();
+    }
+
+    @Override
     public List<ScoringHistoryEntry> findLatestPerCompetitorAndCriterion(@NonNull Integer competitionId, @NonNull Timestamp cutoff) {
         return scoringHistoryRepository.findLatestPerCompetitorAndCriterion(competitionId, cutoff).stream()
             .map(mapper::toDomain)

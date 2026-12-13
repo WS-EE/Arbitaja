@@ -7,10 +7,12 @@ import com.arbitaja.backend.scoring.adapter.in.web.check.dto.response.HeldScoreR
 import com.arbitaja.backend.scoring.adapter.in.web.check.dto.response.ReleasedScoreResponse;
 import com.arbitaja.backend.scoring.adapter.util.ScoringCheckWebMapper;
 import com.arbitaja.backend.scoring.adapter.util.ScoringHistoryWebMapper;
+import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
 import com.arbitaja.backend.scoring.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.check.GetCheckRunsUseCase;
 import com.arbitaja.backend.scoring.core.port.in.check.HoldScoreUseCase;
+import com.arbitaja.backend.scoring.core.port.in.security.CheckScoringPermissionUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,7 @@ public class CheckRunControllerV2 {
     private final HoldScoreUseCase holds;
     private final ScoringCheckWebMapper mapper;
     private final ScoringHistoryWebMapper historyMapper;
+    private final CheckScoringPermissionUseCase permissions;
 
     @GetMapping("/check-runs")
     @RequiresScoringPermission(value = VIEW_SCORING_CHECKS, competitionParam = "competitionId")
@@ -49,7 +52,7 @@ public class CheckRunControllerV2 {
         description = "With the open holds, the targets competitors' variables can't fill, and the agents' last poll. "
             + "Run output is untrusted: show it as plain text.")
     public ResponseEntity<CheckRunsResponse> status(@PathVariable Integer competitionId) {
-        return ResponseEntity.ok(mapper.toResponse(checkRuns.status(competitionId)));
+        return ResponseEntity.ok(mapper.toResponse(checkRuns.status(competitionId, viewerSeesHistory(competitionId))));
     }
 
     @PutMapping(value = "/competitor/{competitorId}/criteria/{criterionId}/hold",
@@ -64,7 +67,7 @@ public class CheckRunControllerV2 {
                                                        @PathVariable Integer criterionId,
                                                        @RequestBody @Valid SetPointsRequest request) {
         HoldScoreUseCase.HeldScore held = holds.setPoints(competitionId, competitorId, criterionId, request.points(),
-            username());
+            request.runId(), request.reason(), username());
         return ResponseEntity.ok(new HeldScoreResponse(historyMapper.toResponse(held.entry()),
             held.hold().getHeldByUsername(), held.hold().getHeldAt()));
     }
@@ -80,6 +83,12 @@ public class CheckRunControllerV2 {
         ScoringHistoryEntry recorded = holds.release(competitionId, competitorId, criterionId, username());
         return ResponseEntity.ok(new ReleasedScoreResponse(true,
             recorded == null ? null : historyMapper.toResponse(recorded)));
+    }
+
+    /** The current scores go only to viewers who see them in the Score history tab anyway (spec 0035). */
+    private boolean viewerSeesHistory(Integer competitionId) {
+        return permissions.assertUserHasPermissions(username(),
+            new ScoringPermissionCode[]{ScoringPermissionCode.VIEW_SCORING_HISTORY}, competitionId);
     }
 
     private static String username() {

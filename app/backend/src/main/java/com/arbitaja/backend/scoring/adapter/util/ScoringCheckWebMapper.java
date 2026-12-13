@@ -77,7 +77,7 @@ public class ScoringCheckWebMapper {
             status.agentScoringClosedAt(),
             status.agentScoresRecord(),
             status.runs().stream().map(run -> new CheckRunsResponse.CheckRunEntry(run.getCheckId(),
-                run.getCriterionId(), run.getCompetitorId(), run.getAgentId(), run.getOutcome().value(),
+                run.getCriterionId(), run.getCompetitorId(), run.getAgentId(), run.getRunId(), run.getOutcome().value(),
                 run.getPoints(), run.getStdout(), run.getStderr(), run.getStartedAt(), run.getReceivedAt(),
                 run.getDurationMs())).toList(),
             status.holds().stream().map(hold -> new CheckRunsResponse.ScoreHoldEntry(hold.getCompetitorId(),
@@ -85,7 +85,10 @@ public class ScoringCheckWebMapper {
             status.unfilled().stream().map(unfilled -> new CheckRunsResponse.UnfilledTarget(unfilled.checkId(),
                 unfilled.competitorId(), unfilled.missingVariables())).toList(),
             status.agents().stream().map(agent -> new CheckRunsResponse.AgentStatus(agent.getId(), agent.getName(),
-                agent.isEnabled(), agent.getLastSeenAt(), agent.getAgentVersion())).toList());
+                agent.isEnabled(), agent.getLastSeenAt(), agent.getAgentVersion())).toList(),
+            status.scores() == null ? null : status.scores().stream().map(score -> new CheckRunsResponse.RecordedScore(
+                score.getCompetitorId(), score.getScoringCriterionId(), score.getPointsGiven(),
+                score.getAddedByUsername(), score.getId(), score.getCreatedAt().toInstant())).toList());
     }
 
     public AgentAssignmentResponse toResponse(AgentAssignment assignment) {

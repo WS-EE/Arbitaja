@@ -43,7 +43,7 @@ class CompetitorUserLinkServiceTest {
     private CompetitorUserLinkService service;
 
     private static final CurrentActor.Actor ACTOR = new CurrentActor.Actor(1, "clerk");
-    private static final LinkedUser JUDGE = new LinkedUser(50, "judge", 500);
+    private static final LinkedUser JUDGE = new LinkedUser(50, "judge", "Judge Kask", "judge@example.com", null);
 
     @BeforeEach
     void actor() {
@@ -51,13 +51,13 @@ class CompetitorUserLinkServiceTest {
     }
 
     @Test
-    void findsTheUserByEmailWithTheirPersonalData() {
-        PersonalData pd = new PersonalData();
-        pd.setId(500);
-        User user = User.builder().id(50).username("judge").saltedPassword("x").personalData(pd).build();
+    void possibleUsersMatchByEmailOrNameOnce() {
+        User user = User.builder().id(50).username("judge").saltedPassword("x")
+            .personalData(PersonalData.builder().id(500).fullName("Judge Kask").email("judge@example.com").build()).build();
         when(userRepository.findByEmailIgnoreCase("judge@example.com")).thenReturn(List.of(user));
+        when(userRepository.findByFullNameIgnoreCase("Judge Kask")).thenReturn(List.of(user));
 
-        assertEquals(Optional.of(JUDGE), service.findUserByEmail(" judge@example.com "));
+        assertEquals(List.of(JUDGE), service.findPossibleUsers(" judge@example.com ", "Judge Kask"));
     }
 
     @Test
@@ -80,13 +80,6 @@ class CompetitorUserLinkServiceTest {
     }
 
     @Test
-    void editingAUsersDataNeedsManageUsersAndAllowsWhenHeld() {
-        when(sessionPermissions.keysOf(1, null)).thenReturn(Set.of("MANAGE_USERS"));
-
-        assertEquals(Optional.empty(), service.refusalToEditPersonalData(JUDGE));
-    }
-
-    @Test
     void linkIsAudited() {
         service.recordLink(JUDGE, 9, "runner");
 
@@ -96,5 +89,14 @@ class CompetitorUserLinkServiceTest {
         assertEquals(AuditAction.COMPETITOR_LINKED_TO_USER, built.getAction());
         assertEquals(50, built.getTargetUserId());
         assertEquals("judge", built.getDetails().get("username"));
+    }
+
+    @Test
+    void unlinkIsAudited() {
+        service.recordUnlink(JUDGE, 9, "runner");
+
+        ArgumentCaptor<AuditEvent.AuditEventBuilder> event = ArgumentCaptor.forClass(AuditEvent.AuditEventBuilder.class);
+        verify(auditTrail).record(event.capture());
+        assertEquals(AuditAction.COMPETITOR_UNLINKED_FROM_USER, event.getValue().build().getAction());
     }
 }

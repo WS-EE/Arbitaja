@@ -3,7 +3,7 @@ import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, ref, watch } from 'vue'
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue'
 import { apiClient, type CriterionResultResponse } from '@/services/api'
-import { formatScore } from './formatScore'
+import { formatScore } from '@/utils/format'
 
 // One competitor's current points per criterion. Rendered only while the row is open, so it loads
 // when the row is first expanded and again whenever the parent's results refresh (refreshKey).

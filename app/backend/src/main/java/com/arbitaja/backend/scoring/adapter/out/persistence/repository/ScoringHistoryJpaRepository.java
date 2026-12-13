@@ -47,6 +47,10 @@ public interface ScoringHistoryJpaRepository extends JpaRepository<ScoringHistor
         @Param("cutoff") Timestamp cutoff
     );
 
+    /** Every current score of the competition, with who recorded it (spec 0035). */
+    @Query(name = "ScoringHistoryJpaEntity.findCurrentInCompetition", nativeQuery = true)
+    List<ScoringHistoryWithCriterionProjection> findCurrentInCompetition(@Param("competitionId") Integer competitionId);
+
     /**
      * Same as {@link #findLatestPerCompetitorAndCriterion} but scoped to a single competitor.
      */

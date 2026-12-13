@@ -31,6 +31,10 @@ public class EntityNotFoundException extends DomainException {
         return new EntityNotFoundException("Personal data not found with id: " + id);
     }
 
+    public static EntityNotFoundException user(Integer id) {
+        return new EntityNotFoundException("User not found with id: " + id);
+    }
+
     public static EntityNotFoundException school(Integer id) {
         return new EntityNotFoundException("School not found with id: " + id);
     }

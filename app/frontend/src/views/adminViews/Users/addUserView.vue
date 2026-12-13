@@ -3,7 +3,7 @@ import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { apiClient, SignupRequest } from '@/services/api';
+import { apiClient, SignupRequest, ensureOk } from '@/services/api';
 
 const router = useRouter();
 
@@ -18,7 +18,7 @@ const form = ref<SignupRequest>({
 const submit = async () => {
     try {
         const response = await apiClient.users.adminCreate(form.value);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('User "' + form.value.username + '" created successfully.', 'success');
         setTimeout(() => router.push('/admin/users/user'), 1000);
     } catch (e) {

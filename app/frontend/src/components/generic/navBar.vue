@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import logo from '@/assets/media/logo.svg'
 import { useUserStore } from '@/stores/userStore'
 import RoleSwitcher from '@/components/generic/roleSwitcher.vue'
-import { apiClient } from '@/services/api'
+import { apiClient, ensureOk } from '@/services/api'
 import { COPYRIGHT_HEADER } from '@/config'
 
 const userStore = useUserStore()
@@ -22,9 +22,7 @@ const canSetUpCompetitions = computed(() => !isUserAdmin.value && userStore.hasP
 const userLogout = async () => {
     try {
         const response = await apiClient.auth.logout()
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error')
-        }
+        ensureOk(response)
         userStore.clearUserAuthorization()
         await router.replace('/home')
         location.reload()

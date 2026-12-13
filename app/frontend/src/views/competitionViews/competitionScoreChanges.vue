@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { formatDateTimeSeconds } from '@/utils/format'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { DateTime } from 'luxon'
 import { usePagedList } from '@/composables/usePagedList'
 import { apiClient } from '@/services/api'
 import type { HistoryFilterOptionsResponse, ScoreChangeResponse, ScoreChangesFilter } from '@/services/api'
@@ -35,8 +35,6 @@ onMounted(async () => {
     await load()
 })
 
-const formatTime = (iso?: string) =>
-    iso ? DateTime.fromISO(iso, { zone: 'utc' }).toLocal().toFormat('dd/MM/yyyy HH:mm:ss') : '—'
 const kindLabel: Record<string, string> = { CORRECTED: 'Corrected', DELETED: 'Deleted', RESTORED: 'Restored' }
 const kindClass: Record<string, string> = { CORRECTED: 'text-bg-info', DELETED: 'text-bg-danger', RESTORED: 'text-bg-success' }
 const filterText = (change: ScoreChangeResponse) =>
@@ -71,10 +69,10 @@ const filterText = (change: ScoreChangeResponse) =>
         <div v-for="(change, index) in changes" :key="index" class="border rounded p-2 mb-2">
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <span class="badge" :class="kindClass[change.kind]">{{ kindLabel[change.kind] ?? change.kind }}</span>
-                <span>{{ formatTime(change.at) }} by {{ change.by ?? '—' }}</span>
+                <span>{{ formatDateTimeSeconds(change.at) }} by {{ change.by ?? '—' }}</span>
             </div>
             <div v-if="change.kind === 'CORRECTED'" class="small mt-1">
-                {{ change.competitor_name }}, {{ change.criteria_name }} at {{ formatTime(change.score_time) }}:
+                {{ change.competitor_name }}, {{ change.criteria_name }} at {{ formatDateTimeSeconds(change.score_time) }}:
                 {{ change.old_points }} → {{ change.new_points }}
                 <span class="text-muted">(originally recorded by {{ change.original_recorded_by ?? '—' }})</span>
             </div>
@@ -84,6 +82,7 @@ const filterText = (change: ScoreChangeResponse) =>
                 <span v-if="change.criteria_name">· {{ change.criteria_name }}</span>
                 <span v-if="filterText(change)" class="text-muted font-monospace"> · filter {{ filterText(change) }}</span>
             </div>
+            <div v-if="change.reason" class="small mt-1">Reason: {{ change.reason }}</div>
         </div>
         <PaginationControls
             :page="page"

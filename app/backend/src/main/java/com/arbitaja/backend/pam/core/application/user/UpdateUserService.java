@@ -4,6 +4,7 @@ import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRule
 import com.arbitaja.backend.pam.core.application.access.CurrentActor;
 import com.arbitaja.backend.pam.core.application.permission.SessionPermissions;
 import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
+import com.arbitaja.backend.pam.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.pam.core.port.out.session.UserSessionsPort;
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
@@ -20,6 +21,7 @@ import com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.school.SchoolRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.security.PasswordEncoderPort;
+import com.arbitaja.backend.pam.core.port.out.user.SignupUserRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.user.UserRepositoryPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +30,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Application service implementing user update use cases.
@@ -39,6 +43,7 @@ import java.util.List;
 public class UpdateUserService implements UpdateUserUseCase {
 
     private final UserRepositoryPort userRepository;
+    private final SignupUserRepositoryPort signupUserRepository;
     private final SchoolRepositoryPort schoolRepository;
     private final PersonalDataRepositoryPort personalDataRepository;
     private final PasswordEncoderPort passwordEncoder;
@@ -49,6 +54,8 @@ public class UpdateUserService implements UpdateUserUseCase {
     private final CurrentActor currentActor;
     private final SessionPermissions sessionPermissions;
     private final UserSessionsPort userSessions;
+    private final DeletedDataRetention retention;
+    private final Clock clock;
 
     /** Spec 0016; checked when a password is set, not on existing ones. */
     static final int MIN_PASSWORD_LENGTH = 8;
@@ -66,6 +73,12 @@ public class UpdateUserService implements UpdateUserUseCase {
             assertMayManage(actor, user, "change");
         }
         String oldUsername = user.getUsername();
+        if (!oldUsername.equals(command.getUsername())) {
+            userRepository.findAgentOfAccount(user.getId()).ifPresent(agent -> {
+                throw EntityInUseException.agentAccountRename(oldUsername, agent.agentName(), agent.competitionName());
+            });
+            Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
+        }
 
         user.setUsername(command.getUsername());
 
@@ -84,7 +97,7 @@ public class UpdateUserService implements UpdateUserUseCase {
         }
 
         if (personalData.getCreatedAt() == null) {
-            personalData.setCreatedAt(new Timestamp(System.currentTimeMillis()));
+            personalData.setCreatedAt(Timestamp.from(clock.instant()));
         }
 
         PersonalData savedPersonalData = personalDataRepository.save(personalData);
@@ -186,15 +199,38 @@ public class UpdateUserService implements UpdateUserUseCase {
             .orElseThrow(() -> EntityNotFoundException.user(userId));
         CurrentActor.Actor actor = currentActor.require();
         if (!actor.id().equals(userId)) {
-            rules.assertActorOutranks(actor, userId, user.getUsername(), "delete");
+            assertMayManage(actor, user, "delete");
+        } else if (!holdsManageUsers(actor)) {
+            throw ForbiddenException.notAuthorizedToModifyUser();
+        }
+
+        Optional<UserRepositoryPort.AgentRef> agent = userRepository.findAgentOfAccount(userId);
+        if (agent.isPresent()) {
+            throw EntityInUseException.agentAccountDelete(user.getUsername(), agent.get().agentName(),
+                agent.get().competitionName());
         }
 
         List<String> organized = userRepository.findOrganizedCompetitionNames(userId);
         if (!organized.isEmpty()) {
             throw EntityInUseException.userOrganizesCompetitions(user.getUsername(), organized);
         }
+        List<UserRepositoryPort.DeletedCompetitionRef> organizedDeleted =
+            userRepository.findOrganizedDeletedCompetitions(userId);
+        if (!organizedDeleted.isEmpty()) {
+            UserRepositoryPort.DeletedCompetitionRef first = organizedDeleted.getFirst();
+            throw EntityInUseException.userOrganizesDeletedCompetition(
+                user.getUsername(), first.name(), retention.purgeDayOf(first.deletedAt()));
+        }
         if (userRepository.hasRecordedScores(userId)) {
             throw EntityInUseException.userRecordedScores(user.getUsername());
+        }
+        // Spec 0034: linked competitors keep showing what they showed, through a copy of the user's data.
+        for (UserRepositoryPort.LinkedCompetitorRef competitor : userRepository.unlinkCompetitorsKeepingData(userId)) {
+            auditTrail.record(AuditEvent.builder()
+                .action(AuditAction.COMPETITOR_UNLINKED_FROM_USER)
+                .targetUserId(userId)
+                .details(AuditEvent.details("username", user.getUsername(), "competitor_id", competitor.id(),
+                    "competitor_alias", competitor.alias(), "via", "user deleted")));
         }
         // Assignments this user granted stay; the audit trail keeps who granted them.
         userRoleRepository.clearGrantor(userId);

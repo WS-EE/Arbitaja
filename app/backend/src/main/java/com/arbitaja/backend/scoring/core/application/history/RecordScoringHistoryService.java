@@ -3,10 +3,10 @@ package com.arbitaja.backend.scoring.core.application.history;
 import com.arbitaja.backend.scoring.core.application.check.PersonScoreHolds;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
-import com.arbitaja.backend.scoring.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.scoring.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.exception.ValidationException;
+import com.arbitaja.backend.scoring.core.domain.model.Reason;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
@@ -20,10 +20,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -59,22 +57,20 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
             throw ForbiddenException.cannotRecordIn(command.getCompetitionId());
         }
         return append(command.getCompetitionId(), command.getCompetitorId(), command.getScoringCriterionId(),
-            command.getPoints(), command.getRecordedByUserId()).entry();
+            command.getPoints(), command.getRecordedByUserId(), null).entry();
     }
 
     @Override
     @Transactional
     public ScoringHistoryEntry recordScoreInApp(@NonNull AddScoreInAppCommand command) {
-        Integer userId = userLookup.findUserId(command.username()).orElseThrow(AuthenticationRequiredException::new);
+        Integer userId = ScoringUsers.idOf(userLookup, command.username());
         Recorded recorded = append(command.competitionId(), command.competitorId(), command.criterionId(),
-            command.points(), userId);
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("competition_name", recorded.competition().getName());
+            command.points(), userId, Reason.of(command.reason()));
+        Map<String, Object> details = ScoringAuditDetails.ofScore(recorded.competition(), command.competitorId(),
+            command.criterionId(), recorded.criterion().getName());
         details.put("score_id", recorded.entry().getId());
-        details.put("competitor_id", command.competitorId());
-        details.put("criterion_id", command.criterionId());
-        details.put("criterion_name", recorded.criterion().getName());
         details.put("points", command.points());
+        details.put("reason", recorded.entry().getReason());
         audit.record(ScoringAuditAction.SCORE_ADDED_IN_APP, command.competitionId(), details);
         return recorded.entry();
     }
@@ -83,31 +79,21 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
     }
 
     private Recorded append(Integer competitionId, Integer competitorId, Integer criterionId, Double points,
-                            Integer userId) {
+                            Integer userId, String reason) {
         ScoringCompetition competition = rules.competition(competitionId);
         if (competition.isArchived()) {
             // Keys limited to an archived competition are blocked, not revoked (spec 0024).
             throw new StateConflictException("Competition is archived");
         }
-        ScoringCriterion criterion = rules.linkedCriterion(competitionId, criterionId);
-        criterion.checkPoints(points);
-        rules.enrolledCompetitor(competitionId, competitorId);
-
         Instant now = Instant.now(clock);
+        ScoreRecordingRules.PersonScore score = rules.personScore(competitionId, competitorId, criterionId, points,
+            userId, now, reason);
         if (!competition.isActiveAt(now)) {
             throw ValidationException.competitionNotActive();
         }
 
-        ScoringHistoryEntry saved = scoringHistoryRepository.save(ScoringHistoryEntry.builder()
-            .competitionId(competitionId)
-            .competitorId(competitorId)
-            .scoringCriterionId(criterionId)
-            .scoringCriterionName(criterion.getName())
-            .pointsGiven(points)
-            .createdAt(Timestamp.from(now))
-            .addedByUserId(userId)
-            .build());
+        ScoringHistoryEntry saved = scoringHistoryRepository.save(score.row());
         holds.holdIfChecked(competitionId, competitorId, criterionId, userId, now);
-        return new Recorded(saved, competition, criterion);
+        return new Recorded(saved, competition, score.criterion());
     }
 }

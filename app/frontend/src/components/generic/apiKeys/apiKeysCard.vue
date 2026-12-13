@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
+import OneTimeSecret from '@/components/generic/OneTimeSecret.vue'
+import { formatDate, formatDateTime } from '@/utils/format'
 import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
@@ -88,7 +91,7 @@ const createKey = async () => {
 }
 
 const revokeKey = async (key: ApiKeyResponse) => {
-  if (!confirm(`Revoke the key "${key.name}"? Scripts using it stop working at once.`)) return
+  if (!(await confirm({ title: 'Revoke the key', message: `Revoke the key "${key.name}"? Scripts using it stop working at once.`, confirmLabel: 'Revoke', variant: 'danger' }))) return
   const response = props.userId === undefined
     ? await apiClient.apiKeys.revokeOwn(key.id)
     : await apiClient.apiKeys.revokeForUser(props.userId, key.id)
@@ -100,16 +103,8 @@ const revokeKey = async (key: ApiKeyResponse) => {
   await load()
 }
 
-const copySecret = async () => {
-  try {
-    await navigator.clipboard.writeText(createdSecret.value)
-    showAlert('Key copied.', 'success')
-  } catch {
-    showAlert('Copying failed; select the key and copy it by hand.', 'warning', 6000)
-  }
-}
 
-const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString() : '—'
+const secretLabel = computed(() => `the key "${createdKeyName.value}"`)
 </script>
 
 <template>
@@ -122,14 +117,8 @@ const formatDate = (value?: string) => value ? new Date(value).toLocaleDateStrin
         <code>X-API-KEY</code> header. Every key expires; create a new key before the old one does.
       </p>
 
-      <div v-if="createdSecret" class="alert alert-warning">
-        <div class="fw-semibold">Copy the key "{{ createdKeyName }}" now: it won't be shown again.</div>
-        <div class="input-group mt-2">
-          <input class="form-control font-monospace" :value="createdSecret" readonly @focus="($event.target as HTMLInputElement).select()" />
-          <button class="btn btn-outline-dark" @click="copySecret"><i class="bi bi-clipboard"></i> Copy</button>
-        </div>
-        <button class="btn btn-sm btn-link px-0 mt-1" @click="createdSecret = ''">I have saved it</button>
-      </div>
+      <OneTimeSecret v-if="createdSecret" :secret="createdSecret" :label="secretLabel"
+                     @dismissed="createdSecret = ''" />
 
       <DataTable v-if="keys.length > 0">
         <thead>
@@ -153,7 +142,7 @@ const formatDate = (value?: string) => value ? new Date(value).toLocaleDateStrin
             <td><code>{{ key.key_prefix }}…</code></td>
             <td>{{ key.competition_name ?? 'any' }}</td>
             <td>
-              {{ formatDate(key.expires_at) }}
+              {{ formatDateTime(key.expires_at) }}
               <span v-if="key.state === 'ACTIVE' && key.expires_soon" class="badge text-bg-warning ms-1">expires soon</span>
               <span v-if="key.state === 'EXPIRED'" class="badge text-bg-secondary ms-1">expired</span>
               <span v-if="key.state === 'REVOKED'" class="badge text-bg-secondary ms-1">revoked</span>

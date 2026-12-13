@@ -30,6 +30,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.Pageable;
@@ -161,9 +162,9 @@ public class RoleControllerV2 {
     @RequiresPermission(MANAGE_ROLES)
     public ResponseEntity<RoleHierarchyResponse> setRoleJuniors(
         @PathVariable Integer id,
-        @RequestBody SetRoleJuniorsRequest request) {
+        @RequestBody @Valid SetRoleJuniorsRequest request) {
         return ResponseEntity.ok(toHierarchyResponse(
-            manageRoleHierarchyUseCase.setJuniors(id, request.juniorRoleIds() == null ? List.of() : request.juniorRoleIds())));
+            manageRoleHierarchyUseCase.setJuniors(id, request.juniorRoleIds())));
     }
 
     private static RoleHierarchyResponse toHierarchyResponse(RoleHierarchy hierarchy) {
@@ -181,7 +182,7 @@ public class RoleControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @PostMapping("/create")
     @RequiresPermission(MANAGE_ROLES)
-    public ResponseEntity<RoleResponse> createRole(@RequestBody CreateRoleRequest request) {
+    public ResponseEntity<RoleResponse> createRole(@RequestBody @Valid CreateRoleRequest request) {
         log.info("Creating new role: {}", request.name());
         return ResponseEntity.status(201).body(
             toRoleResponse(
@@ -201,7 +202,7 @@ public class RoleControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @PutMapping("/{id}")
     @RequiresPermission(MANAGE_ROLES)
-    public ResponseEntity<RoleResponse> updateRole(@PathVariable Integer id, @RequestBody CreateRoleRequest request) {
+    public ResponseEntity<RoleResponse> updateRole(@PathVariable Integer id, @RequestBody @Valid CreateRoleRequest request) {
         log.info("Updating role: {}", id);
         return ResponseEntity.ok(toRoleResponse(
             createRoleUseCase.updateRole(id, toRoleCommand(request))
@@ -224,7 +225,7 @@ public class RoleControllerV2 {
     @RequiresPermission({MANAGE_ROLES})
     public ResponseEntity<RoleResponse> overwriteRolePermissions(
         @PathVariable Integer roleId,
-        @RequestBody AddPermissionToRoleRequest request) {
+        @RequestBody @Valid AddPermissionToRoleRequest request) {
         log.info("Overwriting permissions {} for role {}", request.permissionIds(), roleId);
         return ResponseEntity.ok(toRoleResponse(
             manageRolePermissionsUseCase.overwriteRolePermissions(roleId, request.permissionIds())

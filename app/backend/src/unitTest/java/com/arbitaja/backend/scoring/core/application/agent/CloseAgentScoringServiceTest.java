@@ -52,7 +52,7 @@ class CloseAgentScoringServiceTest {
         service = new CloseAgentScoringService(rules, setup, userLookup, audit, Clock.fixed(NOW, ZoneOffset.UTC));
         competition = ScoringCompetition.builder().id(3).name("Final")
             .startTime(Timestamp.from(NOW.minusSeconds(8 * 3600))).endTime(Timestamp.from(NOW)).build();
-        when(rules.competition(3)).thenAnswer(invocation -> competition);
+        when(rules.changeableCompetition(3)).thenAnswer(invocation -> { competition.assertNotArchived(); return competition; });
         when(userLookup.findUserId("org1")).thenReturn(Optional.of(30));
     }
 

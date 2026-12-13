@@ -30,7 +30,9 @@ public record ScoreChange(
     String originalRecordedBy,
     UUID batchId,
     Map<String, Object> filter,
-    Integer rowCount
+    Integer rowCount,
+    /** The correction's or the batch's reason (spec 0035), or null. */
+    String reason
 ) {
 
     public enum Kind {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue'
-import { DateTime } from 'luxon'
-import { apiClient, SchoolResponse } from '@/services/api'
+import { apiClient, SchoolResponse, ensureOk } from '@/services/api'
 import type { SignupResponse } from '@/services/api'
 import { usePagedList } from '@/composables/usePagedList'
 import PaginationControls from '@/components/generic/PaginationControls.vue'
@@ -14,7 +14,6 @@ import approveModal from './userApproveModal.vue'
 const schools = ref<SchoolResponse[]>([])
 // The signup the Accept or Decline dialog acts on.
 const selected = ref<SignupResponse | null>(null)
-const formatDate = (iso?: string) => (iso ? DateTime.fromISO(iso).toFormat('dd MMM yyyy HH:mm') : '—')
 
 const { items: signupUsers, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
@@ -23,7 +22,7 @@ const { items: signupUsers, search, page, pageSize, totalElements, totalPages, i
 const getSchools = async () => {
   try {
     const response = await apiClient.schools.list({ size: 500 })
-    if (!response.success) throw new Error(response.error.message || 'Unknown error')
+    ensureOk(response)
     schools.value = response.data.content
   } catch (error) {
     showAlert('Couldn\'t get schools.\n' + errorMessage(error), 'danger', 9000)
@@ -78,7 +77,7 @@ onMounted(async () => {
         <tr v-for="user in signupUsers" :key="user.userId">
           <td class="fw-semibold">{{ user.username }}</td>
           <td>{{ user.fullName }}</td>
-          <td class="small">{{ formatDate(user.createdAt) }}</td>
+          <td class="small">{{ formatDateTime(user.createdAt) }}</td>
           <td class="text-end text-nowrap">
             <button @click="selected = user" type="button" class="me-1 btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#ApproveModal">Accept</button>
             <button @click="selected = user" type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#DeleteModal">Decline</button>

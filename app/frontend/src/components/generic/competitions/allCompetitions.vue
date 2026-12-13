@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { onMounted, ref, computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useIntervalFn } from '@vueuse/core';
-import { DateTime } from 'luxon';
 import { apiClient, CompetitionResponse } from '@/services/api'
 import { usePagedList } from '@/composables/usePagedList'
 import PaginationControls from '@/components/generic/PaginationControls.vue'
@@ -38,7 +38,6 @@ const loadAll = () => Promise.all(sectionList.map(s => s.load()))
 // Reloaded every minute, so competitions move from upcoming to ongoing to finished without a page reload.
 useIntervalFn(loadAll, 60_000)
 
-const formatTime = (iso?: string) => (iso ? DateTime.fromISO(iso).toFormat("dd MMM yyyy - HH:mm") : '—')
 
 onMounted(async () => {
     await loadAll();
@@ -78,11 +77,11 @@ onMounted(async () => {
                             </div>
                             <div class="row">
                                 <div class="col-4">Start time:</div>
-                                <div class="col">{{ formatTime(competition.start_time) }}</div>
+                                <div class="col">{{ formatDateTime(competition.start_time) }}</div>
                             </div>
                             <div class="row">
                                 <div class="col-4">End time:</div>
-                                <div class="col">{{ formatTime(competition.end_time) }}</div>
+                                <div class="col">{{ formatDateTime(competition.end_time) }}</div>
                             </div>
                         </div>
                         <RouterLink class="btn btn-dark" :to="'/competition/' + competition.id">View</RouterLink>

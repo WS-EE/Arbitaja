@@ -24,18 +24,17 @@ class CompetitorWebMapperTest {
         CompetitorUpsertRequest request = new CompetitorUpsertRequest(
             "runner_alias",
             2,
-            null,
             "Runner Name",
             "runner@example.com",
             5,
-            1, null
+            1, 9
         );
 
         ManageCompetitorUseCase.UpsertCompetitorCommand command = mapper.toCommand(request);
 
         assertEquals("runner_alias", command.getAlias());
         assertEquals(2, command.getPublicDisplayNameType());
-        assertNull(command.getPersonalDataId());
+        assertEquals(9, command.getUserId());
         assertEquals("Runner Name", command.getFullName());
         assertEquals("runner@example.com", command.getEmail());
         assertEquals(5, command.getSchoolId());
@@ -89,6 +88,18 @@ class CompetitorWebMapperTest {
         assertEquals("john@example.com", response.personalData().email());
         assertEquals(3, response.personalData().school().id());
         assertEquals("Test School", response.personalData().school().name());
+        assertNull(response.user());
+    }
+
+    @Test
+    void toResponseNamesTheLinkedUser() {
+        Competitor competitor = Competitor.builder().id(5).alias("a").publicDisplayNameType(3)
+            .userId(7).username("mari").build();
+
+        CompetitorResponse response = mapper.toResponse(competitor);
+
+        assertEquals(7, response.user().id());
+        assertEquals("mari", response.user().username());
     }
 
     @Test
@@ -99,7 +110,6 @@ class CompetitorWebMapperTest {
             null,
             null,
             null,
-            null,
             null, null
         );
 
@@ -107,7 +117,7 @@ class CompetitorWebMapperTest {
 
         assertEquals("minimal", command.getAlias());
         assertEquals(1, command.getPublicDisplayNameType());
-        assertNull(command.getPersonalDataId());
+        assertNull(command.getUserId());
         assertNull(command.getFullName());
         assertNull(command.getEmail());
         assertNull(command.getSchoolId());

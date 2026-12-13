@@ -121,6 +121,9 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
 
         ScoringCompetitor competitor = competitorLookup.findById(competitorId)
             .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
+        if (!competitorLookup.isCompetitorInCompetition(competitionId, competitorId)) {
+            throw EntityNotFoundException.competitorInCompetition(competitionId, competitorId);
+        }
 
         List<ScoringCriterion> criteria = competitionCriterionRepository.findCriteriaForCompetition(competitionId);
         List<ScoringHistoryEntry> entries = scoringDashboardQuery.findLatestPerCriterionForCompetitor(

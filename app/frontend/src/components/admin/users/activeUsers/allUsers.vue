@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
+import { confirm } from '@/composables/useConfirm'
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { ensureAuthRehydrated } from '@/composables/useAuthRehydrate';
@@ -13,8 +14,6 @@ import DataTable from '@/components/generic/table/DataTable.vue';
 import SortHeader from '@/components/generic/table/SortHeader.vue';
 
 const curUserId = ref<number | undefined>(undefined);
-const deleteUserId = ref<number | undefined>(undefined);
-const deleteUserName = ref<string | undefined>(undefined);
 
 const { items: users, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
@@ -22,17 +21,9 @@ const { items: users, search, page, pageSize, totalElements, totalPages, isLoadi
 
 const currentUser = (id?: number) => id === curUserId.value;
 
-const setUserToDelete = (id?: number, name?: string) => {
-    deleteUserId.value = id;
-    deleteUserName.value = name;
-};
-
-const unsetUserToDelete = () => {
-    deleteUserId.value = undefined;
-    deleteUserName.value = undefined;
-};
-
 const deleteUser = async (userID?: number, userName?: string) => {
+    if (!(await confirm({ title: 'Delete the user', message: `Delete ${userName} (ID: ${userID})?`,
+        confirmLabel: 'Delete', variant: 'danger' }))) return;
     try {
         if (userID === undefined) throw new Error('User ID is undefined');
         const response = await apiClient.users.delete(userID)
@@ -102,10 +93,8 @@ onMounted(async () => {
                         <td class="text-end text-nowrap">
                             <RouterLink :to="'/admin/users/user_edit/' + user.id" class="btn btn-outline-success btn-sm me-1">Edit</RouterLink>
                             <button
-                                @click.prevent="setUserToDelete(user.id, user.username)"
+                                @click.prevent="deleteUser(user.id, user.username)"
                                 type="button"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteUserModal"
                                 class="btn btn-danger btn-sm"
                                 :class="{ disabled: currentUser(user.id) }"
                             >Delete</button>
@@ -126,21 +115,4 @@ onMounted(async () => {
         </div>
     </div>
 
-    <div class="modal fade" id="deleteUserModal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Are you sure?</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    You are about to delete <strong>{{ deleteUserName }}</strong> (ID: {{ deleteUserId }}).
-                </div>
-                <div class="modal-footer">
-                    <button @click.prevent="deleteUser(deleteUserId, deleteUserName)" type="button" class="btn btn-danger" data-bs-dismiss="modal">Delete</button>
-                    <button @click.prevent="unsetUserToDelete()" type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </template>

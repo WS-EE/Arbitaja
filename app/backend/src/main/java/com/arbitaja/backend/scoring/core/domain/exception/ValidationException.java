@@ -22,4 +22,8 @@ public class ValidationException extends DomainException {
     public static ValidationException competitionNotActive() {
         return new ValidationException("Competition is not active");
     }
+
+    public static ValidationException reasonTooLong(int max) {
+        return new ValidationException("reason: at most " + max + " characters");
+    }
 }

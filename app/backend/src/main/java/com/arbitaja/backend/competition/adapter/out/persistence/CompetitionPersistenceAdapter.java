@@ -1,5 +1,7 @@
 package com.arbitaja.backend.competition.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitionJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitionOrganizerJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.mapper.CompetitionPersistenceMapper;
@@ -18,8 +20,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +36,7 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     private final CompetitionOrganizerJpaRepository organizerRepository;
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
     private final CompetitionPersistenceMapper mapper;
+    private final Clock clock;
 
     @Override
     public List<Competition> findAll() {
@@ -82,11 +85,11 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     @Override
     public Page<DeletedCompetition> findDeleted(Pageable pageable) {
         return competitionRepository.findDeleted(pageable).map(row -> new DeletedCompetition(
-            ((Number) row[0]).intValue(),
-            (String) row[1],
-            toInstant(row[2]),
-            (String) row[3],
-            ((Number) row[4]).longValue(),
+            NativeValues.integer(row[0]),
+            NativeValues.text(row[1]),
+            NativeValues.instant(row[2]),
+            NativeValues.text(row[3]),
+            NativeValues.longValue(row[4]),
             null));
     }
 
@@ -134,8 +137,8 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     @Override
     public List<CompetitionUse> findArchivedOrDeletedOfCompetitor(@NonNull Integer competitorId) {
         return competitionRepository.findArchivedOrDeletedOfCompetitor(competitorId).stream()
-            .map(row -> new CompetitionUse(((Number) row[0]).intValue(), (String) row[1], toInstant(row[2]),
-                toInstant(row[3])))
+            .map(row -> new CompetitionUse(NativeValues.integer(row[0]), NativeValues.text(row[1]), NativeValues.instant(row[2]),
+                NativeValues.instant(row[3])))
             .toList();
     }
 
@@ -159,15 +162,6 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
             .orElseThrow(() -> EntityNotFoundException.competition(id));
     }
 
-    private static Instant toInstant(Object value) {
-        return switch (value) {
-            case null -> null;
-            case Instant moment -> moment;
-            case Timestamp timestamp -> timestamp.toInstant();
-            case OffsetDateTime offset -> offset.toInstant();
-            default -> throw new IllegalArgumentException("Not a time: " + value.getClass());
-        };
-    }
 
     @Override
     public Competition save(@NonNull Competition competition) {
@@ -211,7 +205,7 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     public Page<Competition> findPaged(String search, String status, Pageable pageable) {
         String s = search == null ? "" : search;
         String st = (status == null || status.isBlank()) ? "ALL" : status.toUpperCase();
-        Timestamp now = new Timestamp(System.currentTimeMillis());
+        Timestamp now = Timestamp.from(clock.instant());
         return competitionRepository.findBySearchAndStatus(s, st, now, pageable)
             .map(mapper::toDomain);
     }

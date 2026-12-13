@@ -15,6 +15,11 @@ public interface AgentAccountPort {
     }
 
     record Key(Integer keyId, String keyPrefix, String secret, Instant expiresAt) {
+        /** Never prints the secret. */
+        @Override
+        public String toString() {
+            return "Key[keyId=" + keyId + ", keyPrefix=" + keyPrefix + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     record KeyInfo(Integer keyId, String keyPrefix, Instant createdAt, Instant expiresAt, Instant lastUsedAt,

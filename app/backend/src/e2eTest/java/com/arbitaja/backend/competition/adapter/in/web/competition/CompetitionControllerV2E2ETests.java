@@ -284,5 +284,14 @@ class CompetitionControllerV2E2ETests extends CompetitionWebE2EBase {
         mockMvc.perform(get("/v2/competition/{id}", E2EFixture.MISSING_ID))
             .andExpect(status().isNotFound());
     }
-}
 
+    @Test
+    @WithMockUser(username = "admin", roles = {"admin"})
+    void anUnknownStatusIsRefused() throws Exception {
+        mockMvc.perform(get("/v2/competition").param("status", "soon"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("status: must be one of all, upcoming, ongoing, finished"));
+        mockMvc.perform(get("/v2/competition").param("status", "Upcoming"))
+            .andExpect(status().isOk());
+    }
+}

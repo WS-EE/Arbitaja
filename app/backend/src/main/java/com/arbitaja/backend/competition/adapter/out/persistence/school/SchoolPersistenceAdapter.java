@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +25,7 @@ public class SchoolPersistenceAdapter implements SchoolRepositoryPort {
 
     private final CompetitorSchoolJpaRepository schoolRepository;
     private final SchoolPersistenceMapper mapper;
+    private final Clock clock;
 
     @Override
     public List<School> findAll() {
@@ -45,7 +47,7 @@ public class SchoolPersistenceAdapter implements SchoolRepositoryPort {
         CompetitorSchoolJpaEntity entity = mapper.toEntity(school);
 
         if (school.getId() == null) {
-            entity.setCreatedAt(new Timestamp(System.currentTimeMillis()));
+            entity.setCreatedAt(Timestamp.from(clock.instant()));
         } else {
             schoolRepository.findById(school.getId()).ifPresent(existing -> entity.setCreatedAt(existing.getCreatedAt()));
         }

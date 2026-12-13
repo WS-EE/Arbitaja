@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PermissionKey } from '@/utils/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
@@ -27,7 +28,7 @@ const userStore = useUserStore()
 
 const competitionId = computed(() => Number(route.params.id))
 /** A key held in this competition (or globally). */
-const can = (key: string) => userStore.hasPrivilege(key, competitionId.value)
+const can = (key: PermissionKey) => userStore.hasPrivilege(key, competitionId.value)
 const competition = ref<CompetitionResponse | null>(null)
 const closedAt = ref<string | undefined>()
 

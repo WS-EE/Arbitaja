@@ -3,6 +3,7 @@ package com.arbitaja.backend.pam.core.domain.model;
 import lombok.*;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 
 /**
  * Domain entity representing a User-Role association.
@@ -30,11 +31,11 @@ public class UserRole {
     /**
      * Factory method to create new UserRole
      */
-    public static UserRole createNew(@NonNull User user, @NonNull Role role) {
+    public static UserRole createNew(@NonNull User user, @NonNull Role role, @NonNull Instant at) {
         return UserRole.builder()
             .user(user)
             .role(role)
-            .createdAt(new Timestamp(System.currentTimeMillis()))
+            .createdAt(Timestamp.from(at))
             .build();
     }
 }

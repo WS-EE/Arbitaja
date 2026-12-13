@@ -59,7 +59,8 @@ class CreateRoleServiceTest {
                     org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort.class))), auditTrail);
         createRoleService = new CreateRoleService(roleRepository, userRoleRepository, permissionRepository, grants, auditTrail,
             org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.role.RoleHierarchyRepositoryPort.class),
-            org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.sod.SodConstraintRepositoryPort.class));
+            org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.sod.SodConstraintRepositoryPort.class),
+            java.time.Clock.fixed(java.time.Instant.parse("2026-12-13T10:00:00Z"), java.time.ZoneOffset.UTC));
     }
 
     @Test

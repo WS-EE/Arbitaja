@@ -12,4 +12,9 @@ public record NewAgentKeyResponse(
     @NotNull String key,
     @NotNull @JsonProperty("expires_at") Instant expiresAt
 ) {
+    /** Never prints the secret. */
+    @Override
+    public String toString() {
+        return "NewAgentKeyResponse[id=" + id + ", keyPrefix=" + keyPrefix + ", expiresAt=" + expiresAt + "]";
+    }
 }

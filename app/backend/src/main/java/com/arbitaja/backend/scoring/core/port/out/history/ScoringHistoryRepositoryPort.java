@@ -3,6 +3,7 @@ package com.arbitaja.backend.scoring.core.port.out.history;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import lombok.NonNull;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -27,4 +28,7 @@ public interface ScoringHistoryRepositoryPort {
     /** The row that counts now for the competitor and criterion (latest, not replaced), if any. */
     Optional<ScoringHistoryEntry> findCurrent(@NonNull Integer competitionId, @NonNull Integer competitorId,
                                               @NonNull Integer criterionId);
+
+    /** Every current score of the competition (replaced rows skipped), with {@code addedByUsername}. */
+    List<ScoringHistoryEntry> findCurrentInCompetition(@NonNull Integer competitionId);
 }

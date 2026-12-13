@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 public record CompetitorResponse(
@@ -10,8 +11,19 @@ public record CompetitorResponse(
     @JsonProperty("public_display_name_type")
     Integer publicDisplayNameType,
     @JsonProperty("personal_data")
-    PersonalDataResponse personalData
+    @Schema(description = "The competitor's current data: the linked user's when linked, else its own (spec 0034)")
+    PersonalDataResponse personalData,
+    @Schema(description = "The linked user, or null (spec 0034)")
+    LinkedUser user
 ) {
+    @Schema(name = "CompetitorLinkedUser")
+    public record LinkedUser(
+        @NotNull
+        Integer id,
+        String username
+    ) {
+    }
+
     public record PersonalDataResponse(
         @NotNull
         Integer id,

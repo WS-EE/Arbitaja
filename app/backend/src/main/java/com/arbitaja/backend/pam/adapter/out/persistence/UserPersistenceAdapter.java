@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.mapper.PersistenceMapper;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PersonalDataJpaRepository;
@@ -47,8 +49,20 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     }
 
     @Override
-    public Optional<User> findByPersonalDataId(@NonNull Integer personalDataId) {
-        return userJpaRepository.findByPersonalDataId(personalDataId).stream().findFirst().map(mapper::toDomain);
+    public List<User> findByFullNameIgnoreCase(@NonNull String fullName) {
+        return userJpaRepository.findByFullNameIgnoreCase(fullName).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public List<LinkedCompetitorRef> unlinkCompetitorsKeepingData(@NonNull Integer userId) {
+        List<LinkedCompetitorRef> linked = userJpaRepository.findLinkedCompetitors(userId).stream()
+            .map(row -> new LinkedCompetitorRef(NativeValues.integer(row[0]), NativeValues.text(row[1])))
+            .toList();
+        if (!linked.isEmpty()) {
+            userJpaRepository.copyUserDataToLinkedCompetitors(userId);
+            userJpaRepository.unlinkCompetitors(userId);
+        }
+        return linked;
     }
 
     @Override
@@ -98,6 +112,21 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     public List<String> findOrganizedCompetitionNames(@NonNull Integer userId) {
         return userJpaRepository.findOrganizedCompetitionNames(userId);
     }
+
+    @Override
+    public List<DeletedCompetitionRef> findOrganizedDeletedCompetitions(@NonNull Integer userId) {
+        return userJpaRepository.findOrganizedDeletedCompetitions(userId).stream()
+            .map(row -> new DeletedCompetitionRef(NativeValues.text(row[0]), NativeValues.instant(row[1])))
+            .toList();
+    }
+
+    @Override
+    public Optional<AgentRef> findAgentOfAccount(@NonNull Integer userId) {
+        return userJpaRepository.findAgentOfAccount(userId).stream()
+            .map(row -> new AgentRef(NativeValues.text(row[0]), NativeValues.text(row[1])))
+            .findFirst();
+    }
+
 
     @Override
     public boolean hasRecordedScores(@NonNull Integer userId) {

@@ -2,8 +2,7 @@ package com.arbitaja.backend.competition.adapter.out.persistence.mapper;
 
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitionJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitionOrganizerJpaEntity;
-import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitorCompetitionJpaEntity;
-import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitorJpaEntity;
+import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitionCompetitorPersonJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitorPersonalDataJpaEntity;
 import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitorSchoolJpaEntity;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
@@ -37,9 +36,7 @@ public class CompetitionPersistenceMapper {
             .organizer(toDomain(entity.getOrganizer()))
             .archivedAt(entity.getArchivedAt())
             .archivedByUsername(entity.getArchivedBy() != null ? entity.getArchivedBy().getUsername() : null)
-            .competitors(toDomainCompetitors(entity.getCompetitorCompetitions().stream()
-                .map(CompetitorCompetitionJpaEntity::getCompetitor)
-                .collect(Collectors.toSet())))
+            .competitors(toDomainCompetitors(entity.getCompetitorPeople()))
             .build();
     }
 
@@ -81,8 +78,8 @@ public class CompetitionPersistenceMapper {
             .build();
     }
 
-    public Set<CompetitionCompetitor> toDomainCompetitors(Set<CompetitorJpaEntity> competitors) {
-        return competitors.stream()
+    public Set<CompetitionCompetitor> toDomainCompetitors(java.util.Collection<CompetitionCompetitorPersonJpaEntity> people) {
+        return people.stream()
             .map(this::toDomain)
             .collect(Collectors.toSet());
     }
@@ -109,14 +106,21 @@ public class CompetitionPersistenceMapper {
             .build();
     }
 
-    public CompetitionCompetitor toDomain(CompetitorJpaEntity competitor) {
-        String fullName = competitor.getPersonalData() != null ? competitor.getPersonalData().getFullName() : null;
+    /** What the competition shows for a competitor (spec 0034): kept data, else the linked user's, else its own. */
+    public CompetitionCompetitor toDomain(CompetitionCompetitorPersonJpaEntity person) {
         return CompetitionCompetitor.builder()
-            .id(competitor.getId())
-            .fullName(fullName)
-            .alias(competitor.getAlias())
-            .publicDisplayNameType(competitor.getPublicDisplayNameType())
-            .personalData(competitor.getPersonalData() != null ? toDomain(competitor.getPersonalData()) : null)
+            .id(person.getCompetitorId())
+            .fullName(person.getFullName())
+            .alias(person.getAlias())
+            .publicDisplayNameType(person.getPublicDisplayNameType())
+            .personalData(CompetitorPersonalData.builder()
+                .fullName(person.getFullName())
+                .email(person.getEmail())
+                .school(person.getSchoolId() == null ? null
+                    : School.builder().id(person.getSchoolId()).name(person.getSchoolName()).build())
+                .build())
+            .userId(person.getUserId())
+            .displayName(person.getDisplayName())
             .build();
     }
 }

@@ -10,6 +10,7 @@ import lombok.Setter;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Slim competition projection used by scoring use cases, with the lifecycle rules of specs 0023
@@ -66,14 +67,19 @@ public class ScoringCompetition {
         return archivedAt != null;
     }
 
+    /** Anything about an archived competition (checks, agents, criteria links, scores): 409 (spec 0024). */
+    public void assertNotArchived() {
+        if (isArchived()) {
+            throw StateConflictException.archived(name);
+        }
+    }
+
     /**
      * Correcting, deleting and restoring scores: allowed until the scores are published (spec 0024).
      * 409 with the step to take otherwise.
      */
     public void assertScoresCanChange() {
-        if (isArchived()) {
-            throw StateConflictException.archived(name);
-        }
+        assertNotArchived();
         if (isScorePublished()) {
             throw StateConflictException.scoresPublished(name);
         }
@@ -92,14 +98,49 @@ public class ScoringCompetition {
         return isAgentScoringOpenAt(moment) && !isScorePublished() && !isArchived();
     }
 
+    /**
+     * Why an agent's outcomes are refused now, if they are (spec 0023): archived, not started or closed. The
+     * agent API answers with {@link AgentScoringRefusal#message()} ({@code docs/app/scoring-agents.md}); Set
+     * points and Release throw the matching {@link StateConflictException} through {@link #assertAgentScoringOpen}.
+     */
+    public Optional<AgentScoringRefusal> agentScoringRefusal(Instant moment) {
+        if (isArchived()) {
+            return Optional.of(AgentScoringRefusal.ARCHIVED);
+        }
+        if (!hasStartedAt(moment)) {
+            return Optional.of(AgentScoringRefusal.NOT_STARTED);
+        }
+        if (agentScoringClosedAt != null) {
+            return Optional.of(AgentScoringRefusal.CLOSED);
+        }
+        return Optional.empty();
+    }
+
     /** Setting points and releasing a hold: 409 unless agent scores record now. */
     public void assertAgentScoringOpen(Instant moment) {
         assertScoresCanChange();
-        if (!hasStartedAt(moment)) {
-            throw StateConflictException.notStarted(name);
+        agentScoringRefusal(moment).ifPresent(refusal -> {
+            throw switch (refusal) {
+                case ARCHIVED -> StateConflictException.archived(name);
+                case NOT_STARTED -> StateConflictException.notStarted(name);
+                case CLOSED -> StateConflictException.agentScoringClosed(name);
+            };
+        });
+    }
+
+    public enum AgentScoringRefusal {
+        ARCHIVED("The competition is archived"),
+        NOT_STARTED("The competition hasn't started yet"),
+        CLOSED("Agent scoring is closed");
+
+        private final String message;
+
+        AgentScoringRefusal(String message) {
+            this.message = message;
         }
-        if (agentScoringClosedAt != null) {
-            throw StateConflictException.agentScoringClosed(name);
+
+        public String message() {
+            return message;
         }
     }
 }

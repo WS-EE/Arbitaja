@@ -3,9 +3,11 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -68,10 +70,14 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	var c Config
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&c); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	// Decode reads one value: a pasted second object or stray characters after it must not load silently.
+	if err := decoder.Decode(&json.RawMessage{}); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s: unexpected data after the configuration", path)
 	}
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -97,6 +103,12 @@ func (c *Config) Validate() error {
 	case "", "strict", "accept-new", "off":
 	default:
 		return errors.New("host_key_checking must be strict, accept-new or off")
+	}
+	if c.SSH.Default.Port < 0 || c.SSH.Default.Port > 65535 {
+		return errors.New("ssh.default: port out of range")
+	}
+	if c.SSH.DefaultJump.Port < 0 || c.SSH.DefaultJump.Port > 65535 {
+		return errors.New("ssh.default_jump: port out of range")
 	}
 	for name, h := range c.SSH.Hosts {
 		for _, l := range []Login{h.Login, h.Jump} {

@@ -78,6 +78,7 @@ class GetScoringDashboardServiceTest {
             .id(id)
             .alias(alias)
             .publicDisplayNameType(3)
+            .displayName(alias)
             .build();
     }
 
@@ -163,6 +164,7 @@ class GetScoringDashboardServiceTest {
         when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
         when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
         when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitorLookup.isCompetitorInCompetition(1, 10)).thenReturn(true);
         when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of());
 
         service.getDashboard(1, true);
@@ -196,6 +198,7 @@ class GetScoringDashboardServiceTest {
         when(checkSetup.competitionHasChecks(1)).thenReturn(true);
         when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
         when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitorLookup.isCompetitorInCompetition(1, 10)).thenReturn(true);
         when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of());
 
         service.getDashboard(1, true);
@@ -279,6 +282,7 @@ class GetScoringDashboardServiceTest {
     void getCriteriaResultsForCompetitorReturnsZeroForMissingCriteria() {
         when(competitionLookup.findById(1)).thenReturn(Optional.of(competition()));
         when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitorLookup.isCompetitorInCompetition(1, 10)).thenReturn(true);
         ScoringCriterion criterion = ScoringCriterion.builder().id(100).name("ssh").totalPoints(5.0).build();
         when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of(criterion));
         when(scoringDashboardQuery.findLatestPerCriterionForCompetitor(1, 10, END)).thenReturn(List.of());
@@ -299,9 +303,21 @@ class GetScoringDashboardServiceTest {
     }
 
     @Test
+    void getCriteriaResultsForCompetitorRefusesCompetitorOutsideTheCompetition() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition()));
+        when(competitorLookup.findById(20)).thenReturn(Optional.of(competitor(20, "bob")));
+        when(competitorLookup.isCompetitorInCompetition(1, 20)).thenReturn(false);
+
+        EntityNotFoundException ex = assertThrows(EntityNotFoundException.class,
+            () -> service.getCriteriaResultsForCompetitor(1, 20, true));
+        assertEquals("Competitor 20 is not assigned to competition 1", ex.getMessage());
+    }
+
+    @Test
     void recordedByIsShownOnlyToViewersWhoSeeUnpublishedResults() {
         when(competitionLookup.findById(1)).thenReturn(Optional.of(competition()));
         when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitorLookup.isCompetitorInCompetition(1, 10)).thenReturn(true);
         ScoringCriterion criterion = ScoringCriterion.builder().id(100).name("ssh").totalPoints(5.0).build();
         when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of(criterion));
         ScoringHistoryEntry entry = ScoringHistoryEntry.builder()

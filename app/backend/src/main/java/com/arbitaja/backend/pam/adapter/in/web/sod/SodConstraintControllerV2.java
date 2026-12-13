@@ -12,6 +12,7 @@ import com.arbitaja.backend.pam.core.port.in.sod.ManageSodConstraintsUseCase.Sod
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -59,7 +60,7 @@ public class SodConstraintControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @PostMapping
     @RequiresPermission(MANAGE_SOD_CONSTRAINTS)
-    public ResponseEntity<SodConstraintResponse> create(@RequestBody SodConstraintRequest request) {
+    public ResponseEntity<SodConstraintResponse> create(@RequestBody @Valid SodConstraintRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(useCase.create(toCommand(request))));
     }
 
@@ -67,7 +68,7 @@ public class SodConstraintControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @PutMapping("/{id}")
     @RequiresPermission(MANAGE_SOD_CONSTRAINTS)
-    public ResponseEntity<SodConstraintResponse> update(@PathVariable Integer id, @RequestBody SodConstraintRequest request) {
+    public ResponseEntity<SodConstraintResponse> update(@PathVariable Integer id, @RequestBody @Valid SodConstraintRequest request) {
         return ResponseEntity.ok(toResponse(useCase.update(id, toCommand(request))));
     }
 

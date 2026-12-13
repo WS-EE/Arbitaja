@@ -167,10 +167,14 @@ func (e *Executor) login(hostName string, jump bool) (transport.SSHLogin, error)
 		result.login = transport.SSHLogin{User: settings.User, Port: settings.Port, Auth: auth}
 	}
 	result.err = err
-	if e.logins == nil {
-		e.logins = map[string]loginResult{}
+	// Only a working login is kept: a missing or unreadable key or password file is usually fixed next,
+	// and the next run must read the files again (spec 0037).
+	if err == nil {
+		if e.logins == nil {
+			e.logins = map[string]loginResult{}
+		}
+		e.logins[key] = result
 	}
-	e.logins[key] = result
 	return result.login, result.err
 }
 

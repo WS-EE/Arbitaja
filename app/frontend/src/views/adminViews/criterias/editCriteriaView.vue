@@ -3,7 +3,7 @@ import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
+import { apiClient, ScoringCriterionUpsertRequest, ensureOk } from '@/services/api';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,7 +21,7 @@ const isLoading = ref(true);
 onMounted(async () => {
     try {
         const response = await apiClient.scoring.criteria.byId(criteriaId);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         const found = response.data;
         form.value = {
             name: found.name ?? '',
@@ -42,7 +42,7 @@ onMounted(async () => {
 const submit = async () => {
     try {
         const response = await apiClient.scoring.criteria.update(criteriaId, form.value);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('Criteria updated successfully.', 'success');
         setTimeout(() => router.push('/admin/criteria'), 1000);
     } catch (e) {

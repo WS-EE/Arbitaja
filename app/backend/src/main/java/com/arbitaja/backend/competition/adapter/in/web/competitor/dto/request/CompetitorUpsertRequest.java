@@ -11,8 +11,6 @@ public record CompetitorUpsertRequest(
     @NotNull
     @JsonProperty("public_display_name_type")
     Integer publicDisplayNameType,
-    @JsonProperty("personal_data_id")
-    Integer personalDataId,
     @JsonProperty("full_name")
     String fullName,
     String email,
@@ -20,10 +18,11 @@ public record CompetitorUpsertRequest(
     Integer schoolId,
     @JsonProperty("competition_id")
     Integer competitionId,
-    @JsonProperty("link_to_user")
-    @Schema(description = "Make the competitor the user who has this email: share that user's personal data. "
-        + "Needs ASSIGN_ROLES and every permission the user holds.")
-    Boolean linkToUser
+    @JsonProperty("user_id")
+    @Schema(description = "Create only (spec 0034): link the new competitor to this user; its name, email and school "
+        + "are then a copy of the user's. Needs ASSIGN_ROLES and every permission the user holds. Ignored on edit: "
+        + "use PUT /v2/competitor/{id}/user.")
+    Integer userId
 ) {
 }
 

@@ -4,7 +4,6 @@ import com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.model.DeletedDataRetention;
-import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.port.in.criterion.ManageScoringCriterionUseCase;
 import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
@@ -118,11 +117,9 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
 
     /** An archived competition's criteria links can't change (spec 0024); a deleted one is not found. */
     private void assertCompetitionChangeable(Integer competitionId) {
-        ScoringCompetition competition = competitionLookup.findById(competitionId)
-            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
-        if (competition.isArchived()) {
-            throw StateConflictException.archived(competition.getName());
-        }
+        competitionLookup.findById(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId))
+            .assertNotArchived();
     }
 
     /**

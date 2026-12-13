@@ -20,7 +20,7 @@ What the 409 delete refusals mean for users is in `docs/admin/deleting-things.md
 
 Competitions live under `/v2/competition`:
 
-- `GET /v2/competition` (paged; `search`, `status`, `page`, `size`, `sort`)
+- `GET /v2/competition` (paged; `search`, `status`, `page`, `size`, `sort`). `status` is `all`, `upcoming`, `ongoing` or `finished`, in any case, or left out for all; anything else is 400 (`GetCompetitionService`).
 - `GET /v2/competition/{id}`
 
   Both are public. Each competitor carries `display_name` (from `public_display_name_type`, `CompetitionCompetitor.displayName`); `full_name` and `alias` are filled only for callers with `VIEW_COMPETITORS`, and `organizer.username` only with `VIEW_USERS` (`CompetitionWebMapper.Viewer`, spec 0015). Every endpoint returning `CompetitionResponse` applies the same rule.
@@ -40,10 +40,11 @@ Competitions live under `/v2/competition`:
 
 Competitors live under `/v2/competitor`:
 
-- `GET /v2/competitor` (paged)
-- `GET /v2/competitor/{id}`
-- `GET /v2/competitor/competition/{competitionId}`
-- `POST /v2/competitor`, `PUT /v2/competitor/{id}`: a competitor who is also a user shares the user's personal data (spec 0020, `decisions/0017.*`). A user's email on an unlinked competitor is refused (409); `link_to_user: true` (or a user's `personal_data_id`) links them, which `ManageCompetitorService` checks through `CompetitorUserLinkGatewayPort` (PAM: `ASSIGN_ROLES` plus outranking the user) and audits as `COMPETITOR_LINKED_TO_USER`. `PUT` writes changed name, email and school to the existing personal data; for a user's personal data that needs `MANAGE_USERS` plus outranking.
+- `GET /v2/competitor` (paged; `user_id=` lists the competitors linked to that user), `GET /v2/competitor/{id}`, `GET /v2/competitor/competition/{competitionId}`: `personal_data` is the current data (the linked user's, else the competitor's own, from the `competitor_person` view), and `user` names the linked user
+- `POST /v2/competitor`, `PUT /v2/competitor/{id}`: a competitor keeps its own personal data; `user_id` on `POST` creates it linked, with a copy of the user's data. `PUT` of a linked competitor refuses a changed name, email or school (409). A user's email on an unlinked competitor is allowed (spec 0034, `decisions/0035.*`).
+- `PUT /v2/competitor/{id}/user` (body `user_id`), `DELETE /v2/competitor/{id}/user`: link and unlink (`MANAGE_COMPETITORS`, then PAM through `CompetitorUserLinkGatewayPort`: `ASSIGN_ROLES` plus outranking the user; audited `COMPETITOR_LINKED_TO_USER` / `COMPETITOR_UNLINKED_FROM_USER`). Linking keeps the competitor's own data on its memberships of published, archived and deleted competitions where it differs from the user's (`competitor_competition.kept_*`); unlinking removes it. Relinking to another user needs an unlink first (409).
+- `GET /v2/competitor/{id}/user-link-preview?user_id=`: the differing fields and the competitions that would keep the competitor's data (the same permissions as linking)
+- `GET /v2/competitor/possible-users?email=&full_name=`: users with that email or full name, for the form's **Possible user** hint (`MANAGE_COMPETITORS` and `VIEW_USERS`)
 - `DELETE /v2/competitor/{id}`: also removes the competitor's competition memberships, check runs and holds. Returns **409** if any scores have been recorded for the competitor, or it is in a deleted competition.
 
 Schools live under `/v2/schools`:

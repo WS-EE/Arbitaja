@@ -149,8 +149,10 @@ class CompetitionWebMapperTest {
 
     // Spec 0015: competitions are public, so the public view shows only what each competitor allows.
 
-    private static CompetitionCompetitor competitor(int displayType) {
+    /** The display name comes computed from the database view (spec 0034); the mapper passes it on. */
+    private static CompetitionCompetitor competitor(int displayType, String displayName) {
         return CompetitionCompetitor.builder()
+            .displayName(displayName)
             .id(10)
             .fullName("Mari Maasikas")
             .alias("berry")
@@ -172,7 +174,7 @@ class CompetitionWebMapperTest {
 
     @Test
     void publicViewShowsAliasOnlyForAliasCompetitor() {
-        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(3));
+        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(3, "berry"));
 
         assertEquals("berry", response.displayName());
         assertNull(response.fullName());
@@ -181,7 +183,7 @@ class CompetitionWebMapperTest {
 
     @Test
     void publicViewShowsSchoolOnlyForSchoolCompetitor() {
-        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(2));
+        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(2, "Tallinn School"));
 
         assertEquals("Tallinn School", response.displayName());
         assertNull(response.fullName());
@@ -190,19 +192,11 @@ class CompetitionWebMapperTest {
 
     @Test
     void publicViewShowsFullNameAsDisplayNameForFullNameCompetitor() {
-        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(1));
+        CompetitionResponse.CompetitorResponse response = publicViewOf(competitor(1, "Mari Maasikas"));
 
         assertEquals("Mari Maasikas", response.displayName());
         assertNull(response.fullName());
         assertNull(response.alias());
-    }
-
-    @Test
-    void unknownDisplayTypeFallsBackToAlias() {
-        assertEquals("berry", publicViewOf(competitor(99)).displayName());
-        CompetitionCompetitor noType = competitor(1);
-        noType.setPublicDisplayNameType(null);
-        assertEquals("berry", publicViewOf(noType).displayName());
     }
 
     @Test
@@ -224,7 +218,7 @@ class CompetitionWebMapperTest {
         Competition competition = Competition.builder()
             .id(5).name("Organized")
             .organizer(CompetitionOrganizer.builder().id(100).fullName("John Organizer").username("john_org").build())
-            .competitors(new LinkedHashSet<>(Set.of(competitor(3))))
+            .competitors(new LinkedHashSet<>(Set.of(competitor(3, "berry"))))
             .build();
 
         CompetitionResponse response = mapper.toResponse(competition, new CompetitionWebMapper.Viewer(true, false));

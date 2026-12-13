@@ -10,7 +10,6 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
-import com.arbitaja.backend.scoring.core.port.out.criterion.ScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryArchivePort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
@@ -48,7 +47,6 @@ class ManageScoringHistoryServiceTest {
     private static final Timestamp SCORE_TIME = Timestamp.from(Instant.parse("2026-04-06T10:00:00Z"));
 
     @Mock private ScoreRecordingRules rules;
-    @Mock private ScoringCriterionRepositoryPort criterionRepository;
     @Mock private ScoringHistoryRepositoryPort historyRepository;
     @Mock private ScoringHistoryArchivePort archive;
     @Mock private ScoringUserLookupPort userLookup;
@@ -59,7 +57,7 @@ class ManageScoringHistoryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ManageScoringHistoryService(rules, criterionRepository, historyRepository, archive, userLookup,
+        service = new ManageScoringHistoryService(rules, historyRepository, archive, userLookup,
             audit, holds, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -81,7 +79,7 @@ class ManageScoringHistoryServiceTest {
     void aCorrectionIsANewRowWithTheOriginalTimeAndIsAudited() {
         open();
         when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION)));
-        when(criterionRepository.findById(5)).thenReturn(Optional.of(
+        when(rules.criterion(5)).thenReturn(Optional.of(
             ScoringCriterion.builder().id(5).name("DNS").totalPoints(10.0).build()));
         when(userLookup.findUserId("judge")).thenReturn(Optional.of(42));
         when(historyRepository.saveCorrection(any())).thenAnswer(call -> {
@@ -89,7 +87,7 @@ class ManageScoringHistoryServiceTest {
             return saved.toBuilder().id(101).build();
         });
 
-        ScoringHistoryEntry correction = service.correct(COMPETITION, SCORE, 7.0, "judge");
+        ScoringHistoryEntry correction = service.correct(COMPETITION, SCORE, 7.0, null, "judge");
 
         ArgumentCaptor<ScoringHistoryEntry> saved = ArgumentCaptor.forClass(ScoringHistoryEntry.class);
         verify(historyRepository).saveCorrection(saved.capture());
@@ -108,7 +106,7 @@ class ManageScoringHistoryServiceTest {
         when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION)));
         when(historyRepository.isReplaced(SCORE)).thenReturn(true);
 
-        assertThrows(StateConflictException.class, () -> service.correct(COMPETITION, SCORE, 7.0, "judge"));
+        assertThrows(StateConflictException.class, () -> service.correct(COMPETITION, SCORE, 7.0, null, "judge"));
         verify(historyRepository, never()).saveCorrection(any());
         verifyNoInteractions(audit);
     }
@@ -117,10 +115,10 @@ class ManageScoringHistoryServiceTest {
     void aCorrectionFollowsThePointsRule() {
         open();
         when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION)));
-        when(criterionRepository.findById(5)).thenReturn(Optional.of(
+        when(rules.criterion(5)).thenReturn(Optional.of(
             ScoringCriterion.builder().id(5).name("DNS").totalPoints(10.0).build()));
 
-        assertThrows(ValidationException.class, () -> service.correct(COMPETITION, SCORE, 11.0, "judge"));
+        assertThrows(ValidationException.class, () -> service.correct(COMPETITION, SCORE, 11.0, null, "judge"));
         verify(historyRepository, never()).saveCorrection(any());
     }
 
@@ -129,8 +127,8 @@ class ManageScoringHistoryServiceTest {
         open();
         when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION + 1)));
 
-        assertThrows(EntityNotFoundException.class, () -> service.correct(COMPETITION, SCORE, 7.0, "judge"));
-        assertThrows(EntityNotFoundException.class, () -> service.deleteOne(COMPETITION, SCORE, "admin"));
+        assertThrows(EntityNotFoundException.class, () -> service.correct(COMPETITION, SCORE, 7.0, null, "judge"));
+        assertThrows(EntityNotFoundException.class, () -> service.deleteOne(COMPETITION, SCORE, null, "admin"));
     }
 
     @Test
@@ -139,11 +137,11 @@ class ManageScoringHistoryServiceTest {
             when(rules.competition(COMPETITION)).thenReturn(locked);
             when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION)));
 
-            assertThrows(StateConflictException.class, () -> service.correct(COMPETITION, SCORE, 7.0, "judge"));
-            assertThrows(StateConflictException.class, () -> service.deleteOne(COMPETITION, SCORE, "admin"));
+            assertThrows(StateConflictException.class, () -> service.correct(COMPETITION, SCORE, 7.0, null, "judge"));
+            assertThrows(StateConflictException.class, () -> service.deleteOne(COMPETITION, SCORE, null, "admin"));
             assertThrows(StateConflictException.class,
-                () -> service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, "admin"));
-            assertThrows(StateConflictException.class, () -> service.restore(COMPETITION, List.of(SCORE), "admin"));
+                () -> service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, null, "admin"));
+            assertThrows(StateConflictException.class, () -> service.restore(COMPETITION, List.of(SCORE), null, "admin"));
         }
         verifyNoInteractions(archive, audit);
         verify(historyRepository, never()).saveCorrection(any());
@@ -155,7 +153,7 @@ class ManageScoringHistoryServiceTest {
         when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION)));
         when(archive.lockRows(COMPETITION, List.of(SCORE))).thenReturn(List.of());
 
-        assertThrows(StateConflictException.class, () -> service.deleteOne(COMPETITION, SCORE, "admin"));
+        assertThrows(StateConflictException.class, () -> service.deleteOne(COMPETITION, SCORE, null, "admin"));
         verify(archive, never()).moveChainsToArchive(any(), any(), any(), any());
     }
 
@@ -166,7 +164,7 @@ class ManageScoringHistoryServiceTest {
         when(archive.lockMatchingRows(eq(COMPETITION), any())).thenReturn(List.of(1, 2, 3));
 
         StateConflictException refused = assertThrows(StateConflictException.class,
-            () -> service.deleteMatching(COMPETITION, asked, 2, "admin"));
+            () -> service.deleteMatching(COMPETITION, asked, 2, null, "admin"));
 
         assertEquals(true, refused.getMessage().contains("3"));
         verify(archive).lockMatchingRows(COMPETITION, new HistoryFilter(3, null, null, null, false, false, null));
@@ -182,11 +180,11 @@ class ManageScoringHistoryServiceTest {
         when(archive.moveChainsToArchive(eq(List.of(1, 2)), any(), eq(1), eq(NOW)))
             .thenReturn(List.of(row(COMPETITION), row(COMPETITION)));
 
-        var deleted = service.deleteMatching(COMPETITION, HistoryFilter.none(), 2, "admin");
+        var deleted = service.deleteMatching(COMPETITION, HistoryFilter.none(), 2, null, "admin");
 
         assertEquals(2, deleted.matched());
         verify(archive).recordBatch(eq(deleted.batchId()), eq(COMPETITION), eq(ManageScoringHistoryService.DELETED),
-            anyMap(), eq(1), eq(NOW), any());
+            anyMap(), eq(null), eq(1), eq(NOW), any());
         verify(audit).record(eq(ScoringAuditAction.SCORES_DELETED), eq(COMPETITION), anyMap());
     }
 
@@ -195,8 +193,30 @@ class ManageScoringHistoryServiceTest {
         open();
         when(archive.findDeletedChains(eq(COMPETITION), any())).thenReturn(List.of(SCORE));
 
-        assertThrows(EntityNotFoundException.class, () -> service.restore(COMPETITION, List.of(SCORE, 999), "admin"));
+        assertThrows(EntityNotFoundException.class, () -> service.restore(COMPETITION, List.of(SCORE, 999), null, "admin"));
         verify(archive, never()).restoreFromArchive(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void aReasonIsTrimmedAndKeptOnTheBatchAndInTheAudit() {
+        open();
+        when(archive.lockMatchingRows(eq(COMPETITION), any())).thenReturn(List.of(1));
+        when(userLookup.findUserId("admin")).thenReturn(Optional.of(1));
+        when(archive.moveChainsToArchive(eq(List.of(1)), any(), eq(1), eq(NOW))).thenReturn(List.of(row(COMPETITION)));
+
+        service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, "  test run by mistake ", "admin");
+
+        verify(archive).recordBatch(any(), eq(COMPETITION), eq(ManageScoringHistoryService.DELETED), anyMap(),
+            eq("test run by mistake"), eq(1), eq(NOW), any());
+        verify(audit).record(eq(ScoringAuditAction.SCORES_DELETED), eq(COMPETITION),
+            org.mockito.ArgumentMatchers.argThat(details -> "test run by mistake".equals(details.get("reason"))));
+    }
+
+    @Test
+    void aReasonLongerThan500CharactersIsRefused() {
+        assertThrows(ValidationException.class,
+            () -> service.deleteOne(COMPETITION, SCORE, "x".repeat(501), "admin"));
         verifyNoInteractions(audit);
     }
 }

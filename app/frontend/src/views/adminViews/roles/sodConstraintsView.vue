@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
 import DataTable from '@/components/generic/table/DataTable.vue'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { computed, onMounted, ref } from 'vue'
@@ -56,7 +57,7 @@ const save = async () => {
 }
 
 const remove = async (constraint: SodConstraintResponse) => {
-  if (!window.confirm(`Delete the set "${constraint.name}"?`)) return
+  if (!(await confirm({ title: 'Delete the set', message: `Delete the set "${constraint.name}"?`, confirmLabel: 'Delete', variant: 'danger' }))) return
   const response = await apiClient.sodConstraints.delete(constraint.id)
   if (!response.success) {
     showAlert('Couldn\'t delete the set.\n' + response.error.message, 'danger', 9000)

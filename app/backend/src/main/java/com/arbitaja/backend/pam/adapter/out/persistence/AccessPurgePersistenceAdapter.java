@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.pam.core.port.out.purge.AccessPurgeRepositoryPort;
 import jakarta.persistence.EntityManager;
 import lombok.NonNull;
@@ -47,9 +49,9 @@ public class AccessPurgePersistenceAdapter implements AccessPurgeRepositoryPort 
         if (rows.isEmpty()) {
             return;
         }
-        List<Integer> users = rows.stream().map(row -> ((Number) ((Object[]) row)[0]).intValue()).toList();
+        List<Integer> users = rows.stream().map(row -> NativeValues.integer(((Object[]) row)[0])).toList();
         List<Integer> personalData = rows.stream().map(row -> ((Object[]) row)[1])
-            .filter(java.util.Objects::nonNull).map(id -> ((Number) id).intValue()).toList();
+            .filter(java.util.Objects::nonNull).map(id -> NativeValues.integer(id)).toList();
         for (String statement : SCRIPT_USER_DELETES) {
             entityManager.createNativeQuery(statement).setParameter("ids", array(users)).executeUpdate();
         }

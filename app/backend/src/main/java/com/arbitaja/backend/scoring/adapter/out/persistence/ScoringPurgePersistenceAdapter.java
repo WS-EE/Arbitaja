@@ -1,5 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.scoring.core.port.out.purge.ScoringPurgeRepositoryPort;
 import jakarta.persistence.EntityManager;
 import lombok.NonNull;
@@ -12,7 +14,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.intArray;
+import static com.arbitaja.backend.common.persistence.NativeValues.intArray;
 
 /**
  * The purge's deletes in native SQL (spec 0024), in foreign-key order. Every foreign key is "no action",

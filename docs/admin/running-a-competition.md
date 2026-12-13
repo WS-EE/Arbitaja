@@ -13,8 +13,10 @@ Choose **Admin → Schools** and add every school that competitors and users bel
 Competitors are added on the **Competitors** tab of the competition admin page (step 4). Each competitor has:
 
 - a full name, email and school. These can be corrected later on the **Competitors** tab, even after scores were recorded.
-- if the competitor is also a user (a judge, scorer or admin taking part), a **link** to that user. Use the user's email: the app refuses a user's email on an unlinked competitor and offers to link instead. Linking needs `ASSIGN_ROLES`; once linked, the [conflict-of-interest rule](users-roles-permissions.md#roles-in-one-competition) keeps that person from recording or seeing unpublished results in their own competition.
+- if the competitor is also a user (a judge, scorer or admin taking part), a **link** to that user. Competitors and users are separate records; the link joins them and can be made at any time ([decision 0035](../../.ai/decisions/0035.accepted.competitors-link-to-users-explicitly.md)). The form shows **Possible user** when a user has the same email or full name (with `VIEW_USERS`), and offers **Link**. Linking and unlinking need `MANAGE_COMPETITORS`, `ASSIGN_ROLES` and every permission that user holds. Once linked, the [conflict-of-interest rule](users-roles-permissions.md#roles-in-one-competition) keeps that person from recording or seeing unpublished results in their own competition.
 - a **public display name type**, which decides what the public sees on the results and on the competition pages: the full name (`1`), the school name (`2`) or an alias (`3`). Only people with `VIEW_COMPETITORS` see a competitor's full name and alias regardless of this setting.
+
+**What a linked competitor shows.** A linked competitor's name, email and school are the user's: the form shows them read-only, and they change on the user's profile. Before linking, the form says which fields differ and which competitions will keep the competitor's own data. Those are the competitions the competitor is already in **whose scores are published** (archived and deleted ones too): their results keep showing the competitor as they were. Every other competition, and every competition joined later, shows the user's current data. Turning Publish Scores off later doesn't change what was kept. **Unlink** removes the kept data, and every competition shows the competitor's own data again. The competitor list marks linked competitors with the username, and the user's profile lists them under **Competes as**.
 
 Display names are not unique. Two competitors from the same school, shown by school name, look identical on the chart, but the app keeps them apart by their id.
 
@@ -71,7 +73,7 @@ Points come in three ways, all while the competition is running:
 - **With the Add score form** on the competition page, **Score history** tab (`RECORD_SCORING_RESULTS`).
 - **By a scoring agent** that runs automatic checks (below).
 
-Each score records who sent it; the **Criteria** rows and the score history show it to those who see unpublished results. Judges correct scores in the score history; see [../judge/recording-points.md](../judge/recording-points.md).
+Each score records who sent it; the **Criteria** rows and the score history show it to those who see unpublished results. Adding, correcting, deleting and restoring a score each take an optional reason (at most 500 characters), shown in the score history and in **Score changes**. A score an agent recorded keeps the run's output, and so does a correction of it: the **Output** button in the score history shows it to those who also have `VIEW_SCORING_CHECKS`. Judges correct scores in the score history; see [../judge/recording-points.md](../judge/recording-points.md).
 
 ### Automatic checks
 
@@ -96,7 +98,7 @@ Checks and agents are set up on the **competition admin page**, `/competition-ad
 
      See [decision 0032](../../.ai/decisions/0032.accepted.check-agent-modes-and-default-agent.md).
    - **Competitor variables**: for each competitor, pairs such as `team=7 domain=team7.ws.ee`. The list names every competitor whose variables can't fill a host or expected output; that competitor isn't checked.
-3. The competition page's **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check: pass, fail or error, the points, and when. Open a cell for the script's output.
+3. The competition page's **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check: pass, fail or error, and when. With `VIEW_SCORING_HISTORY` a cell shows the recorded score, and the agent's points beside it when they differ (a held score, or a newer run that changed nothing). Open a cell for the script's output.
 
 A pass gives the criterion's total points, a fail 0, and an **error** (the agent couldn't reach the machine) changes nothing. A score is recorded only when the points change. Whoever can edit checks can run commands on the agent host and on competitors' machines, so every change is in the audit log, with the script's SHA-256, and people competing in the competition can't hold these keys there.
 

@@ -1,5 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.scoring.core.domain.model.check.CheckScript;
 import com.arbitaja.backend.scoring.core.domain.model.check.CompetitorVariables;
 import com.arbitaja.backend.scoring.core.domain.model.check.Interpreter;
@@ -27,10 +29,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.bool;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.instant;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.integer;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.text;
+import static com.arbitaja.backend.common.persistence.NativeValues.bool;
+import static com.arbitaja.backend.common.persistence.NativeValues.instant;
+import static com.arbitaja.backend.common.persistence.NativeValues.integer;
+import static com.arbitaja.backend.common.persistence.NativeValues.text;
 
 /**
  * Agents, target hosts, scripts, checks and competitor variables in native SQL (spec 0023). The tables are
@@ -329,14 +331,11 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
     @Override
     public List<CompetitorVariables> findVariables(@NonNull Integer competitionId) {
         return list("""
-                SELECT c.id, CASE c.public_display_name_type WHEN 1 THEN pd.full_name WHEN 2 THEN s.name ELSE c.alias END,
-                       CAST(cc.variables AS text), cc.agent_id
+                SELECT ccp.competitor_id, ccp.display_name, CAST(cc.variables AS text), cc.agent_id
                 FROM competitor_competition cc
-                JOIN competitor c ON c.id = cc.competitor_id
-                LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
-                LEFT JOIN school s ON s.id = pd.school_id
+                JOIN competition_competitor_person ccp ON ccp.membership_id = cc.id
                 WHERE cc.competition_id = :competitionId
-                ORDER BY c.id""", Map.of("competitionId", competitionId),
+                ORDER BY ccp.competitor_id""", Map.of("competitionId", competitionId),
             row -> new CompetitorVariables(integer(row[0]), text(row[1]), variables(text(row[2])), integer(row[3])));
     }
 
@@ -360,7 +359,18 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
             .setParameter("competitionId", competitionId)
             .setParameter("competitorId", competitorId)
             .getResultList();
-        return rows.stream().findFirst().map(value -> ((Number) value).intValue());
+        return rows.stream().findFirst().map(value -> NativeValues.integer(value));
+    }
+
+    @Override
+    public List<Membership> findMemberships(@NonNull Integer competitionId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT competitor_id, agent_id FROM competitor_competition WHERE competition_id = :competitionId""")
+            .setParameter("competitionId", competitionId)
+            .getResultList();
+        return rows.stream().map(row -> (Object[]) row)
+            .map(row -> new Membership(NativeValues.integer(row[0]), NativeValues.integer(row[1])))
+            .toList();
     }
 
     @Override
@@ -380,7 +390,7 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
                 SELECT competitor_id FROM competitor_competition WHERE agent_id = :id ORDER BY competitor_id""")
             .setParameter("id", agentId)
             .getResultList();
-        return rows.stream().map(value -> ((Number) value).intValue()).toList();
+        return rows.stream().map(value -> NativeValues.integer(value)).toList();
     }
 
     @Override
@@ -491,7 +501,7 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
     }
 
     private long count(String sql, Integer id) {
-        return ((Number) entityManager.createNativeQuery(sql).setParameter("id", id).getSingleResult()).longValue();
+        return NativeValues.longValue(entityManager.createNativeQuery(sql).setParameter("id", id).getSingleResult());
     }
 
     private void update(String sql, Integer id) {

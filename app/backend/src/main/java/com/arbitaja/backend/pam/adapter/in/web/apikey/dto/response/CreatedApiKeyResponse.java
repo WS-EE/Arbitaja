@@ -8,4 +8,9 @@ public record CreatedApiKeyResponse(
     @NotNull ApiKeyResponse key,
     @NotNull @Schema(description = "Send it in the X-API-KEY header", example = "arb_Xk3f9QaZ...") String secret
 ) {
+    /** Never prints the secret. */
+    @Override
+    public String toString() {
+        return "CreatedApiKeyResponse[key=" + key + "]";
+    }
 }

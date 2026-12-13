@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { formatDate, formatDateTime } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useFullscreen } from '@vueuse/core';
-import { DateTime } from 'luxon';
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { apiClient, CompetitionResponse, CompetitorDashboardResponse } from '@/services/api'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
@@ -52,10 +52,8 @@ const showCriteriaDetails = computed(() =>
 )
 
 // Competition times come from the API in UTC; show them in the viewer's time zone.
-const formatTime = (iso?: string) =>
-    iso ? DateTime.fromISO(iso, { zone: "utc" }).toLocal().toFormat("dd/MM/yyyy HH:mm") : '—'
-const startTime = computed(() => formatTime(competition.value.start_time))
-const endTime = computed(() => formatTime(competition.value.end_time))
+const startTime = computed(() => formatDateTime(competition.value.start_time))
+const endTime = computed(() => formatDateTime(competition.value.end_time))
 
 const canSeeHistory = computed(() => userStore.hasPrivilege('VIEW_SCORING_HISTORY', competitionId.value))
 const canSeeChecks = computed(() => userStore.hasPrivilege('VIEW_SCORING_CHECKS', competitionId.value))
@@ -130,7 +128,7 @@ const tableFullscreen = useFullscreen(tableCard)
         </div>
         <!-- Archive, Unarchive and Delete are on the competition admin page's Details tab (spec 0030). -->
         <div v-if="competition.archived_at" class="mb-2">
-            <span class="badge text-bg-secondary">Archived {{ new Date(competition.archived_at).toLocaleDateString() }}</span>
+            <span class="badge text-bg-secondary">Archived {{ formatDate(competition.archived_at) }}</span>
         </div>
         <!-- Show basic data about competitions -->
         <div class="row">

@@ -107,4 +107,16 @@ class ScoringDashboardControllerV2E2ETests extends ScoringWebE2EBase {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.competitors").isArray());
     }
+
+    @Test
+    @WithMockUser(username = "admin", roles = {"admin"})
+    void getCriteriaResultsForCompetitorRefusesACompetitorOutsideTheCompetition() throws Exception {
+        int outsider = fixture.competitor(competition.schoolId(), null);
+
+        mockMvc.perform(get("/v2/scoring/dashboard/competition/{competitionId}/criteria/competitor/{competitorId}",
+                competition.competitionId(), outsider))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value(
+                "Competitor " + outsider + " is not assigned to competition " + competition.competitionId()));
+    }
 }

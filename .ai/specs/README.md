@@ -77,3 +77,10 @@ Keep this list in step with the files.
 | 0028 | Chart colours stay distinct with many competitors | done |
 | 0029 | View, edit and delete a competition's score history (merged into 0024) | dropped |
 | 0030 | Agent routing, editable agents and competition admin screens | done |
+| 0031 | Request validation and no secrets in logs | done |
+| 0032 | Shared backend helpers instead of copies | done |
+| 0033 | One date format, one way to handle failed API calls, and shared pieces in the frontend | done |
+| 0034 | Competitors link to users without losing their competition data | done |
+| 0035 | The Checks tab shows the recorded score, and score history keeps the output and a reason | done |
+| 0036 | Users and signups: duplicates, agent accounts and audit | done |
+| 0037 | Production images and the agent's configuration are stricter | done |

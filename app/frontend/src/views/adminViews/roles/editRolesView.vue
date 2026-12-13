@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { computed, onMounted, ref } from "vue";
-import { apiClient } from "@/services/api";
+import { apiClient, ensureOk } from "@/services/api";
 import type { PermissionResponse, RoleAssignmentResponse, RoleResponse, RoleRefResponse } from "@/services/api";
 import { useUserStore } from "@/stores/userStore";
+import { errorMessage } from '@/utils/errors'
 import { useRoute, useRouter } from "vue-router";
 import { allowedInScope, groupByObjectType, objectTypeLabel, roleScopeOptions } from "@/utils/permissions";
 import type { RoleScope } from "@/utils/permissions";
@@ -77,11 +79,11 @@ const togglePermission = (id?: number) => {
 onMounted(async () => {
   try {
     const allPermissionsResponse = await apiClient.permissions.list();
-    if (!allPermissionsResponse.success) throw new Error(allPermissionsResponse.error.message || 'Unknown error');
+    ensureOk(allPermissionsResponse)
     allPermissions.value = allPermissionsResponse.data;
 
     const roleResponse = await apiClient.roles.byId(roleId);
-    if (!roleResponse.success) throw new Error(roleResponse.error.message || 'Unknown error');
+    ensureOk(roleResponse)
     roleName.value = roleResponse.data.name ?? '';
     roleDescription.value = roleResponse.data.description ?? '';
     isSystem.value = roleResponse.data.is_system;
@@ -100,7 +102,7 @@ onMounted(async () => {
       if (usersResponse.success) assignedUsers.value = usersResponse.data;
     }
   } catch (error) {
-    showAlert(`Couldn't get data. Error: ${error}`, 'danger', 9000);
+    showAlert("Couldn't get data.\n" + errorMessage(error), 'danger', 9000);
   }
 });
 
@@ -120,10 +122,10 @@ const saveRoleDetails = async () => {
 const savePermissions = async () => {
   try {
     const response = await apiClient.roles.overwriteRolePermissions(roleId, { permissionIds: selectedPermissionIds.value });
-    if (!response.success) throw new Error(response.error.message || 'Unknown error');
+    ensureOk(response)
     showAlert('Permissions updated successfully.', 'success', 3000);
   } catch (error) {
-    showAlert(`Couldn't update permissions. Error: ${error}`, 'danger', 9000);
+    showAlert("Couldn't update permissions.\n" + errorMessage(error), 'danger', 9000);
   }
 };
 </script>
@@ -218,7 +220,7 @@ const savePermissions = async () => {
           </span>
           <span class="text-muted small">
             <template v-if="assignment.granted_by_username">granted by {{ assignment.granted_by_username }}</template>
-            <template v-if="assignment.created_at"> on {{ new Date(assignment.created_at).toLocaleDateString() }}</template>
+            <template v-if="assignment.created_at"> on {{ formatDate(assignment.created_at) }}</template>
           </span>
         </li>
       </ul>

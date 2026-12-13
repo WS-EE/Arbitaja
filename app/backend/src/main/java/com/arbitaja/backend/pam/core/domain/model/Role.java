@@ -4,6 +4,7 @@ import com.arbitaja.backend.pam.core.domain.enums.RoleScope;
 import lombok.*;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -51,8 +52,8 @@ public class Role {
     /**
      * Factory method to create new Role
      */
-    public static Role createNew(@NonNull String name) {
-        Timestamp now = new Timestamp(System.currentTimeMillis());
+    public static Role createNew(@NonNull String name, @NonNull Instant at) {
+        Timestamp now = Timestamp.from(at);
         return Role.builder()
             .name(name)
             .createdAt(now)

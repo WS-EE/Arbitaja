@@ -9,7 +9,7 @@ import { useRouter } from 'vue-router';
 const router = useRouter();
 // Embedded in the competition admin page's tab (spec 0030): no heading and no Go Back button.
 const props = defineProps<{ embedded?: boolean }>()
-import { apiClient, CompetitionResponse, ScoringCriterionResponse } from '@/services/api'
+import { apiClient, CompetitionResponse, ScoringCriterionResponse, ensureOk } from '@/services/api'
 
 // Import components
 import addEditCriteria from '@/components/admin/competitions/EditCriterias/addEditCriteria.vue'
@@ -37,9 +37,7 @@ const getCompetitionById = async(id?: number) => {
 
         // If prop schools is not defined try to get them ourselves
         const response = await apiClient.competitions.details(id);
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
-        }
+        ensureOk(response)
         competition.value = response.data;
 
     } catch(error) {
@@ -62,13 +60,11 @@ const getCriteriasByCompetition = async(competitionId?: number) => {
         }
          // Get criterias based on competition id
         const response = await apiClient.scoring.criteria.byCompetition(competitionId)
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
-        }
+        ensureOk(response)
         criterias.value = response.data;
 
     } catch (error) {
-        showAlert('Something went wrong while loading criterias.', 'danger')
+        showAlert('Something went wrong while loading criterias.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         isLoadingCriterias.value = false
     }

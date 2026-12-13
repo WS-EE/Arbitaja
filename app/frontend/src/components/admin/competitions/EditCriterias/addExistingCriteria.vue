@@ -6,7 +6,7 @@ import { errorMessage } from '@/utils/errors'
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 
 // Import axios
-import { apiClient, ScoringCriterionResponse } from '@/services/api'
+import { apiClient, ScoringCriterionResponse, ensureOk } from '@/services/api'
 
 // Import vue modules
 import { ref, onMounted, computed } from 'vue';
@@ -45,9 +45,7 @@ const getAllCriterias = async () => {
 
         // Get Criterias
         const response = await apiClient.scoring.criteria.list({ size: 500 })
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
-        }
+        ensureOk(response)
         allCriterias.value = response.data.content
 
     } catch (error) {
@@ -70,9 +68,7 @@ const addCriteriaToCompetition = async (competitionId?: number, CriteriaId?: num
         }
          // Add exstiting Criteria to competition
         const response = await apiClient.scoring.criteria.linkToCompetition(CriteriaId, competitionId)
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
-        }
+        ensureOk(response)
 
         // alert success
         showAlert('Success on adding Criteria to competition.', 'success')

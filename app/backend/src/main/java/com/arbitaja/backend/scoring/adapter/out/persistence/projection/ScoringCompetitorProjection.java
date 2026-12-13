@@ -15,4 +15,7 @@ public interface ScoringCompetitorProjection {
     String getFullName();
 
     String getSchoolName();
+
+    /** From the {@code competition_competitor_person} view, which holds the display-name rule (spec 0034). */
+    String getDisplayName();
 }

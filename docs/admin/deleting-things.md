@@ -38,6 +38,8 @@ The reason for refusing: scores are the record of a competition and can't be rec
 | Any other role | another role inherits it | `Role '<name>' is inherited by <roles>. Remove it from their inherited roles before deleting it.` | On those roles' edit pages, untick it under **Inherits**. |
 | Any other role | it is assigned to users | `Role '<name>' is assigned to <n> users. Remove it from them before deleting the role.` | Remove the role from those users first. |
 | User | they are the organizer of a competition | `User '<username>' is the organizer of <competitions>. Choose another organizer for those competitions before deleting the user.` | Edit those competitions and choose another organizer. |
+| User | they organised a deleted competition that the purge hasn't removed yet | `User '<username>' is the organizer of the deleted competition '<name>'. It is removed by the purge on <date>, or restore it and choose another organizer.` | Wait for the purge on that date, or restore the competition (**Admin → Competitions → Deleted**), choose another organizer, and delete it again. |
+| User | they are a scoring agent's account (`agent-<competition>-<name>`) | `User '<username>' is the account of scoring agent '<name>' in competition '<competition>'. Delete the agent on the competition admin page instead.` | Delete the agent on the competition admin page (**Agents** tab): that deletes its account and keys. Renaming the account on the Users page is refused the same way (`… Rename the agent instead.`). |
 | User | they have recorded scores | `User '<username>' has recorded scores and cannot be deleted` | Keep the account, and remove its roles if it should lose access. Revoking its API keys, or turning off its password login, also stops it. |
 | User | they are the last user who can both assign and manage roles | `This change would leave no user who can both assign roles and manage roles (ASSIGN_ROLES and MANAGE_ROLES). …` | Give another user those permissions first. |
 
@@ -49,6 +51,8 @@ The reason for refusing: scores are the record of a competition and can't be rec
 - **Criterion:** its competition links.
 - **Role:** its permission grants and its hierarchy links (as senior and as junior).
 - **User:** their role assignments and their API keys. Roles they granted to others stay; those assignments just no longer name a grantor, and the audit log still shows who granted them. Keys they created for other users stay too, without a creator.
+
+**Deleting a user linked to competitors** isn't refused. The competitors are unlinked first without losing anything: each one's own name, email and school become a copy of the user's, and data kept for published competitions stays, so every competition shows what it showed before. Each unlink is in the audit log.
 
 **Removing from a competition is not deleting.** On the **Competitors** or **Criteria** tab of a competition's admin page, removing a competitor or criterion only unlinks it. The competitor or criterion remains, and so do its scores. An unlinked criterion's scores stop counting in that competition, on the chart and in the results table alike, and count again if you link it back.
 

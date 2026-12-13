@@ -1,5 +1,10 @@
 package com.arbitaja.backend.competition.adapter.in.web.competitor;
 
+import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.request.LinkCompetitorUserRequest;
+import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response.CompetitorUserLinkPreviewResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response.PossibleUserResponse;
+import io.swagger.v3.oas.annotations.Parameter;
+import java.util.List;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.GeneralMessageResponse;
 import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.request.CompetitorUpsertRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response.CompetitorResponse;
@@ -65,11 +70,13 @@ public class CompetitorControllerV2 {
     @RequiresCompetitionPermission(CompetitionPermissionCode.VIEW_COMPETITORS)
     public ResponseEntity<PagedResponse<CompetitorResponse>> getAllCompetitors(
         @RequestParam(required = false, defaultValue = "") String search,
+        @Parameter(description = "Only competitors linked to this user (spec 0034)")
+        @RequestParam(name = "user_id", required = false) Integer userId,
         @PageableDefault(size = 20, sort = "alias", direction = Sort.Direction.ASC) Pageable pageable
     ) {
         log.info("Getting competitors paged, search={}", search);
         return ResponseEntity.ok(PagedResponse.from(
-            getCompetitorUseCase.getCompetitorsPaged(search, pageable)
+            getCompetitorUseCase.getCompetitorsPaged(search, userId, pageable)
                 .map(mapper::toResponse)
         ));
     }
@@ -82,6 +89,54 @@ public class CompetitorControllerV2 {
             getCompetitorUseCase.getCompetitorsByCompetitionId(competitionId).stream()
                 .map(mapper::toResponse)
                 .collect(Collectors.toSet()));
+    }
+
+    @PutMapping("/{id}/user")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITORS)
+    @Operation(summary = "Link a competitor to a user",
+        description = "Spec 0034. Every published competition the competitor is in keeps the competitor's own name, "
+            + "email and school where they differ from the user's; elsewhere the user's data shows. Needs ASSIGN_ROLES "
+            + "and every permission the user holds (403 otherwise); 409 if it is linked to another user.")
+    public ResponseEntity<CompetitorResponse> linkUser(@PathVariable Integer id,
+                                                       @RequestBody @Valid LinkCompetitorUserRequest request) {
+        log.info("Linking competitor id: {} to user id: {}", id, request.userId());
+        return ResponseEntity.ok(mapper.toResponse(manageCompetitorUseCase.linkToUser(id, request.userId())));
+    }
+
+    @DeleteMapping("/{id}/user")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITORS)
+    @Operation(summary = "Unlink a competitor from its user",
+        description = "Spec 0034. Removes the kept data: every competition shows the competitor's own data again. "
+            + "The same permissions as linking; 409 if it isn't linked.")
+    public ResponseEntity<CompetitorResponse> unlinkUser(@PathVariable Integer id) {
+        log.info("Unlinking competitor id: {}", id);
+        return ResponseEntity.ok(mapper.toResponse(manageCompetitorUseCase.unlinkFromUser(id)));
+    }
+
+    @GetMapping("/{id}/user-link-preview")
+    @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITORS)
+    @Operation(summary = "Preview linking a competitor to a user",
+        description = "Spec 0034. The fields that differ and the published competitions that will keep the "
+            + "competitor's data. The same permissions as linking; changes nothing.")
+    public ResponseEntity<CompetitorUserLinkPreviewResponse> previewUserLink(
+        @PathVariable Integer id,
+        @RequestParam(name = "user_id") Integer userId
+    ) {
+        return ResponseEntity.ok(mapper.toResponse(manageCompetitorUseCase.previewLink(id, userId)));
+    }
+
+    @GetMapping("/possible-users")
+    @RequiresCompetitionPermission({CompetitionPermissionCode.MANAGE_COMPETITORS, CompetitionPermissionCode.VIEW_USERS})
+    @Operation(summary = "Users who may be a competitor",
+        description = "Spec 0034: users with this email (trimmed, case ignored) or this full name, for the competitor "
+            + "form's Possible user hint.")
+    public ResponseEntity<List<PossibleUserResponse>> possibleUsers(
+        @RequestParam(required = false) String email,
+        @RequestParam(name = "full_name", required = false) String fullName
+    ) {
+        return ResponseEntity.ok(getCompetitorUseCase.findPossibleUsers(email, fullName).stream()
+            .map(mapper::toResponse)
+            .toList());
     }
 
     @DeleteMapping("/{id}")

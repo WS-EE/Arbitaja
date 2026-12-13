@@ -2,17 +2,16 @@ package com.arbitaja.backend.scoring.core.application.history;
 
 import com.arbitaja.backend.scoring.core.application.check.PersonScoreHolds;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
-import com.arbitaja.backend.scoring.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.model.DeletedScores;
 import com.arbitaja.backend.scoring.core.domain.model.HistoryFilter;
+import com.arbitaja.backend.scoring.core.domain.model.Reason;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.history.ManageScoringHistoryUseCase;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
-import com.arbitaja.backend.scoring.core.port.out.criterion.ScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryArchivePort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
@@ -49,7 +48,6 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     static final String RESTORED = "restored";
 
     private final ScoreRecordingRules rules;
-    private final ScoringCriterionRepositoryPort criterionRepository;
     private final ScoringHistoryRepositoryPort historyRepository;
     private final ScoringHistoryArchivePort archive;
     private final ScoringUserLookupPort userLookup;
@@ -60,14 +58,15 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     @Override
     @Transactional
     public ScoringHistoryEntry correct(@NonNull Integer competitionId, @NonNull Integer scoreId, @NonNull Double points,
-                                       @NonNull String username) {
+                                       String reason, @NonNull String username) {
+        String why = Reason.of(reason);
         ScoringCompetition competition = rules.competition(competitionId);
         ScoringHistoryEntry original = liveRow(competitionId, scoreId);
         competition.assertScoresCanChange();
         if (historyRepository.isReplaced(scoreId)) {
             throw StateConflictException.correctedMeanwhile();
         }
-        ScoringCriterion criterion = criterionRepository.findById(original.getScoringCriterionId())
+        ScoringCriterion criterion = rules.criterion(original.getScoringCriterionId())
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(original.getScoringCriterionId()));
         criterion.checkPoints(points);
 
@@ -84,27 +83,28 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
             .addedByUserId(userId)
             .replacesId(scoreId)
             .correctedAt(now)
+            .reason(why)
             .build());
         holds.holdIfChecked(competitionId, original.getCompetitorId(), original.getScoringCriterionId(), userId, now);
 
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("competition_name", competition.getName());
+        Map<String, Object> details = ScoringAuditDetails.ofScore(competition, original.getCompetitorId(),
+            original.getScoringCriterionId(), criterion.getName());
         details.put("replaced_score_id", scoreId);
         details.put("correction_score_id", correction.getId());
-        details.put("competitor_id", original.getCompetitorId());
-        details.put("criterion_id", original.getScoringCriterionId());
-        details.put("criterion_name", criterion.getName());
         details.put("old_points", original.getPointsGiven());
         details.put("new_points", points);
         details.put("score_time", original.getCreatedAt().toInstant().toString());
         details.put("corrected_at", now.toString());
+        details.put("reason", why);
         audit.record(ScoringAuditAction.SCORE_CORRECTED, competitionId, details);
         return correction;
     }
 
     @Override
     @Transactional
-    public DeletedScores deleteOne(@NonNull Integer competitionId, @NonNull Integer scoreId, @NonNull String username) {
+    public DeletedScores deleteOne(@NonNull Integer competitionId, @NonNull Integer scoreId, String reason,
+                                   @NonNull String username) {
+        String why = Reason.of(reason);
         ScoringCompetition competition = rules.competition(competitionId);
         ScoringHistoryEntry row = liveRow(competitionId, scoreId);
         competition.assertScoresCanChange();
@@ -114,7 +114,7 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         }
         Map<String, Object> filter = new LinkedHashMap<>();
         filter.put("score_id", scoreId);
-        DeletedScores deleted = move(competition, heads, filter, username);
+        DeletedScores deleted = move(competition, heads, filter, why, username);
         ScoringHistoryEntry nowCurrent = historyRepository
             .findCurrent(competitionId, row.getCompetitorId(), row.getScoringCriterionId()).orElse(null);
         return new DeletedScores(deleted.batchId(), deleted.matched(), deleted.removed(), nowCurrent);
@@ -123,7 +123,8 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     @Override
     @Transactional
     public DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount,
-                                        @NonNull String username) {
+                                        String reason, @NonNull String username) {
+        String why = Reason.of(reason);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertScoresCanChange();
         HistoryFilter selecting = filter.forDeleting();
@@ -134,13 +135,14 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         if (heads.isEmpty()) {
             return new DeletedScores(null, 0, List.of(), null);
         }
-        return move(competition, heads, describe(selecting), username);
+        return move(competition, heads, describe(selecting), why, username);
     }
 
     @Override
     @Transactional
-    public List<ScoringHistoryEntry> restore(@NonNull Integer competitionId, @NonNull List<Integer> ids,
+    public List<ScoringHistoryEntry> restore(@NonNull Integer competitionId, @NonNull List<Integer> ids, String reason,
                                              @NonNull String username) {
+        String why = Reason.of(reason);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertScoresCanChange();
         Set<Integer> requested = new LinkedHashSet<>(ids);
@@ -156,24 +158,25 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         UUID batchId = UUID.randomUUID();
         Map<String, Object> filter = new LinkedHashMap<>();
         filter.put("score_ids", List.copyOf(requested));
-        archive.recordBatch(batchId, competitionId, RESTORED, filter, userId, now, chains);
+        archive.recordBatch(batchId, competitionId, RESTORED, filter, why, userId, now, chains);
 
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("competition_name", competition.getName());
         details.put("batch_id", batchId.toString());
         details.put("count", restored.size());
         details.put("score_ids", chains);
+        details.put("reason", why);
         audit.record(ScoringAuditAction.SCORES_RESTORED, competitionId, details);
         return restored;
     }
 
     private DeletedScores move(ScoringCompetition competition, List<Integer> heads, Map<String, Object> filter,
-                               String username) {
+                               String reason, String username) {
         Integer userId = userId(username);
         Instant now = Instant.now(clock);
         UUID batchId = UUID.randomUUID();
         List<ScoringHistoryEntry> removed = archive.moveChainsToArchive(heads, batchId, userId, now);
-        archive.recordBatch(batchId, competition.getId(), DELETED, filter, userId, now,
+        archive.recordBatch(batchId, competition.getId(), DELETED, filter, reason, userId, now,
             removed.stream().map(ScoringHistoryEntry::getId).toList());
 
         Map<String, Object> details = new LinkedHashMap<>();
@@ -182,6 +185,7 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         details.put("filter", filter);
         details.put("count", heads.size());
         details.put("rows_moved", removed.size());
+        details.put("reason", reason);
         audit.record(ScoringAuditAction.SCORES_DELETED, competition.getId(), details);
         return new DeletedScores(batchId, heads.size(), removed, null);
     }
@@ -210,6 +214,6 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     }
 
     private Integer userId(String username) {
-        return userLookup.findUserId(username).orElseThrow(AuthenticationRequiredException::new);
+        return ScoringUsers.idOf(userLookup, username);
     }
 }

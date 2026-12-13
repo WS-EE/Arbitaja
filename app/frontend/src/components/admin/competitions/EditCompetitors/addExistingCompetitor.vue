@@ -6,7 +6,7 @@ import { errorMessage } from '@/utils/errors'
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 
 // Import apiClient
-import { apiClient, CompetitorResponse } from '@/services/api'
+import { apiClient, CompetitorResponse, ensureOk } from '@/services/api'
 
 // Import vue modules
 import { ref, onMounted, computed } from 'vue';
@@ -57,9 +57,7 @@ const getAllCompetitors = async () => {
 
         // Get competitors
         const response = await apiClient.competitors.list({ size: 500 })
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
-        }
+        ensureOk(response)
         allCompetitors.value = response.data.content
 
     } catch (error) {

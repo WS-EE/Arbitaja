@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-12
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-13
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -79,6 +79,10 @@ The prod nginx also:
 - passes the client's address (`X-Real-IP`, `X-Forwarded-For`) and the outer proxy's `X-Forwarded-Proto` to the backend. The backend reads `X-Forwarded-For` from the right and trusts only proxies with private addresses, so the outer proxy must append to the header (`$proxy_add_x_forwarded_for`, as below), and the client can't choose its own address. The login limit depends on it ([../security.md](../security.md#logins-and-cookies)).
 
 The backend starts in production mode and refuses the example `.env` until `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` are changed ([configuration.md](configuration.md)).
+
+The stack starts in order: the database, then the backend once PostgreSQL accepts connections, then the frontend once the backend answers `/health`. `docker compose ps` shows each service's health. The backend runs as the unprivileged user `arbitaja` (uid 10001) and writes nothing outside `/tmp`; its logs go to standard output.
+
+The frontend image is built with only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` from `app/.env`, passed as build arguments; the build stops if either is missing. The rest of `.env` (passwords, keys) never enters the build. Change either value, then rebuild the frontend (`docker compose --profile prod build frontend`).
 
 ## Development
 
