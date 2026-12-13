@@ -49,7 +49,7 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | :--- | :--- | :--- |
 | 0001 | Docs live in `.claude/`, split into path-scoped rules | superseded by 0009 |
 | 0002 | The hexagonal modules are the only backend | accepted |
-| 0003 | Deletes refuse with 409 instead of cascading | accepted |
+| 0003 | Deletes refuse with 409 instead of cascading | superseded by 0024 |
 | 0004 | The `user` role and roles in use can't be deleted | superseded by 0010 |
 | 0005 | Unauthenticated API calls get a JSON 401, not a redirect | accepted |
 | 0006 | Alerts are plain text and shown by one app-wide component | accepted |
@@ -59,8 +59,8 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0010 | System roles are marked with `is_system`, and roles in use can't be deleted | accepted |
 | 0011 | Access control follows the NIST RBAC model, and permissions are defined by the code | accepted |
 | 0012 | Personal API keys replace the shared `API_KEY`, and only on the score endpoint | superseded by 0020 |
-| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted |
-| 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted |
+| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted (organiser part superseded by 0023) |
+| 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted (organiser part superseded by 0023) |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
 | 0016 | Changing another user's account needs every permission they hold | accepted |
 | 0017 | Users and competitors are matched by personal data, with email as the guard | accepted |
@@ -69,3 +69,13 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
 | 0021 | Dependencies stay on free licences and current versions, with pinned images | accepted |
 | 0022 | Done and dropped specs, and superseded decisions, live in `inactive/` folders | accepted |
+| 0023 | Organisers run and view their competition but don't record, correct or delete scores | accepted |
+| 0024 | Scores can be corrected and deleted, through an append-only, locked and restorable lifecycle | accepted |
+| 0025 | Scoring agents only connect out, and the backend never reaches into competition networks | accepted (host key part superseded by 0029) |
+| 0026 | A score recorded by a person holds a checked criterion, so the agent never overwrites it | accepted |
+| 0027 | Deleted scores and competitions are kept, restorable, until a daily purge after a retention period | accepted |
+| 0028 | Agent scoring runs past the end time until closed by hand, and stops while scores are published | accepted |
+| 0029 | The agent's host key checking is configurable, and trusts a host's first key by default | accepted |
+| 0030 | A check's own agent wins; otherwise each competitor's own agent, then the competition's first agent | superseded by 0032 |
+| 0031 | Organisers open a competition admin page with a scopable key, not the admin panel | accepted |
+| 0032 | Each check says how its agent is picked, and a competition has a chosen default agent | accepted |
