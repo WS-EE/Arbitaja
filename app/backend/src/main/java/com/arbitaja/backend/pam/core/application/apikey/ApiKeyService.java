@@ -9,6 +9,7 @@ import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.exception.ApiKeyException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.ApiKey;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeyKind;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeyPrincipal;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeySecret;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeySettings;
@@ -121,7 +122,12 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
             .filter(key -> key.stateAt(now) == ApiKeyState.ACTIVE)
             .map(key -> {
                 apiKeys.markUsed(key.getId(), now);
-                return new ApiKeyPrincipal(key.getId(), key.getUserId(), key.getOwnerUsername(), key.getCompetitionId());
+                if (key.getKind() == ApiKeyKind.AGENT) {
+                    // A renewed agent key replaces the old one as soon as the agent uses it (spec 0023).
+                    apiKeys.revokeOtherAgentKeys(key.getUserId(), key.getId(), now);
+                }
+                return new ApiKeyPrincipal(key.getId(), key.getUserId(), key.getOwnerUsername(), key.getCompetitionId(),
+                    key.getKind());
             });
     }
 

@@ -2,6 +2,8 @@ package com.arbitaja.backend.competition.core.application.competition;
 
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
+import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
+import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.competition.core.port.in.competition.GetCompetitionUseCase;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
@@ -24,6 +26,13 @@ public class GetCompetitionService implements GetCompetitionUseCase {
     private final CompetitionRepositoryPort competitionRepository;
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
     private final CompetitionMembershipPort competitionMembershipPort;
+    private final DeletedDataRetention retention;
+
+    @Override
+    public Page<DeletedCompetition> getDeletedCompetitions(Pageable pageable) {
+        return competitionRepository.findDeleted(pageable)
+            .map(deleted -> deleted.withPurgeDate(retention.purgeDateOf(deleted.deletedAt())));
+    }
 
     @Override
     public List<Competition> getAllCompetitions() {

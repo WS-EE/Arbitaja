@@ -62,9 +62,8 @@ SELECT c.id, k.id FROM extra_competitor c, extra_competition k;
 
 CREATE TEMP TABLE extra_criterion ON COMMIT DROP AS
 WITH inserted AS (
-    INSERT INTO scoring_criteria (name, description, is_manual, total_points, is_generalized,
-                                  expected_result, is_template, visibility_level)
-    SELECT 'Extra criterion ' || n || ' ' || suffix, 'extra', true, 50, false, 'extra', false, 0
+    INSERT INTO scoring_criteria (name, description, is_manual, total_points, expected_result, visibility_level)
+    SELECT 'Extra criterion ' || n || ' ' || suffix, 'extra', true, 50, 'extra', 0
     FROM extra_run, generate_series(1, 2) n
     RETURNING id
 )

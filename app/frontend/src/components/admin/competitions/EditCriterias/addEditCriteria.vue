@@ -38,6 +38,7 @@ const props = defineProps({
             name: '',
             description: '',
             total_points: '',
+            is_manual: false,
         }
     }
 })
@@ -72,6 +73,7 @@ const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, co
             modalCriteria.value.name = ''
             modalCriteria.value.total_points = ''
             modalCriteria.value.description = ''
+            modalCriteria.value.is_manual = false
 
         } else {
             if(!scoringCriteriaId) {
@@ -189,6 +191,16 @@ onMounted(() => {
                                 id="criteriaName"
                                 class="rounded p-1 form-control"
                                 v-model="modalCriteria.description"></textarea>
+                        </div>
+                    </div>
+                    <div class="row mt-2 mb-2">
+                        <div class="col offset-4">
+                            <div class="form-check">
+                                <input :id="'criterionManual' + (modalCriteria.id ?? 'new')" v-model="modalCriteria.is_manual"
+                                       type="checkbox" class="form-check-input">
+                                <label :for="'criterionManual' + (modalCriteria.id ?? 'new')" class="form-check-label">Manual</label>
+                            </div>
+                            <div class="form-text">Points are entered by people only; no automatic check can test it.</div>
                         </div>
                     </div>
                 </div>

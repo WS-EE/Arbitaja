@@ -56,8 +56,10 @@ class CompetitionScopeE2ETests extends PamWebE2EBase {
         List<String> judge = jdbc.queryForList("""
             SELECT p.key FROM role_permission rp JOIN role r ON r.id = rp.role_id JOIN permission p ON p.id = rp.permission_id
             WHERE r.name = 'judge' ORDER BY p.key""", String.class);
-        // Phase 5 replaced judge's copy of RECORD_SCORING_RESULTS with inheriting scorer (RoleHierarchyE2ETests).
-        assertEquals(List.of("VIEW_UNPUBLISHED_RESULTS"), judge);
+        // Phase 5 replaced judge's copy of RECORD_SCORING_RESULTS with inheriting scorer (RoleHierarchyE2ETests);
+        // specs 0023 and 0024 added the history and checks keys.
+        assertEquals(List.of("EDIT_SCORING_HISTORY", "VIEW_SCORING_CHECKS", "VIEW_SCORING_HISTORY",
+            "VIEW_UNPUBLISHED_RESULTS"), judge);
     }
 
     @Test

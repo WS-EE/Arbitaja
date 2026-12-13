@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController` · Checked against code: 2026-12-12
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-12
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -13,6 +13,8 @@ docker compose --profile prod up -d
 ```
 
 This serves the whole site on **port 8080**. It is meant to sit behind an SSL reverse proxy (see below).
+
+The **scoring agent** (`app/agent/`, spec 0023) isn't part of either profile: it runs inside the competition network, not next to Arbitaja, and only calls out to Arbitaja's address over HTTPS. Build and run it as described in [scoring-agent.md](scoring-agent.md). The reverse proxy must pass `/api/v2/scoring/agent/…` like any other API path; the address an agent's allowed addresses are checked against is the one this proxy reports in `X-Forwarded-For` ([../app/scoring-agents.md](../app/scoring-agents.md)).
 
 ```mermaid
 ---

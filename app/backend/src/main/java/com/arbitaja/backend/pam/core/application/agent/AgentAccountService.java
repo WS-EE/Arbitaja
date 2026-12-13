@@ -1,0 +1,222 @@
+package com.arbitaja.backend.pam.core.application.agent;
+
+import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRules;
+import com.arbitaja.backend.pam.core.application.access.CurrentActor;
+import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
+import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
+import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
+import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
+import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.pam.core.domain.model.ApiKey;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeyKind;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeySecret;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeySettings;
+import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
+import com.arbitaja.backend.pam.core.domain.model.PersonalData;
+import com.arbitaja.backend.pam.core.domain.model.Role;
+import com.arbitaja.backend.pam.core.domain.model.User;
+import com.arbitaja.backend.pam.core.port.in.agent.ManageAgentAccountsUseCase;
+import com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort;
+import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.role.RoleRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
+import com.arbitaja.backend.pam.core.port.out.security.PasswordEncoderPort;
+import com.arbitaja.backend.pam.core.port.out.user.UserRepositoryPort;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Agent accounts (spec 0023). Runs in the scoring module's transaction, so registering an agent is one
+ * transaction: the account, its role, its key and the agent row commit together or not at all.
+ */
+@Service
+@RequiredArgsConstructor
+@Log4j2
+public class AgentAccountService implements ManageAgentAccountsUseCase {
+
+    /** The seeded role that holds only RECORD_SCORING_RESULTS. */
+    static final String SCORER_ROLE = "scorer";
+    static final String USERNAME_PREFIX = "agent-";
+
+    private final UserRepositoryPort userRepository;
+    private final PersonalDataRepositoryPort personalDataRepository;
+    private final RoleRepositoryPort roleRepository;
+    private final UserRoleRepositoryPort userRoleRepository;
+    private final ApiKeyRepositoryPort apiKeys;
+    private final CompetitionScopePort competitionScope;
+    private final PasswordEncoderPort passwordEncoder;
+    private final CurrentActor currentActor;
+    private final AccessAdministrationRules rules;
+    private final SeparationOfDuties separationOfDuties;
+    private final AuditTrail auditTrail;
+    private final ApiKeySettings settings;
+    private final Clock clock;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentAccount createAccount(@NonNull Integer competitionId, @NonNull String agentName,
+                                      @NonNull Instant keyExpiresAt) {
+        CurrentActor.Actor actor = currentActor.require();
+        String competitionName = competitionScope.findCompetitionName(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        Role scorer = roleRepository.findByName(SCORER_ROLE)
+            .orElseThrow(() -> EntityNotFoundException.roleByName(SCORER_ROLE));
+        // Not the escalation rule (holding every key of `scorer`): organisers register agents without
+        // recording scores themselves (decisions/0023, 0033). The account can't log in, and its only keys
+        // are agent keys, which work only on the agent API (decisions/0020), so it reports outcomes of the
+        // competition's checks and nothing else. Who may manage agents there may create it.
+        rules.assertActorHolds(actor, List.of(PermissionCode.MANAGE_SCORING_AGENTS.name()),
+            "register a scoring agent in '" + competitionName + "'", competitionId);
+
+        String username = USERNAME_PREFIX + competitionId + "-" + agentName;
+        if (userRepository.existsByUsername(username)) {
+            throw DuplicateEntityException.userWithUsername(username);
+        }
+        PersonalData personalData = personalDataRepository.save(PersonalData.builder()
+            .fullName("Scoring agent " + agentName + " (" + competitionName + ")")
+            // A reserved domain (RFC 2606): nothing is ever delivered, and no person's address is taken.
+            .email(username + "@agents.invalid")
+            .createdAt(Timestamp.from(Instant.now(clock)))
+            .build());
+        // No password login: the hash of a random value nobody knows.
+        User user = userRepository.save(User.builder()
+            .username(username)
+            .saltedPassword(passwordEncoder.encode(UUID.randomUUID().toString()))
+            .personalData(personalData)
+            .loginEnabled(false)
+            .build());
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.USER_CREATED)
+            .targetUserId(user.getId())
+            .competitionId(competitionId)
+            .details(AuditEvent.details("username", username, "via", "scoring agent")));
+
+        userRoleRepository.assign(user.getId(), scorer.getId(), competitionId, actor.id());
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.ROLE_ASSIGNED)
+            .targetUserId(user.getId())
+            .roleId(scorer.getId())
+            .competitionId(competitionId)
+            .details(AuditEvent.details("username", username, "role_name", scorer.getName(),
+                "competition_name", competitionName)));
+        separationOfDuties.assertStaticSetsHold(List.of(user.getId()));
+
+        AgentKey key = createKey(user.getId(), username, competitionId, competitionName, keyExpiresAt, actor);
+        log.info("Scoring agent account {} created in competition {}", username, competitionId);
+        return new AgentAccount(user.getId(), username, key);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentKey renewKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt) {
+        CurrentActor.Actor actor = currentActor.require();
+        User user = agentUser(userId);
+        String competitionName = competitionScope.findCompetitionName(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        return createKey(userId, user.getUsername(), competitionId, competitionName, keyExpiresAt, actor);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AgentKeyInfo> keysOf(@NonNull Integer userId) {
+        return apiKeys.findByUserId(userId).stream()
+            .filter(key -> key.getKind() == ApiKeyKind.AGENT)
+            .map(key -> new AgentKeyInfo(key.getId(), key.getKeyPrefix(), key.getCreatedAt(), key.getExpiresAt(),
+                key.getLastUsedAt(), key.getRevokedAt()))
+            .toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String renameAccount(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull String agentName) {
+        User user = agentUser(userId);
+        String competitionName = competitionScope.findCompetitionName(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        String oldUsername = user.getUsername();
+        String username = USERNAME_PREFIX + competitionId + "-" + agentName;
+        if (username.equals(oldUsername)) {
+            return username;
+        }
+        if (userRepository.existsByUsername(username)) {
+            throw DuplicateEntityException.userWithUsername(username);
+        }
+        user.setUsername(username);
+        PersonalData personalData = user.getPersonalData();
+        if (personalData != null) {
+            personalData.setFullName("Scoring agent " + agentName + " (" + competitionName + ")");
+            personalData.setEmail(username + "@agents.invalid");
+            personalDataRepository.save(personalData);
+        }
+        userRepository.save(user);
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.USER_RENAMED)
+            .targetUserId(userId)
+            .competitionId(competitionId)
+            .details(AuditEvent.details("old_username", oldUsername, "username", username, "via", "scoring agent")));
+        return username;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteAccount(@NonNull Integer userId) {
+        User user = agentUser(userId);
+        apiKeys.deleteKeysOfUser(userId);
+        userRepository.delete(user);
+        if (user.getPersonalData() != null) {
+            personalDataRepository.delete(user.getPersonalData());
+        }
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.USER_DELETED)
+            .targetUserId(userId)
+            .details(AuditEvent.details("username", user.getUsername(), "via", "scoring agent")));
+    }
+
+    /** Only an agent's script account: never touch a person's account through this port. */
+    private User agentUser(Integer userId) {
+        return userRepository.findById(userId)
+            .filter(user -> !user.isLoginEnabled() && user.getUsername().startsWith(USERNAME_PREFIX))
+            .orElseThrow(() -> EntityNotFoundException.user(userId));
+    }
+
+    private AgentKey createKey(Integer userId, String username, Integer competitionId, String competitionName,
+                               Instant wanted, CurrentActor.Actor actor) {
+        Instant now = Instant.now(clock);
+        Instant latest = now.plus(Duration.ofDays(settings.maxLifetimeDays()));
+        Instant expiresAt = wanted.isAfter(now) ? wanted : now.plus(Duration.ofDays(settings.defaultLifetimeDays()));
+        if (expiresAt.isAfter(latest)) {
+            expiresAt = latest;
+        }
+        ApiKeySecret secret = ApiKeySecret.generate();
+        ApiKey saved = apiKeys.create(ApiKey.builder()
+            .userId(userId)
+            .name("Scoring agent key")
+            .keyPrefix(secret.displayPrefix())
+            .competitionId(competitionId)
+            .kind(ApiKeyKind.AGENT)
+            .createdByUserId(actor.id())
+            .createdAt(now)
+            .expiresAt(expiresAt)
+            .build(), secret.hash());
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.API_KEY_CREATED)
+            .targetUserId(userId)
+            .competitionId(competitionId)
+            .details(AuditEvent.details("username", username, "key_name", saved.getName(),
+                "key_prefix", saved.getKeyPrefix(), "competition_name", competitionName,
+                "expires_at", expiresAt.toString(), "kind", ApiKeyKind.AGENT.value())));
+        return new AgentKey(saved.getId(), saved.getKeyPrefix(), secret.value(), expiresAt);
+    }
+}

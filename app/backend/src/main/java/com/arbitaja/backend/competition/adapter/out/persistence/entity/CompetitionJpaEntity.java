@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -19,6 +20,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.NotFound;
+import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.proxy.HibernateProxy;
 
 /**
@@ -55,6 +58,26 @@ public class CompetitionJpaEntity {
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "organizer_id")
     private CompetitionOrganizerJpaEntity organizer;
+
+    /** Archived (spec 0024): read-only until unarchived. */
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    @Column(name = "archived_by_user_id")
+    private Integer archivedByUserId;
+
+    /** Who archived it, for display; the column has no foreign key, so the user may be gone. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @NotFound(action = NotFoundAction.IGNORE)
+    @JoinColumn(name = "archived_by_user_id", insertable = false, updatable = false)
+    private CompetitionOrganizerJpaEntity archivedBy;
+
+    /** Deleted (spec 0024): hidden everywhere until restored or purged. Every query here skips these rows. */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "deleted_by_user_id")
+    private Integer deletedByUserId;
 
     @Builder.Default
     @OneToMany(mappedBy = "competition", orphanRemoval = true)

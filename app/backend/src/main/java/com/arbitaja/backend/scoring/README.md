@@ -1,9 +1,9 @@
 # Scoring (Hexagonal)
 
-Scoring criteria, score recording (scoring history) and the results dashboard, built in the
-same hexagonal style as PAM and Competition.
+Scoring criteria, score recording (scoring history, corrections, deletes), the results dashboard,
+and checks with scoring agents (spec 0023), built in the same hexagonal style as PAM and Competition.
 
-`POST /v2/scoring/history` is a public contract for external scripts, documented in `docs/app/add_history.md`. Who sees which results and when is in `docs/admin/running-a-competition.md`.
+`POST /v2/scoring/history` is a public contract for external scripts, documented in `docs/app/add_history.md`; the agent API (`/v2/scoring/agent/…`) is one for scoring agents, documented in `docs/app/scoring-agents.md`. Who sees which results and when is in `docs/admin/running-a-competition.md`.
 
 ## Structure
 
@@ -28,7 +28,7 @@ same hexagonal style as PAM and Competition.
 - `GET /v2/scoring/criteria/by-competition/{competitionId}`
 - `POST /v2/scoring/criteria`
 - `PUT /v2/scoring/criteria/{id}`: returns **409** if the new `total_points` is below a score already recorded for the criterion.
-- `DELETE /v2/scoring/criteria/{id}`: also removes its competition links. Returns **409** if any scores have been recorded for the criterion.
+- `DELETE /v2/scoring/criteria/{id}`: also removes its competition links. Returns **409** if any scores have been recorded for the criterion, or a check tests it.
 - `POST /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
 - `DELETE /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
 
@@ -38,6 +38,27 @@ same hexagonal style as PAM and Competition.
   Needs a personal API key in `X-API-KEY` (not a session); the score is recorded as the key's
   user (`added_by_user_id`), who needs `RECORD_SCORING_RESULTS`. The criterion must be linked to the
   competition (404 otherwise), and points can't be negative. See `docs/app/add_history.md`.
+
+### Score history — `/v2/scoring/history/competition/{competitionId}` (spec 0024)
+
+- `GET` (paged, filters) and `GET /filters`: `VIEW_SCORING_HISTORY`
+- `POST`: **Add score** in the app, `RECORD_SCORING_RESULTS`
+- `POST /{scoreId}/corrections`: `EDIT_SCORING_HISTORY`; 409 when the row is already replaced
+- `DELETE /{scoreId}`, `GET /summary`, `DELETE` (by filter, with `expected_count`), `POST /restore`: `DELETE_SCORING_RESULTS`
+- `GET /changes`: the Score changes view of deletes and restores, `VIEW_SCORING_HISTORY`
+
+Every change is refused while the scores are published or the competition is archived, and is audited.
+
+### Checks and agents — `/v2/scoring/competition/{competitionId}` (spec 0023)
+
+- `target-hosts`, `scripts`, `checks`, `competitor-variables`: `GET` with `VIEW_SCORING_CHECKS`, changes with `MANAGE_SCORING_CHECKS`
+- `agents`, `agents/{id}/key`, `agents/{id}/default` (`PUT`, spec 0030), `competitor-agents/{competitorId}` (`PUT` only), `agent-scoring/close`, `agent-scoring/reopen`: `GET` with `VIEW_SCORING_CHECKS`, changes with `MANAGE_SCORING_AGENTS`
+- `check-runs`: `VIEW_SCORING_CHECKS`
+- `competitor/{competitorId}/criteria/{criterionId}/hold`: `PUT` (Set points) and `DELETE` (Release), `RECORD_SCORING_RESULTS`
+
+### Agent API — `/v2/scoring/agent` (agent keys only)
+
+- `GET /assignment` (ETag, `If-None-Match`) and `POST /outcomes`; every call goes through `AgentRequests.authorize`. See `docs/app/scoring-agents.md`.
 
 ### Dashboard — `/v2/scoring/dashboard`
 
@@ -56,3 +77,6 @@ operations on `ScoringHistoryJpaRepository`:
   linear-time client-side aggregation.
 - `findLatestPerCompetitorAndCriterion` — one query for the per-criterion result grid.
 - `findLatestPerCriterionForCompetitor` — same idea scoped to a single competitor.
+
+All three take the same viewer cutoff from `GetScoringDashboardService.cutoffFor`, so the
+chart and the per-criterion results always count the same scores (spec 0026).

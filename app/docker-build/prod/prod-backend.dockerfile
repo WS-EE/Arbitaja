@@ -1,11 +1,13 @@
-FROM maven:3.10.2-eclipse-temurin-25 AS build
+# Built with the JDK image and the Maven wrapper, like dev (decisions/0034).
+FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk AS build
 WORKDIR /app
-COPY ./pom.xml /app
+COPY ./mvnw ./pom.xml /app/
+COPY ./.mvn /app/.mvn
 COPY ./src /app/src
 # package stops before failsafe: since failsafe 3.6, -DskipTests no longer skips the integration tests
-RUN mvn clean package -DskipTests
+RUN ./mvnw -B clean package -DskipTests
 
-FROM eclipse-temurin:25.0.5.1_2-jre-alpine
+FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jre-alpine
 WORKDIR /opt/arbitaja/
 COPY --from=build /app/target/*.jar /opt/arbitaja/backend.jar
 CMD ["java", "-jar", "backend.jar"]

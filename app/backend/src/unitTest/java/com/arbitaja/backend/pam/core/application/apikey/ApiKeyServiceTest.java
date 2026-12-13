@@ -6,6 +6,7 @@ import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.domain.exception.ApiKeyException;
 import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.pam.core.domain.model.ApiKey;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeyKind;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeyPrincipal;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeySecret;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeySettings;
@@ -140,8 +141,23 @@ class ApiKeyServiceTest {
 
         Optional<ApiKeyPrincipal> principal = service.authenticate(secret.value());
 
-        assertEquals(new ApiKeyPrincipal(5, 7, "scorer1", 3), principal.orElseThrow());
+        assertEquals(new ApiKeyPrincipal(5, 7, "scorer1", 3, ApiKeyKind.SCORE), principal.orElseThrow());
         verify(apiKeys).markUsed(5, NOW);
+        verify(apiKeys, never()).revokeOtherAgentKeys(any(), any(), any());
+    }
+
+    @Test
+    void usingARenewedAgentKeyRevokesTheOlderAgentKeys() {
+        // Spec 0023: renewing gives a new key and the old one stops once the agent uses the new one.
+        ApiKeySecret secret = ApiKeySecret.generate();
+        ApiKey key = ApiKey.builder().id(9).userId(7).ownerUsername("agent-3-lab").competitionId(3)
+            .kind(ApiKeyKind.AGENT).expiresAt(NOW.plusSeconds(60)).build();
+        when(apiKeys.findByHash(secret.hash())).thenReturn(Optional.of(key));
+
+        Optional<ApiKeyPrincipal> principal = service.authenticate(secret.value());
+
+        assertEquals(ApiKeyKind.AGENT, principal.orElseThrow().kind());
+        verify(apiKeys).revokeOtherAgentKeys(7, 9, NOW);
     }
 
     @Test

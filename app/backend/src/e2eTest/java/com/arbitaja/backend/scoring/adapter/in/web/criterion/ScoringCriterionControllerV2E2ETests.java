@@ -43,7 +43,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @WithMockUser(username = "admin", roles = {"admin"})
     void createScoringCriterionAndLinkToCompetition() throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            unique("crit"), "description", true, 25.0, false, "expected", false, 0, null, null, competitionId
+            unique("crit"), "description", true, 25.0, "expected", 0, competitionId
         );
 
         mockMvc.perform(post("/v2/scoring/criteria")
@@ -89,7 +89,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
         String updatedName = unique("updated_crit");
 
         ScoringCriterionUpsertRequest update = new ScoringCriterionUpsertRequest(
-            updatedName, "updated", false, 15.0, false, "exp", false, 0, null, null, null
+            updatedName, "updated", false, 15.0, "exp", 0, null
         );
 
         mockMvc.perform(put("/v2/scoring/criteria/{id}", id)
@@ -122,7 +122,7 @@ class ScoringCriterionControllerV2E2ETests extends ScoringWebE2EBase {
     @WithMockUser(username = "admin", roles = {"admin"})
     void createScoringCriterionWithMissingCompetitionReturns404() throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            unique("crit"), "description", true, 25.0, false, "expected", false, 0, null, null, E2EFixture.MISSING_ID
+            unique("crit"), "description", true, 25.0, "expected", 0, E2EFixture.MISSING_ID
         );
 
         mockMvc.perform(post("/v2/scoring/criteria")

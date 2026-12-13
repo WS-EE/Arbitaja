@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Set;
 
 public record CompetitionResponse(
@@ -21,7 +22,13 @@ public record CompetitionResponse(
     @JsonProperty("publish_scores")
     Boolean publishScores,
     OrganizerResponse organizer,
-    Set<CompetitorResponse> competitors
+    Set<CompetitorResponse> competitors,
+    /** Set while archived (spec 0024): the competition is read-only. */
+    @JsonProperty("archived_at")
+    Instant archivedAt,
+    /** Who archived it; filled only for viewers with VIEW_USERS, like the organizer's username. */
+    @JsonProperty("archived_by")
+    String archivedBy
 ) {
     /** {@code username} is filled only for viewers with VIEW_USERS (spec 0015). */
     public record OrganizerResponse(

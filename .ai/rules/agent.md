@@ -1,0 +1,59 @@
+---
+paths:
+  - "app/agent/**"
+  - "docs/app/scoring-agents.md"
+  - "docs/operations/scoring-agent.md"
+  - ".github/workflows/agent-release.yml"
+---
+
+# Scoring agent (Go, `app/agent/`)
+
+The agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja (spec 0023). It only connects out, and SSH credentials never leave its configuration (`decisions/0025.*`). The API it speaks is a public contract in `docs/app/scoring-agents.md`; how to run it is in `docs/operations/scoring-agent.md`. Update both with changes here.
+
+## Layout
+
+```text
+app/agent/
+  cmd/arbitaja-agent/main.go    flags (-config, -check, -debug, -version), wiring, local_user lookup
+  internal/config/              the JSON configuration; unknown fields are refused; logins merge default < per host;
+                                host_key_checking; Missing names an incomplete login
+  internal/api/                 the agent API client (X-API-KEY, ETag/If-None-Match, web proxy, extra CA)
+  internal/match/               the match rules; Arbitaja builds the RE2 patterns, the agent never escapes
+  internal/script/              per-interpreter preludes, quoting, the fixed remote commands, the PowerShell bootstrap
+  internal/transport/           local runs, SSH with one jump host, known_hosts with scoped names
+  internal/runner/              the poll loop, rounds, the executor (job → outcome) and the batching reporter
+  Dockerfile, config.example.json
+.github/workflows/agent-release.yml   on a published release: vet, test, build linux and windows amd64 with
+                                      -X main.version=<tag>, attach them with SHA256SUMS
+```
+
+## Rules
+
+- **One static binary, few dependencies:** the standard library plus `golang.org/x/crypto`. Build with `CGO_ENABLED=0`. Add a dependency only with a reason, and keep its licence free (`decisions/0021.*`).
+- **Nothing variable goes on a command line.** Over SSH the command is a fixed string per interpreter (`script.ForSSH`); the script, the values and the arguments travel on standard input. Values reach scripts as environment variables (local) or through the quoting functions in `internal/script` (one per interpreter, each tested by running the interpreter where it exists). Add an interpreter only with its quoting function and a round-trip test.
+- **Local scripts get no agent environment:** only the `ARB_` variables and `PATH`, `LANG`, `LC_ALL`, `TZ` (and the Windows basics). The agent's own environment holds its key. As root, local scripts run as `local_user` or are refused.
+- **Host keys follow `host_key_checking`** (`transport.HostKeys.Policy`, `decisions/0029.*`): `accept-new` (the default) trusts and appends a host's first key, scoped `jump/target` behind a jump host, and refuses a changed one; `strict` refuses unknown hosts; `off` checks nothing and warns. Keep learning and checking under one lock, so concurrent first connections learn one key. The algorithms asked for follow the known keys, as in OpenSSH (Go's default list when none is known).
+- **Released binaries** come only from the release workflow, stamped with the release tag, so an agent always reports the server release it belongs to. Keep the file names stable: `docs/operations/scoring-agent.md` and operators' download scripts use them. A new platform goes into the workflow's build list and that page's table.
+- **A check without a target host** (only `local`) arrives with `target_host` and `address` `null`, decoded as empty strings; the script gets `ARB_TARGET` set but empty.
+- **A missing login names the setting to fill in** (`config.Missing`), in the run's `error` and in `-check`.
+- **Outcomes:** a failure to connect, log in or start the interpreter is `error` (no score change); a timeout is `fail`; otherwise the match rule decides. A run cut short by shutdown isn't reported. Output is cut to 4 KB per stream for the report.
+- **Arbitaja's clock** decides when rounds run: `Runner.Now` corrects for skew from `server_time` (or the `Date` header on `304`).
+- The server answers outcome statuses in lowercase (`recorded`, `unchanged`, `held`, `refused`).
+
+## Commands (no local Go needed)
+
+```bash
+cd app/agent
+docker run --rm -v "$PWD:/src" -w /src golang:1-bookworm go vet ./...
+docker run --rm -u 1000:1000 -e GOCACHE=/tmp/gocache -v "$PWD:/src" -w /src golang:1-bookworm go test -race ./...
+docker build -t arbitaja-agent .
+```
+
+Run the tests as a non-root user: the local-run tests skip as root, because the agent refuses local checks as root without `local_user`. The SSH tests start SSH servers inside the test process (two jump hosts forwarding the same address to different targets), so they need no containers. The PowerShell tests run when `pwsh` is installed (install it in the container to run them; `powershell` is tested too when a `powershell` command exists). Windows itself is tested by `internal/script/windows_host_test.go` against a real host, only when its variables are set:
+
+```bash
+ARBITAJA_TEST_WINDOWS_HOST=10.0.0.5 ARBITAJA_TEST_WINDOWS_USER=Administrator \
+ARBITAJA_TEST_WINDOWS_KEY=/path/to/id_ed25519 go test -run Windows ./internal/script/
+```
+
+Run it after any change to `internal/script` that touches `powershell`, `pwsh` or `cmd`: Windows PowerShell 5.1 behaves differently from PowerShell 7 on Linux (standard input over about 4 KB, splatting, code pages), and only a Windows host shows it.

@@ -15,12 +15,8 @@ public class ScoringCriterionWebMapper {
             .description(request.description())
             .manual(request.manual())
             .totalPoints(request.totalPoints())
-            .generalized(request.generalized())
             .expectedResult(request.expectedResult())
-            .template(request.template())
             .visibilityLevel(request.visibilityLevel())
-            .scoringHostId(request.scoringHostId())
-            .criteriaTemplateId(request.criteriaTemplateId())
             .competitionId(request.competitionId())
             .build();
     }
@@ -32,12 +28,8 @@ public class ScoringCriterionWebMapper {
             criterion.getDescription(),
             criterion.getManual(),
             criterion.getTotalPoints(),
-            criterion.getGeneralized(),
             criterion.getExpectedResult(),
-            criterion.getTemplate(),
-            criterion.getVisibilityLevel(),
-            criterion.getScoringHostId(),
-            criterion.getCriteriaTemplateId()
+            criterion.getVisibilityLevel()
         );
     }
 }

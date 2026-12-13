@@ -15,6 +15,9 @@ const isLinkActive = (routePath: string) => route.path === routePath
 
 const isLoggedIn = computed(() => userStore.isAuthenticated)
 const isUserAdmin = computed(() => userStore.hasPrivilege('ACCESS_ADMIN_PANEL'))
+// Organisers hold only the scopable ACCESS_COMPETITION_ADMIN (spec 0030): their competition admin pages open in
+// this layout (competitionAdminLayout.vue); admins reach them from the admin panel.
+const canSetUpCompetitions = computed(() => !isUserAdmin.value && userStore.hasPrivilegeInAnyScope('ACCESS_COMPETITION_ADMIN'))
 
 const userLogout = async () => {
     try {
@@ -131,6 +134,15 @@ const userLogout = async () => {
                                     'nav-link rounded text-center',
                                 ]"
                             >Admin</RouterLink>
+                        </li>
+                        <li class="nav-item rounded m-1" v-if="canSetUpCompetitions">
+                            <RouterLink
+                                to="/competition-admin"
+                                :class="[
+                                    route.path.startsWith('/competition-admin') ? 'active-item' : '',
+                                    'nav-link rounded text-center',
+                                ]"
+                            >Competition admin</RouterLink>
                         </li>
                     </ul>
                     <div class="row ms-auto flex-row-reverse">

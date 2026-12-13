@@ -1,0 +1,34 @@
+package com.arbitaja.backend.scoring.core.port.out.agent;
+
+import lombok.NonNull;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * The account behind an agent (spec 0023): a script user with the scorer role in the competition and agent
+ * keys. PAM owns them and applies its rules (escalation, separation of duties, audit), in this transaction.
+ */
+public interface AgentAccountPort {
+
+    record Account(Integer userId, String username, Key key) {
+    }
+
+    record Key(Integer keyId, String keyPrefix, String secret, Instant expiresAt) {
+    }
+
+    record KeyInfo(Integer keyId, String keyPrefix, Instant createdAt, Instant expiresAt, Instant lastUsedAt,
+                   Instant revokedAt) {
+    }
+
+    Account create(@NonNull Integer competitionId, @NonNull String agentName, @NonNull Instant keyExpiresAt);
+
+    Key renewKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+
+    List<KeyInfo> keysOf(@NonNull Integer userId);
+
+    /** Renames the account to {@code agent-<competitionId>-<agentName>} and returns the new username. */
+    String rename(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull String agentName);
+
+    void delete(@NonNull Integer userId);
+}

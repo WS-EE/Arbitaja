@@ -23,7 +23,7 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
         String secret = (String) authentication.getCredentials();
         return authenticateApiKeyUseCase.authenticate(secret)
             .map(p -> (Authentication) ApiKeyAuthenticationToken.authenticated(p.username(), p.keyId(), p.userId(),
-                p.competitionId()))
+                p.competitionId(), p.kind().value()))
             .orElseThrow(() -> new BadCredentialsException("Invalid API key"));
     }
 

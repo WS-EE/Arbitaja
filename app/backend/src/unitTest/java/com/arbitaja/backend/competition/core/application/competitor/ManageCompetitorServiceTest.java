@@ -4,6 +4,7 @@ import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException
 import com.arbitaja.backend.competition.core.domain.model.CompetitorPersonalData;
 import com.arbitaja.backend.competition.core.domain.model.School;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
+import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort.UserIdentity;
 import org.mockito.ArgumentCaptor;
@@ -41,6 +42,9 @@ class ManageCompetitorServiceTest {
 
     @Mock
     private CompetitorUserLinkGatewayPort userLink;
+
+    @Mock
+    private CompetitionRepositoryPort competitionRepository;
 
     @InjectMocks
     private ManageCompetitorService service;

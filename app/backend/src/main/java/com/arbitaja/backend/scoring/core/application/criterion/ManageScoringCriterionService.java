@@ -2,6 +2,9 @@ package com.arbitaja.backend.scoring.core.application.criterion;
 
 import com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
+import com.arbitaja.backend.scoring.core.domain.model.DeletedDataRetention;
+import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.port.in.criterion.ManageScoringCriterionUseCase;
 import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
@@ -22,15 +25,13 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     private final ScoringCriterionRepositoryPort scoringCriterionRepository;
     private final CompetitionScoringCriterionRepositoryPort competitionCriterionRepository;
     private final ScoringCompetitionLookupPort competitionLookup;
+    private final DeletedDataRetention retention;
 
     @Override
     @Transactional
     public ScoringCriterion createScoringCriterion(@NonNull UpsertScoringCriterionCommand command) {
         if (command.getCompetitionId() != null && !competitionLookup.existsById(command.getCompetitionId())) {
             throw EntityNotFoundException.competition(command.getCompetitionId());
-        }
-        if (command.getCriteriaTemplateId() != null && scoringCriterionRepository.findById(command.getCriteriaTemplateId()).isEmpty()) {
-            throw EntityNotFoundException.scoringCriterion(command.getCriteriaTemplateId());
         }
 
         ScoringCriterion criterion = toDomain(null, command);
@@ -48,12 +49,12 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
         ScoringCriterion existing = scoringCriterionRepository.findById(id)
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(id));
 
-        if (command.getCriteriaTemplateId() != null && scoringCriterionRepository.findById(command.getCriteriaTemplateId()).isEmpty()) {
-            throw EntityNotFoundException.scoringCriterion(command.getCriteriaTemplateId());
-        }
-
         // A total below a score already recorded would leave that score out of range (spec 0017).
         Double newTotal = command.getTotalPoints();
+        boolean lowered = newTotal != null && (existing.getTotalPoints() == null || newTotal < existing.getTotalPoints());
+        if (lowered) {
+            assertNotFrozen(existing);
+        }
         if (newTotal != null) {
             scoringCriterionRepository.findHighestCurrentScore(id)
                 .filter(highest -> highest.points() > newTotal)
@@ -63,16 +64,18 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
                 });
         }
 
+        // A manual criterion never gets a check (spec 0030); one that has a check can't become manual.
+        if (Boolean.TRUE.equals(command.getManual()) && !Boolean.TRUE.equals(existing.getManual())
+            && scoringCriterionRepository.countChecks(id) > 0) {
+            throw EntityInUseException.manualWithChecks(existing.getName());
+        }
+
         existing.setName(command.getName());
         existing.setDescription(command.getDescription());
         existing.setManual(command.getManual());
         existing.setTotalPoints(command.getTotalPoints());
-        existing.setGeneralized(command.getGeneralized());
         existing.setExpectedResult(command.getExpectedResult());
-        existing.setTemplate(command.getTemplate());
         existing.setVisibilityLevel(command.getVisibilityLevel());
-        existing.setScoringHostId(command.getScoringHostId());
-        existing.setCriteriaTemplateId(command.getCriteriaTemplateId());
 
         return scoringCriterionRepository.save(existing);
     }
@@ -85,15 +88,18 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
         if (scoringCriterionRepository.hasScoringHistory(id)) {
             throw EntityInUseException.criterionHasScores(criterion.getName());
         }
+        long checks = scoringCriterionRepository.countChecks(id);
+        if (checks > 0) {
+            throw EntityInUseException.criterionHasChecks(criterion.getName(), checks);
+        }
+        assertNotFrozen(criterion);
         scoringCriterionRepository.deleteById(id);
     }
 
     @Override
     @Transactional
     public void addScoringCriterionToCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
-        if (!competitionLookup.existsById(competitionId)) {
-            throw EntityNotFoundException.competition(competitionId);
-        }
+        assertCompetitionChangeable(competitionId);
         if (scoringCriterionRepository.findById(criterionId).isEmpty()) {
             throw EntityNotFoundException.scoringCriterion(criterionId);
         }
@@ -103,13 +109,35 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void removeScoringCriterionFromCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
-        if (!competitionLookup.existsById(competitionId)) {
-            throw EntityNotFoundException.competition(competitionId);
-        }
+        assertCompetitionChangeable(competitionId);
         if (scoringCriterionRepository.findById(criterionId).isEmpty()) {
             throw EntityNotFoundException.scoringCriterion(criterionId);
         }
         competitionCriterionRepository.unlinkCriterionFromCompetition(competitionId, criterionId);
+    }
+
+    /** An archived competition's criteria links can't change (spec 0024); a deleted one is not found. */
+    private void assertCompetitionChangeable(Integer competitionId) {
+        ScoringCompetition competition = competitionLookup.findById(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        if (competition.isArchived()) {
+            throw StateConflictException.archived(competition.getName());
+        }
+    }
+
+    /**
+     * A criterion an archived or deleted competition links can't have its total lowered or be deleted
+     * (spec 0024): the archived results would change.
+     */
+    private void assertNotFrozen(ScoringCriterion criterion) {
+        scoringCriterionRepository.findArchivedOrDeletedCompetitionsLinking(criterion.getId()).stream().findFirst()
+            .ifPresent(frozen -> {
+                if (frozen.isDeleted()) {
+                    throw EntityInUseException.criterionInDeletedCompetition(criterion.getName(), frozen.name(),
+                        retention.purgeDayOf(frozen.deletedAt()));
+                }
+                throw StateConflictException.archived(frozen.name());
+            });
     }
 
     private ScoringCriterion toDomain(Integer id, UpsertScoringCriterionCommand command) {
@@ -119,12 +147,8 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
             .description(command.getDescription())
             .manual(command.getManual())
             .totalPoints(command.getTotalPoints())
-            .generalized(command.getGeneralized())
             .expectedResult(command.getExpectedResult())
-            .template(command.getTemplate())
             .visibilityLevel(command.getVisibilityLevel())
-            .scoringHostId(command.getScoringHostId())
-            .criteriaTemplateId(command.getCriteriaTemplateId())
             .build();
     }
 }

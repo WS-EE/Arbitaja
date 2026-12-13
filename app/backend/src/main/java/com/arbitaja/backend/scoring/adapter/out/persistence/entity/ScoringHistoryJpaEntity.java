@@ -5,6 +5,7 @@ import com.arbitaja.backend.scoring.adapter.out.persistence.projection.ScoringHi
 import jakarta.persistence.*;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Objects;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,8 @@ import org.hibernate.proxy.HibernateProxy;
                 WHERE sh.competition_id = :competitionId
                   AND sh.created_at <= :cutoff
                   AND sh.competitor_id IS NOT NULL
+                  -- a row replaced by a correction no longer counts (spec 0024)
+                  AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)
                   AND EXISTS (
                       SELECT 1 FROM competition_scoring_criteria csc
                       WHERE csc.competition_id = sh.competition_id
@@ -71,6 +74,8 @@ import org.hibernate.proxy.HibernateProxy;
             LEFT JOIN "user" u ON u.id = sh.added_by_user_id
             WHERE sh.competition_id = :competitionId
               AND sh.competitor_id IS NOT NULL
+              AND sh.created_at <= :cutoff
+              AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)
             ORDER BY sh.competitor_id, sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
             """,
         resultSetMapping = "ScoringHistoryWithCriterionMapping"
@@ -92,6 +97,8 @@ import org.hibernate.proxy.HibernateProxy;
             LEFT JOIN "user" u ON u.id = sh.added_by_user_id
             WHERE sh.competition_id = :competitionId
               AND sh.competitor_id = :competitorId
+              AND sh.created_at <= :cutoff
+              AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)
             ORDER BY sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
             """,
         resultSetMapping = "ScoringHistoryWithCriterionMapping"
@@ -161,6 +168,20 @@ public class ScoringHistoryJpaEntity {
     /** The user whose personal API key recorded the row (spec 0005); null for older rows. */
     @Column(name = "added_by_user_id")
     private Integer addedByUserId;
+
+    /** The row this correction replaces (spec 0024); unique, so a row is replaced at most once. */
+    @Column(name = "replaces_id")
+    private Integer replacesId;
+
+    @Column(name = "corrected_at")
+    private Instant correctedAt;
+
+    /** The check whose outcome recorded the row (spec 0023). */
+    @Column(name = "scoring_check_id")
+    private Integer scoringCheckId;
+
+    @Column(name = "scoring_host_id")
+    private Integer scoringHostId;
 
     @Override
     public final boolean equals(Object o) {

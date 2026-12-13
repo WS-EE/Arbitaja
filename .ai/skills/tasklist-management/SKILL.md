@@ -9,7 +9,7 @@ Guidelines for creating and managing task lists in markdown files to track proje
 
 ## Task List Structure
 
-In this repository a task list lives **inside the spec it implements**, in `.ai/specs/NNNN.status.name.md`, not in a separate file in `docs/`. The spec's status is part of its file name (see `.ai/specs/README.md`). Add the task list as sections of the spec, one heading level below the spec's other sections when it is part of a larger section. A task list on its own looks like this:
+In this repository a task list lives **inside the spec it implements**, in `.ai/specs/NNNN.status.name.md` (finished specs are in `.ai/specs/inactive/`), not in a separate file in `docs/`. The spec's status is part of its file name (see `.ai/specs/README.md`). Add the task list as sections of the spec, one heading level below the spec's other sections when it is part of a larger section. A task list on its own looks like this:
 
 ```markdown
 # Feature Name Implementation
@@ -101,7 +101,7 @@ After completing "Implement database schema":
 ## In This Repository
 
 - **Starting work on a spec:** rename the spec from `ready` to `in-progress` and add the task list.
-- **Finishing:** when every task is done, move remaining ideas to "Future Tasks" or a new `draft` spec, fill in the spec's Deviations, and rename it to `done`. Then update `.ai/specs/README.md`.
-- **Reopening a `done` spec:** rename it back to `in-progress` and add a new task list section that explains why it was reopened. Spec 0001 shows an example.
+- **Finishing:** when every task is done, move remaining ideas to "Future Tasks" or a new `draft` spec, fill in the spec's Deviations, rename it to `done` and move it to `.ai/specs/inactive/` (`git mv`). Then update `.ai/specs/README.md`.
+- **Reopening a `done` spec:** move it back from `inactive/` to `.ai/specs/`, rename it to `in-progress`, and add a new task list section that explains why it was reopened. Spec 0001 shows an example.
 - **Tasks found along the way** that are outside the spec go in a new `draft` spec. Don't widen the current one.
 - **Relevant Files** lists repository-relative paths in backticks.

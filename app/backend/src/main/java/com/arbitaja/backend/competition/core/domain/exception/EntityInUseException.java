@@ -1,6 +1,9 @@
 package com.arbitaja.backend.competition.core.domain.exception;
 
+import com.arbitaja.backend.competition.core.domain.model.PurgeDates;
 import org.springframework.http.HttpStatus;
+
+import java.time.Instant;
 
 /**
  * Thrown when an entity cannot be removed because other data still depends on it.
@@ -21,6 +24,13 @@ public class EntityInUseException extends DomainException {
         return new EntityInUseException(
             "Competition '" + competitionName + "' has recorded scores and cannot be deleted"
         );
+    }
+
+    /** Spec 0024: a deleted competition keeps its competitors until the purge. */
+    public static EntityInUseException competitorInDeletedCompetition(Integer competitorId, String competitionName,
+                                                                      Instant purgeDate) {
+        return new EntityInUseException("Competitor " + competitorId + " is in the deleted competition '" + competitionName
+            + "' and cannot be deleted until it is purged on " + PurgeDates.format(purgeDate) + ".");
     }
 
     public static EntityInUseException competitionHasRoleAssignments(String competitionName, long assignments) {

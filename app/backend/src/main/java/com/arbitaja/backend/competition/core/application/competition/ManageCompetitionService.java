@@ -1,28 +1,41 @@
 package com.arbitaja.backend.competition.core.application.competition;
 
+import com.arbitaja.backend.competition.core.domain.enums.CompetitionAuditAction;
+import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
+import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException;
+import com.arbitaja.backend.competition.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionOrganizer;
+import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
+import com.arbitaja.backend.competition.core.port.out.audit.CompetitionAuditPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionOrganizerLookupPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
+import com.arbitaja.backend.competition.core.port.out.security.CompetitionPermissionGatewayPort;
 import java.util.Objects;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Application service for competition write operations.
+ * Application service for competition write operations. An archived competition is read-only and a
+ * deleted one is hidden (spec 0024): every change here loads the competition through
+ * {@link #changeable(Integer)}, which refuses both.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,13 +45,15 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     private final CompetitionOrganizerLookupPort organizerLookup;
     private final CompetitionMembershipPort competitionMembership;
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
+    private final CompetitionPermissionGatewayPort permissionGateway;
+    private final CompetitionAuditPort audit;
+    private final DeletedDataRetention retention;
+    private final Clock clock;
 
     @Override
     @Transactional
     public Competition createCompetition(@NonNull UpsertCompetitionCommand command) {
-        if (competitionRepository.existsByName(command.getName())) {
-            throw DuplicateEntityException.competitionByName(command.getName());
-        }
+        assertNameFree(command.getName(), null);
 
         Competition competition = toDomain(null, command);
         competition.validateTimes();
@@ -48,13 +63,8 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition updateCompetition(@NonNull Integer id, @NonNull UpsertCompetitionCommand command) {
-        if (competitionRepository.findById(id).isEmpty()) {
-            throw EntityNotFoundException.competition(id);
-        }
-
-        if (competitionRepository.existsByNameAndIdNot(command.getName(), id)) {
-            throw DuplicateEntityException.competitionByName(command.getName());
-        }
+        changeable(id);
+        assertNameFree(command.getName(), id);
 
         Competition competition = toDomain(id, command);
         competition.validateTimes();
@@ -64,7 +74,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition addCompetitorToCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId) {
-        assertCompetitionExists(competitionId);
+        changeable(competitionId);
         if (!competitionMembership.existsCompetitor(competitorId)) {
             throw EntityNotFoundException.competitor(competitorId);
         }
@@ -79,7 +89,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition removeCompetitorFromCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId) {
-        assertCompetitionExists(competitionId);
+        changeable(competitionId);
         if (!competitionMembership.existsCompetitor(competitorId)) {
             throw EntityNotFoundException.competitor(competitorId);
         }
@@ -94,7 +104,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition overwriteCompetitionCompetitors(@NonNull Integer competitionId, List<Integer> competitorIds) {
-        assertCompetitionExists(competitionId);
+        changeable(competitionId);
 
         Set<Integer> requestedCompetitorIds = competitorIds == null
             ? Set.of()
@@ -124,11 +134,13 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
 
     @Override
     @Transactional
-    public void deleteCompetition(@NonNull Integer id) {
+    public void deleteCompetition(@NonNull Integer id, @NonNull String actorUsername) {
         Competition competition = competitionRepository.findById(id)
             .orElseThrow(() -> EntityNotFoundException.competition(id));
-        if (competitionRepository.hasScoringHistory(id)) {
-            throw EntityInUseException.competitionHasScores(competition.getName());
+        long scores = competitionRepository.countScores(id);
+        if (scores > 0) {
+            softDelete(competition, scores, actorUsername);
+            return;
         }
         long assignments = competitionRepository.countRoleAssignments(id);
         if (assignments > 0) {
@@ -141,10 +153,90 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
         competitionRepository.deleteById(id);
     }
 
-    private void assertCompetitionExists(Integer id) {
-        if (competitionRepository.findById(id).isEmpty()) {
-            throw EntityNotFoundException.competition(id);
+    /**
+     * A competition with scores is only marked deleted, with everything left in place until the purge
+     * (spec 0024, decisions/0027.*): it must be archived, and the actor needs the global DELETE_SCORING_RESULTS.
+     */
+    private void softDelete(Competition competition, long scores, String actorUsername) {
+        if (!competition.isArchived()) {
+            throw StateConflictException.scoresNotArchived(competition.getName());
         }
+        if (!permissionGateway.userHasPermissions(actorUsername,
+            new CompetitionPermissionCode[]{CompetitionPermissionCode.DELETE_SCORING_RESULTS}, null)) {
+            throw new ForbiddenException("Deleting a competition with scores needs the DELETE_SCORING_RESULTS permission");
+        }
+        Instant now = Instant.now(clock);
+        competitionRepository.markDeleted(competition.getId(), actorId(actorUsername), now);
+        Map<String, Object> details = details(competition);
+        details.put("score_count", scores);
+        details.put("purge_date", retention.purgeDateOf(now).toString());
+        audit.record(CompetitionAuditAction.COMPETITION_DELETED, competition.getId(), details);
+    }
+
+    @Override
+    @Transactional
+    public Competition archiveCompetition(@NonNull Integer id, @NonNull String actorUsername) {
+        Competition competition = competitionRepository.findById(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        Instant now = Instant.now(clock);
+        competition.assertCanArchive(now);
+        competitionRepository.markArchived(id, actorId(actorUsername), now);
+        audit.record(CompetitionAuditAction.COMPETITION_ARCHIVED, id, details(competition));
+        return fetchCompetitionWithCompetitors(id);
+    }
+
+    @Override
+    @Transactional
+    public Competition unarchiveCompetition(@NonNull Integer id) {
+        Competition competition = competitionRepository.findById(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        if (!competition.isArchived()) {
+            throw StateConflictException.notArchived(competition.getName());
+        }
+        competitionRepository.clearArchived(id);
+        audit.record(CompetitionAuditAction.COMPETITION_UNARCHIVED, id, details(competition));
+        return fetchCompetitionWithCompetitors(id);
+    }
+
+    @Override
+    @Transactional
+    public Competition restoreCompetition(@NonNull Integer id) {
+        Competition competition = competitionRepository.findDeletedById(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        competitionRepository.clearDeleted(id);
+        audit.record(CompetitionAuditAction.COMPETITION_RESTORED, id, details(competition));
+        return fetchCompetitionWithCompetitors(id);
+    }
+
+    /** The competition exists, isn't deleted and isn't archived. */
+    private Competition changeable(Integer id) {
+        Competition competition = competitionRepository.findById(id)
+            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        competition.assertNotArchived();
+        return competition;
+    }
+
+    /** No other live competition has the name, and no deleted one holds it until the purge. */
+    private void assertNameFree(String name, Integer ownId) {
+        boolean taken = ownId == null
+            ? competitionRepository.existsByName(name)
+            : competitionRepository.existsByNameAndIdNot(name, ownId);
+        if (taken) {
+            throw DuplicateEntityException.competitionByName(name);
+        }
+        competitionRepository.findDeletionOfName(name).ifPresent(deletedAt -> {
+            throw DuplicateEntityException.competitionNameHeldByDeleted(name, retention.purgeDateOf(deletedAt));
+        });
+    }
+
+    private Integer actorId(String username) {
+        return organizerLookup.findByUsername(username).map(CompetitionOrganizer::getId).orElse(null);
+    }
+
+    private static Map<String, Object> details(Competition competition) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("competition_name", competition.getName());
+        return details;
     }
 
     private Competition fetchCompetitionWithCompetitors(Integer competitionId) {

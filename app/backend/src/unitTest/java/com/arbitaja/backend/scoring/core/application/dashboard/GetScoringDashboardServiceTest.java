@@ -11,6 +11,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
+import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringDashboardQueryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
@@ -28,6 +29,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,18 +47,30 @@ class GetScoringDashboardServiceTest {
     @Mock
     private ScoringDashboardQueryPort scoringDashboardQuery;
 
+    @Mock
+    private CheckSetupRepositoryPort checkSetup;
+
     @InjectMocks
     private GetScoringDashboardService service;
+
+    private static final Timestamp END = Timestamp.from(Instant.parse("2026-04-06T18:00:00Z"));
+    private static final Timestamp SHOWTIME = Timestamp.from(Instant.parse("2026-04-06T15:00:00Z"));
 
     private ScoringCompetition competition() {
         return ScoringCompetition.builder()
             .id(1)
             .name("Final")
             .startTime(Timestamp.from(Instant.parse("2026-04-06T09:00:00Z")))
-            .endTime(Timestamp.from(Instant.parse("2026-04-06T18:00:00Z")))
-            .scoreShowtime(Timestamp.from(Instant.parse("2026-04-06T15:00:00Z")))
+            .endTime(END)
+            .scoreShowtime(SHOWTIME)
             .publishScores(true)
             .build();
+    }
+
+    private ScoringCompetition unpublished() {
+        ScoringCompetition competition = competition();
+        competition.setPublishScores(false);
+        return competition;
     }
 
     private ScoringCompetitor competitor(int id, String alias) {
@@ -107,14 +121,114 @@ class GetScoringDashboardServiceTest {
     }
 
     @Test
-    void getDashboardUsesScoreShowtimeWhenViewerIsNotAdmin() {
-        ScoringCompetition competition = competition();
+    void getDashboardUsesScoreShowtimeWhenViewerIsNotAdminAndScoresUnpublished() {
+        ScoringCompetition competition = unpublished();
         when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
         when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
-        when(scoringDashboardQuery.findHistoryForCompetition(1, competition.getScoreShowtime()))
-            .thenReturn(List.of());
+        when(scoringDashboardQuery.findHistoryForCompetition(1, SHOWTIME)).thenReturn(List.of());
 
         service.getDashboard(1, false);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, SHOWTIME);
+    }
+
+    @Test
+    void publishingLiftsTheShowtimeCutoffForEveryone() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition()));
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+        when(scoringDashboardQuery.findHistoryForCompetition(1, END)).thenReturn(List.of());
+
+        service.getDashboard(1, false);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, END);
+    }
+
+    @Test
+    void getDashboardUsesEndTimeWhenNoShowtimeIsSet() {
+        ScoringCompetition competition = unpublished();
+        competition.setScoreShowtime(null);
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+        when(scoringDashboardQuery.findHistoryForCompetition(1, END)).thenReturn(List.of());
+
+        service.getDashboard(1, false);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, END);
+    }
+
+    @Test
+    void criteriaResultsUseTheSameCutoffAsTheChart() {
+        // Unpublished scores: a viewer who sees them gets the end time, in both views.
+        ScoringCompetition competition = unpublished();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+        when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+        service.getCriteriaResultsForCompetition(1, true);
+        service.getCriteriaResultsForCompetitor(1, 10, true);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, END);
+        verify(scoringDashboardQuery).findLatestPerCompetitorAndCriterion(1, END);
+        verify(scoringDashboardQuery).findLatestPerCriterionForCompetitor(1, 10, END);
+    }
+
+    @Test
+    void withChecksAndAgentScoringOpenThereIsNoCutoffForViewersWhoSeeUnpublished() {
+        // Spec 0023: agents record after the end time until closed, so the chart runs to the present.
+        ScoringCompetition competition = unpublished();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(checkSetup.competitionHasChecks(1)).thenReturn(true);
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, Timestamp.from(Instant.parse("9999-12-31T00:00:00Z")));
+    }
+
+    @Test
+    void withChecksTheCutoffIsTheLaterOfTheEndAndTheCloseTime() {
+        ScoringCompetition competition = unpublished();
+        Instant closed = END.toInstant().plusSeconds(3600);
+        competition.setAgentScoringClosedAt(closed);
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(checkSetup.competitionHasChecks(1)).thenReturn(true);
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+        when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+        service.getCriteriaResultsForCompetition(1, true);
+        service.getCriteriaResultsForCompetitor(1, 10, true);
+
+        Timestamp cutoff = Timestamp.from(closed);
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, cutoff);
+        verify(scoringDashboardQuery).findLatestPerCompetitorAndCriterion(1, cutoff);
+        verify(scoringDashboardQuery).findLatestPerCriterionForCompetitor(1, 10, cutoff);
+    }
+
+    @Test
+    void withChecksClosedBeforeTheEndTheCutoffIsTheEnd() {
+        ScoringCompetition competition = unpublished();
+        competition.setAgentScoringClosedAt(END.toInstant().minusSeconds(60));
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(checkSetup.competitionHasChecks(1)).thenReturn(true);
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, END);
+    }
+
+    @Test
+    void withChecksThePublicStillStopsAtTheShowtime() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(unpublished()));
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+
+        service.getDashboard(1, false);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, SHOWTIME);
     }
 
     @Test
@@ -134,7 +248,7 @@ class GetScoringDashboardServiceTest {
 
         ScoringHistoryEntry latestA = ScoringHistoryEntry.builder()
             .competitorId(10).scoringCriterionId(100).scoringCriterionName("ssh").pointsGiven(4.0).build();
-        when(scoringDashboardQuery.findLatestPerCompetitorAndCriterion(1)).thenReturn(List.of(latestA));
+        when(scoringDashboardQuery.findLatestPerCompetitorAndCriterion(1, END)).thenReturn(List.of(latestA));
 
         CompetitionScoringCriteriaResults results = service.getCriteriaResultsForCompetition(1, true);
 
@@ -167,7 +281,7 @@ class GetScoringDashboardServiceTest {
         when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
         ScoringCriterion criterion = ScoringCriterion.builder().id(100).name("ssh").totalPoints(5.0).build();
         when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of(criterion));
-        when(scoringDashboardQuery.findLatestPerCriterionForCompetitor(1, 10)).thenReturn(List.of());
+        when(scoringDashboardQuery.findLatestPerCriterionForCompetitor(1, 10, END)).thenReturn(List.of());
 
         CompetitorCriteriaResults result = service.getCriteriaResultsForCompetitor(1, 10, true);
 
@@ -192,7 +306,7 @@ class GetScoringDashboardServiceTest {
         when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of(criterion));
         ScoringHistoryEntry entry = ScoringHistoryEntry.builder()
             .competitorId(10).scoringCriterionId(100).pointsGiven(4.0).addedByUsername("scorer1").build();
-        when(scoringDashboardQuery.findLatestPerCriterionForCompetitor(1, 10)).thenReturn(List.of(entry));
+        when(scoringDashboardQuery.findLatestPerCriterionForCompetitor(1, 10, END)).thenReturn(List.of(entry));
 
         CriterionResult forAdmin = service.getCriteriaResultsForCompetitor(1, 10, true).getCriteria().iterator().next();
         CriterionResult forPublic = service.getCriteriaResultsForCompetitor(1, 10, false).getCriteria().iterator().next();

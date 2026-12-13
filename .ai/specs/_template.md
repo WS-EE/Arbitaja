@@ -1,4 +1,4 @@
-<!-- Save as NNNN.status.short-name.md (status: draft | ready | in-progress | done | dropped); the status lives only in the file name. -->
+<!-- Save as NNNN.status.short-name.md (status: draft | ready | in-progress | done | dropped); the status lives only in the file name. A done or dropped spec moves to inactive/ (decisions/0022.*). -->
 # NNNN: Title
 
 Author: · Created: YYYY-MM-DD · Branch: · Done in:

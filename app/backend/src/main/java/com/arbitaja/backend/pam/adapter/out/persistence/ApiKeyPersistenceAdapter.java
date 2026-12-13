@@ -4,6 +4,7 @@ import com.arbitaja.backend.pam.adapter.out.persistence.entity.ApiKeyJpaEntity;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.ApiKeyJpaRepository;
 import com.arbitaja.backend.pam.core.domain.enums.ApiKeyState;
 import com.arbitaja.backend.pam.core.domain.model.ApiKey;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeyKind;
 import com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort;
 import jakarta.persistence.EntityManager;
 import lombok.NonNull;
@@ -35,6 +36,7 @@ public class ApiKeyPersistenceAdapter implements ApiKeyRepositoryPort {
             .keyHash(keyHash)
             .keyPrefix(key.getKeyPrefix())
             .competitionId(key.getCompetitionId())
+            .kind(key.getKind().value())
             .createdByUserId(key.getCreatedByUserId())
             .createdAt(key.getCreatedAt())
             .expiresAt(key.getExpiresAt())
@@ -104,6 +106,11 @@ public class ApiKeyPersistenceAdapter implements ApiKeyRepositoryPort {
     }
 
     @Override
+    public void revokeOtherAgentKeys(@NonNull Integer userId, @NonNull Integer keptKeyId, @NonNull Instant at) {
+        repository.revokeOtherAgentKeys(userId, keptKeyId, at);
+    }
+
+    @Override
     public Optional<String> findCompetitionName(@NonNull Integer competitionId) {
         return repository.findCompetitionName(competitionId);
     }
@@ -117,6 +124,7 @@ public class ApiKeyPersistenceAdapter implements ApiKeyRepositoryPort {
             .keyPrefix(entity.getKeyPrefix())
             .competitionId(entity.getCompetitionId())
             .competitionName(entity.getCompetitionName())
+            .kind(entity.getKind() == null ? ApiKeyKind.SCORE : ApiKeyKind.of(entity.getKind()))
             .createdByUserId(entity.getCreatedByUserId())
             .createdByUsername(entity.getCreatedByUsername())
             .createdAt(entity.getCreatedAt())

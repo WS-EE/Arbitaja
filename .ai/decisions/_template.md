@@ -1,4 +1,4 @@
-<!-- Save as NNNN.status.short-name.md (status: proposed | accepted | superseded); the status lives only in the file name. -->
+<!-- Save as NNNN.status.short-name.md (status: proposed | accepted | superseded); the status lives only in the file name. A superseded record moves to inactive/ (decisions/0022.*). -->
 # NNNN: Decision in one line
 
 Date: YYYY-MM-DD · Decided by: (user / agent with the user's approval) · Supersedes: · Superseded by:

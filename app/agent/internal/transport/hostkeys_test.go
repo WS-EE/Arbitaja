@@ -1,0 +1,208 @@
+package transport
+
+import (
+	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha1"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+)
+
+func newKey(t *testing.T) ssh.PublicKey {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func line(hosts string, key ssh.PublicKey) string {
+	return hosts + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+}
+
+func hashed(name string) string {
+	salt := []byte("0123456789abcdefghij")
+	mac := hmac.New(sha1.New, salt)
+	mac.Write([]byte(name))
+	return "|1|" + base64.StdEncoding.EncodeToString(salt) + "|" + base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func TestHostKeys(t *testing.T) {
+	plain, port, team7, team8, star, hash, revoked, other := newKey(t), newKey(t), newKey(t), newKey(t), newKey(t), newKey(t), newKey(t), newKey(t)
+	file := strings.Join([]string{
+		"# comment",
+		line("web.ws.ee,10.1.1.1", plain),
+		line("[10.1.1.2]:2222", port),
+		line("jump-7.ws.ee/10.0.0.10", team7),
+		line("jump-8.ws.ee/10.0.0.10", team8),
+		line("*.lab.ws.ee,!secret.lab.ws.ee", star),
+		line(hashed("hashed.ws.ee"), hash),
+		"@revoked " + line("bad.ws.ee", revoked),
+		line("bad.ws.ee", revoked),
+		"@cert-authority " + line("*.ws.ee", other),
+	}, "\n")
+	keys, err := ParseHostKeys([]byte(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		host, via string
+		key       ssh.PublicKey
+		ok        bool
+	}{
+		{"web.ws.ee:22", "", plain, true},
+		{"10.1.1.1:22", "", plain, true},
+		{"WEB.ws.ee:22", "", plain, true},
+		{"web.ws.ee:22", "", other, false},
+		{"10.1.1.2:2222", "", port, true},
+		{"10.1.1.2:22", "", port, false},
+		{"10.0.0.10:22", "jump-7.ws.ee:22", team7, true},
+		{"10.0.0.10:22", "jump-8.ws.ee:22", team8, true},
+		{"10.0.0.10:22", "jump-7.ws.ee:22", team8, false},
+		{"10.0.0.10:22", "", team7, false},
+		{"pc1.lab.ws.ee:22", "", star, true},
+		{"secret.lab.ws.ee:22", "", star, false},
+		{"hashed.ws.ee:22", "", hash, true},
+		{"bad.ws.ee:22", "", revoked, false},
+		{"unknown.ws.ee:22", "", plain, false},
+	}
+	for _, c := range cases {
+		t.Run(fmt.Sprintf("%s via %q", c.host, c.via), func(t *testing.T) {
+			err := keys.Callback(c.via)(c.host, nil, c.key)
+			if (err == nil) != c.ok {
+				t.Fatalf("err = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}
+
+func TestPlainLineCountsWhenNoScopedLineExists(t *testing.T) {
+	key := newKey(t)
+	keys, err := ParseHostKeys([]byte(line("10.0.0.10", key)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keys.Callback("bastion.ws.ee:22")("10.0.0.10:22", nil, key); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAlgorithmsFollowTheKnownKeys(t *testing.T) {
+	ed := newKey(t)
+	keys, err := ParseHostKeys([]byte(line("web.ws.ee", ed) + "\n" + line("jump.ws.ee/10.0.0.10", ed)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := keys.Algorithms("web.ws.ee:22", ""); len(got) != 1 || got[0] != ssh.KeyAlgoED25519 {
+		t.Fatalf("Algorithms = %v", got)
+	}
+	if got := keys.Algorithms("10.0.0.10:22", "jump.ws.ee:22"); len(got) != 1 || got[0] != ssh.KeyAlgoED25519 {
+		t.Fatalf("scoped Algorithms = %v", got)
+	}
+	if got := keys.Algorithms("unknown:22", ""); len(got) != 0 {
+		t.Fatalf("unknown host Algorithms = %v", got)
+	}
+}
+
+func TestAcceptNewLearnsScopedKeysAndRefusesChangedOnes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts") // doesn't exist yet
+	keys, err := LoadHostKeys(path, AcceptNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team7, team8, other := newKey(t), newKey(t), newKey(t)
+
+	if err := keys.Callback("jump-7.ws.ee:22")("10.0.0.10:22", nil, team7); err != nil {
+		t.Fatalf("first key of team 7: %v", err)
+	}
+	// The same address behind another jump host is another machine: its first key is learned too.
+	if err := keys.Callback("jump-8.ws.ee:22")("10.0.0.10:22", nil, team8); err != nil {
+		t.Fatalf("first key of team 8: %v", err)
+	}
+	if err := keys.Callback("jump-7.ws.ee:22")("10.0.0.10:22", nil, team7); err != nil {
+		t.Fatalf("known key of team 7: %v", err)
+	}
+	if err := keys.Callback("jump-7.ws.ee:22")("10.0.0.10:22", nil, team8); err == nil {
+		t.Fatal("team 8's key was accepted for team 7")
+	}
+	if err := keys.Callback("")("web.ws.ee:2222", nil, other); err != nil {
+		t.Fatalf("first key of a direct host: %v", err)
+	}
+
+	// Saved, scoped, and read back by a strict agent.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"jump-7.ws.ee/10.0.0.10 ", "jump-8.ws.ee/10.0.0.10 ", "[web.ws.ee]:2222 "} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("known_hosts lacks %q:\n%s", want, data)
+		}
+	}
+	reread, err := LoadHostKeys(path, Strict)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reread.Callback("jump-8.ws.ee:22")("10.0.0.10:22", nil, team8); err != nil {
+		t.Fatalf("the saved key isn't accepted: %v", err)
+	}
+	if algos := reread.Algorithms("10.0.0.10:22", "jump-8.ws.ee:22"); len(algos) != 1 || algos[0] != team8.Type() {
+		t.Errorf("algorithms = %v", algos)
+	}
+}
+
+func TestAcceptNewKeepsKeysInMemoryWhenTheFileCanNotBeWritten(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "missing-dir", "known_hosts")
+	keys, err := LoadHostKeys(path, AcceptNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := 0
+	keys.Warn = func(string, ...any) { warnings++ }
+	a, b := newKey(t), newKey(t)
+
+	for _, host := range []string{"a.ws.ee:22", "b.ws.ee:22"} {
+		if err := keys.Callback("")(host, nil, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := keys.Callback("")("a.ws.ee:22", nil, b); err == nil {
+		t.Fatal("a changed key was accepted")
+	}
+	if warnings != 1 {
+		t.Errorf("warned %d times, want once", warnings)
+	}
+}
+
+func TestStrictNeedsTheFileAndOffAcceptsAnything(t *testing.T) {
+	if _, err := LoadHostKeys(filepath.Join(t.TempDir(), "none"), Strict); err == nil {
+		t.Error("strict started without known_hosts")
+	}
+	keys, err := ParseHostKeys(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keys.Callback("")("a.ws.ee:22", nil, newKey(t)); err == nil {
+		t.Error("strict accepted an unknown host")
+	}
+	keys.Policy = Off
+	if err := keys.Callback("jump.ws.ee:22")("a.ws.ee:22", nil, newKey(t)); err != nil {
+		t.Errorf("off refused a host: %v", err)
+	}
+	if algos := keys.Algorithms("a.ws.ee:22", ""); algos != nil {
+		t.Errorf("off asked for %v", algos)
+	}
+}

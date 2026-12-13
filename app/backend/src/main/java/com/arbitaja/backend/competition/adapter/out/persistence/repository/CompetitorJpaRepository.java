@@ -29,15 +29,16 @@ public interface CompetitorJpaRepository extends JpaRepository<CompetitorJpaEnti
            "OR LOWER(pd.fullName) LIKE LOWER(CONCAT('%', :search, '%')))")
     Page<CompetitorJpaEntity> findBySearchTerm(@Param("search") String search, Pageable pageable);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history sh WHERE sh.competitor_id = :competitorId)",
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM scoring_history WHERE competitor_id = :competitorId UNION ALL SELECT 1 FROM scoring_history_deleted WHERE competitor_id = :competitorId)",
         nativeQuery = true)
     boolean existsScoringHistoryForCompetitor(@Param("competitorId") Integer competitorId);
 
-    /**
-     * Removes the competitor's scoring group structures (the competition module does not map
-     * that table, so it is deleted here explicitly).
-     */
-    @Modifying
-    @Query(value = "DELETE FROM scoring_groups_structure WHERE competitor_id = :competitorId", nativeQuery = true)
-    void deleteScoringGroupsForCompetitor(@Param("competitorId") Integer competitorId);
+    // A competitor without scores may still have check runs and holds (spec 0023): state, not scores.
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "DELETE FROM scoring_check_run WHERE competitor_id = :competitorId", nativeQuery = true)
+    void deleteCheckRuns(@Param("competitorId") Integer competitorId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "DELETE FROM scoring_hold WHERE competitor_id = :competitorId", nativeQuery = true)
+    void deleteHolds(@Param("competitorId") Integer competitorId);
 }

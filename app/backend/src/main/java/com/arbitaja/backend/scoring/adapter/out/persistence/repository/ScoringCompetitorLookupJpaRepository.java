@@ -21,7 +21,7 @@ public interface ScoringCompetitorLookupJpaRepository extends JpaRepository<Scor
         JOIN competitor c ON cc.competitor_id = c.id
         LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
         LEFT JOIN school s ON s.id = pd.school_id
-        WHERE co.id = :competitionId
+        WHERE co.id = :competitionId AND co.deleted_at IS NULL
     """, nativeQuery = true)
     List<ScoringCompetitorProjection> findByCompetitionId(@Param("competitionId") Integer competitionId);
 

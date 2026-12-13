@@ -11,6 +11,7 @@ const form = ref<ScoringCriterionUpsertRequest>({
     name: '',
     description: '',
     total_points: 0,
+    is_manual: false,
 });
 
 const submit = async () => {
@@ -39,6 +40,15 @@ const submit = async () => {
                 <label class="col-sm-3 col-form-label">Max Points</label>
                 <div class="col-sm-9">
                     <input v-model="form.total_points" type="number" step="0.5" class="form-control" required placeholder="10" />
+                </div>
+            </div>
+            <div class="mb-3 row">
+                <div class="col-sm-9 offset-sm-3">
+                    <div class="form-check">
+                        <input id="criterion-manual" v-model="form.is_manual" type="checkbox" class="form-check-input" />
+                        <label for="criterion-manual" class="form-check-label">Manual</label>
+                    </div>
+                    <div class="form-text">Points are entered by people only; no automatic check can test it.</div>
                 </div>
             </div>
             <div class="mb-3 row">

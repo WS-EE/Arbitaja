@@ -10,6 +10,7 @@ import com.arbitaja.backend.competition.adapter.out.persistence.repository.Compe
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competitor;
 import com.arbitaja.backend.competition.core.port.out.competitor.CompetitorRepositoryPort;
+import jakarta.persistence.EntityManager;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -31,6 +33,7 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
     private final CompetitorPersonalDataJpaRepository personalDataRepository;
     private final CompetitorSchoolJpaRepository schoolRepository;
     private final CompetitorPersistenceMapper mapper;
+    private final EntityManager entityManager;
 
     @Override
     public Optional<com.arbitaja.backend.competition.core.domain.model.Competitor> findById(@NonNull Integer id) {
@@ -76,11 +79,50 @@ public class CompetitorPersistenceAdapter implements CompetitorRepositoryPort {
     }
 
     @Override
+    public long purgeUnused(@NonNull java.util.Collection<Integer> competitorIds) {
+        String ids = competitorIds.stream().map(String::valueOf)
+            .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT c.id, c.personal_data_id FROM competitor c
+                WHERE c.id = ANY(CAST(:ids AS integer[]))
+                  AND NOT EXISTS (SELECT 1 FROM competitor_competition cc WHERE cc.competitor_id = c.id)
+                  AND NOT EXISTS (SELECT 1 FROM scoring_history sh WHERE sh.competitor_id = c.id)
+                  AND NOT EXISTS (SELECT 1 FROM scoring_history_deleted d WHERE d.competitor_id = c.id)
+                  AND NOT EXISTS (SELECT 1 FROM scoring_hold h WHERE h.competitor_id = c.id)
+                  AND NOT EXISTS (SELECT 1 FROM scoring_check_run r WHERE r.competitor_id = c.id)
+                """)
+            .setParameter("ids", ids)
+            .getResultList();
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        String doomed = rows.stream().map(row -> String.valueOf(((Object[]) row)[0]))
+            .collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        String personalData = rows.stream().map(row -> ((Object[]) row)[1]).filter(java.util.Objects::nonNull)
+            .map(String::valueOf).collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        int removed = entityManager.createNativeQuery("DELETE FROM competitor WHERE id = ANY(CAST(:ids AS integer[]))")
+            .setParameter("ids", doomed)
+            .executeUpdate();
+        // A competitor linked to a user shares the user's personal data: the user keeps it (decisions/0017.*).
+        entityManager.createNativeQuery("""
+                DELETE FROM personal_data pd
+                WHERE pd.id = ANY(CAST(:ids AS integer[]))
+                  AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.personal_data_id = pd.id)
+                  AND NOT EXISTS (SELECT 1 FROM competitor c WHERE c.personal_data_id = pd.id)
+                  AND NOT EXISTS (SELECT 1 FROM signup_user s WHERE s.personal_data_id = pd.id)
+                """)
+            .setParameter("ids", personalData)
+            .executeUpdate();
+        return removed;
+    }
+
+    @Override
     @Transactional
     public void deleteById(@NonNull Integer id) {
         competitorRepository.findById(id).ifPresent(competitor -> {
-            competitorRepository.deleteScoringGroupsForCompetitor(id);
             // competitor_competition rows are removed by the entity's cascade
+            competitorRepository.deleteCheckRuns(id);
+            competitorRepository.deleteHolds(id);
             competitorRepository.delete(competitor);
         });
     }

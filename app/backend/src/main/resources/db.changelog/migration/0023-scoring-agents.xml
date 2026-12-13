@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0023: scoring agents check competitors' work and record points.
+    The old, never-used plan (scoring_agent, scoring_agent_transport, agent_proxy, the scoring group
+    tree, logical groups and the template columns) is removed, and the agent tables are created
+    with the meanings of the spec's Terms. Runs after 0024, which created scoring_history_deleted.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        No feature ever wrote these tables. Only hand-written SQL could have filled them (or made a
+        scoring group other than the dev/test samples), and those rows would be lost, so stop.
+    -->
+    <changeSet id="0023-01-drop-old-plan" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="Spec 0023: the old, unused agent plan has data (scoring_agent, scoring_agent_transport, agent_proxy, script, scoring_host, scoring_logical_groups, logical_group_link, or a scoring_groups_structure row other than the dev/test samples 'main', 'noormeister' and 'admin'). Only hand-written SQL could have made it; the tables are dropped and the rows can't be converted. Export what you need, empty those tables, then restart.">
+            <dbms type="postgresql"/>
+            <sqlCheck expectedResult="0">
+                SELECT (SELECT COUNT(*) FROM scoring_agent) + (SELECT COUNT(*) FROM scoring_agent_transport)
+                     + (SELECT COUNT(*) FROM agent_proxy) + (SELECT COUNT(*) FROM script)
+                     + (SELECT COUNT(*) FROM scoring_host) + (SELECT COUNT(*) FROM scoring_logical_groups)
+                     + (SELECT COUNT(*) FROM logical_group_link)
+                     + (SELECT COUNT(*) FROM scoring_groups_structure WHERE name IS NULL OR name NOT IN ('main', 'noormeister', 'admin'))
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            DROP TABLE scoring_agent;
+            DROP TABLE agent_proxy;
+            DROP TABLE scoring_agent_transport;
+            DROP TABLE logical_group_link;
+            DROP TABLE scoring_logical_groups;
+
+            UPDATE competition SET scoring_criteria_group_main_id = NULL;
+            ALTER TABLE competition DROP COLUMN scoring_criteria_group_main_id;
+            ALTER TABLE scoring_host DROP COLUMN scoring_group_id, DROP COLUMN host_template_id,
+              DROP COLUMN ip, DROP COLUMN hostname, DROP COLUMN is_template, DROP COLUMN is_generalized;
+            DROP TABLE scoring_groups_structure;
+
+            ALTER TABLE scoring_criteria DROP COLUMN criteria_template_id, DROP COLUMN scoring_host_id,
+              DROP COLUMN is_template, DROP COLUMN is_generalized;
+        </sql>
+    </changeSet>
+
+    <!-- Target hosts and scripts belong to one competition. Both tables are empty here. -->
+    <changeSet id="0023-02-target-hosts-and-scripts" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE scoring_host
+              ADD COLUMN competition_id integer NOT NULL REFERENCES competition (id),
+              ADD COLUMN name varchar(64) NOT NULL,
+              ADD COLUMN address varchar(255) NOT NULL,
+              ADD COLUMN jump_address varchar(255),
+              ADD CONSTRAINT scoring_host_name_unique UNIQUE (competition_id, name);
+
+            ALTER TABLE script
+              ADD COLUMN competition_id integer NOT NULL REFERENCES competition (id),
+              ADD COLUMN sha256 char(64) NOT NULL,
+              ALTER COLUMN name SET NOT NULL,
+              ALTER COLUMN script TYPE text,
+              ALTER COLUMN script SET NOT NULL,
+              ALTER COLUMN type SET NOT NULL,
+              ADD CONSTRAINT script_interpreter_check CHECK (type IN ('bash', 'sh', 'python3', 'powershell', 'cmd', 'pwsh')),
+              ADD CONSTRAINT script_name_unique UNIQUE (competition_id, name);
+        </sql>
+    </changeSet>
+
+    <!--
+        A scoring agent is registered for one competition, with its own script account and agent key
+        (decisions/0020.*). A check is one automatic test of one criterion in one competition.
+        scoring_check_run keeps only the latest run per check and competitor.
+    -->
+    <changeSet id="0023-03-agents-checks-runs-holds" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            CREATE TABLE scoring_agent (
+              id serial PRIMARY KEY,
+              competition_id integer NOT NULL REFERENCES competition (id),
+              name varchar(64) NOT NULL,
+              user_id integer NOT NULL REFERENCES "user" (id),
+              enabled boolean NOT NULL DEFAULT true,
+              allowed_addresses text,
+              round_interval_seconds integer NOT NULL DEFAULT 120 CHECK (round_interval_seconds &gt;= 30),
+              concurrency integer NOT NULL DEFAULT 8 CHECK (concurrency BETWEEN 1 AND 64),
+              last_seen_at timestamptz,
+              agent_version varchar(64),
+              created_at timestamptz NOT NULL DEFAULT now(),
+              CONSTRAINT scoring_agent_name_unique UNIQUE (competition_id, name)
+            );
+
+            CREATE TABLE scoring_check (
+              id serial PRIMARY KEY,
+              competition_id integer NOT NULL REFERENCES competition (id),
+              criterion_id integer NOT NULL REFERENCES scoring_criteria (id),
+              agent_id integer REFERENCES scoring_agent (id),
+              script_id integer NOT NULL REFERENCES script (id),
+              target_host_id integer NOT NULL REFERENCES scoring_host (id),
+              transport varchar(16) NOT NULL CHECK (transport IN ('local', 'ssh')),
+              match_rule varchar(16) NOT NULL CHECK (match_rule IN ('exit_code', 'exact', 'contains', 'wildcard', 'regex')),
+              expected_output text,
+              timeout_seconds integer NOT NULL DEFAULT 30 CHECK (timeout_seconds BETWEEN 1 AND 300),
+              args text,
+              CONSTRAINT scoring_check_one_per_criterion UNIQUE (competition_id, criterion_id),
+              CONSTRAINT scoring_check_expected_output CHECK (match_rule = 'exit_code' OR expected_output IS NOT NULL)
+            );
+
+            CREATE TABLE scoring_check_run (
+              id serial PRIMARY KEY,
+              check_id integer NOT NULL REFERENCES scoring_check (id),
+              competitor_id integer NOT NULL REFERENCES competitor (id),
+              agent_id integer REFERENCES scoring_agent (id),
+              run_id uuid NOT NULL UNIQUE,
+              outcome varchar(8) NOT NULL CHECK (outcome IN ('pass', 'fail', 'error')),
+              points float8,
+              stdout text,
+              stderr text,
+              started_at timestamptz NOT NULL,
+              received_at timestamptz NOT NULL,
+              duration_ms integer,
+              CONSTRAINT scoring_check_run_latest UNIQUE (check_id, competitor_id)
+            );
+
+            CREATE TABLE scoring_hold (
+              id serial PRIMARY KEY,
+              competition_id integer NOT NULL REFERENCES competition (id),
+              competitor_id integer NOT NULL REFERENCES competitor (id),
+              criterion_id integer NOT NULL REFERENCES scoring_criteria (id),
+              held_by_user_id integer,
+              held_at timestamptz NOT NULL,
+              released_by_user_id integer,
+              released_at timestamptz
+            );
+            CREATE UNIQUE INDEX scoring_hold_one_open ON scoring_hold (competition_id, competitor_id, criterion_id)
+              WHERE released_at IS NULL;
+
+            ALTER TABLE competition
+              ADD COLUMN agent_scoring_closed_at timestamptz,
+              ADD COLUMN agent_scoring_closed_by_user_id integer;
+
+            ALTER TABLE competitor_competition ADD COLUMN variables jsonb;
+
+            ALTER TABLE scoring_history
+              ADD COLUMN scoring_check_id integer REFERENCES scoring_check (id),
+              ALTER COLUMN result TYPE text;
+            ALTER TABLE scoring_history_deleted ADD COLUMN scoring_check_id integer;
+
+            ALTER TABLE api_key
+              ADD COLUMN kind varchar(16) NOT NULL DEFAULT 'score',
+              ADD CONSTRAINT api_key_kind_check CHECK (kind IN ('score', 'agent')),
+              ADD CONSTRAINT api_key_agent_in_competition CHECK (kind &lt;&gt; 'agent' OR competition_id IS NOT NULL);
+        </sql>
+    </changeSet>
+
+    <changeSet id="0023-04-permissions" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('VIEW_SCORING_CHECKS', 'View scoring checks', 'view', 'scoring_check', true,
+               'See a competition''s checks, scripts, target hosts, competitor variables, agent status and each run''s output.'),
+              ('MANAGE_SCORING_CHECKS', 'Manage scoring checks', 'manage', 'scoring_check', true,
+               'Create, change and delete checks, scripts, target hosts and competitor variables. Whoever holds it can run commands on the agent host and competitors'' machines.'),
+              ('MANAGE_SCORING_AGENTS', 'Manage scoring agents', 'manage', 'scoring_agent', true,
+               'Register, disable and delete scoring agents, renew their keys, and close or reopen agent scoring.')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE (r.name IN ('admin', 'organiser') AND p.key IN ('VIEW_SCORING_CHECKS', 'MANAGE_SCORING_CHECKS', 'MANAGE_SCORING_AGENTS'))
+                 OR (r.name = 'judge' AND p.key = 'VIEW_SCORING_CHECKS')
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <!--
+        Added after testing (2026-12-12): a competitor may have an agent of their own, which runs the checks
+        that name no agent for them (a check's own agent still wins); a local check needs no target host.
+    -->
+    <changeSet id="0023-05-competitor-agents-and-local-checks" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE competitor_competition
+              ADD COLUMN agent_id integer REFERENCES scoring_agent (id);
+
+            ALTER TABLE scoring_check
+              ALTER COLUMN target_host_id DROP NOT NULL,
+              ADD CONSTRAINT scoring_check_ssh_has_target CHECK (transport &lt;&gt; 'ssh' OR target_host_id IS NOT NULL);
+        </sql>
+    </changeSet>
+</databaseChangeLog>

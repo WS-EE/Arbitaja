@@ -46,23 +46,11 @@ public class ScoringCriterionJpaEntity {
     @Column(name = "total_points")
     private Double totalPoints;
 
-    @Column(name = "is_generalized")
-    private Boolean generalized;
-
     @Column(name = "expected_result")
     private String expectedResult;
 
-    @Column(name = "is_template")
-    private Boolean template;
-
     @Column(name = "visibility_level")
     private Integer visibilityLevel;
-
-    @Column(name = "scoring_host_id")
-    private Integer scoringHostId;
-
-    @Column(name = "criteria_template_id")
-    private Integer criteriaTemplateId;
 
     @Override
     public final boolean equals(Object o) {

@@ -42,7 +42,7 @@ Before judging the diff, load the workspace’s own security standards and align
 - `.ai/rules/backend-common.md`: `SecurityConfig`, login, the API-key filter
 - `.ai/rules/backend-hexagonal.md`: the permission annotations and aspects
 - `.ai/rules/frontend.md`: plain-text alerts, `escapeHtml`, route guards
-- decision records `.ai/decisions/0003.*` (no cascading deletes), `0005.*` (JSON 401) and `0006.*` (plain-text alerts)
+- decision records `.ai/decisions/0024.*` (deletes only through the lifecycle), `0025.*` (outbound-only agent), `0005.*` (JSON 401) and `0006.*` (plain-text alerts)
 
 If none exist, rely on the checklist below and general secure-design practice.
 

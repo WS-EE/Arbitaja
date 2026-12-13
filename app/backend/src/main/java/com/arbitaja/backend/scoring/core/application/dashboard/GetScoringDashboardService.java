@@ -13,6 +13,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringDashboard;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.dashboard.GetScoringDashboardUseCase;
+import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringDashboardQueryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
@@ -22,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -37,9 +39,10 @@ import java.util.Set;
  * carries the cumulative score for its competitor at that timestamp, so this service
  * only needs to bucket rows by competitor in a single linear pass.</p>
  *
- * <p>The criteria-result views still rely on the latest-per-criterion queries — those
- * use a correlated {@code MAX(createdAt)} subquery to avoid a per-criterion
- * follow-up loop.</p>
+ * <p>The criteria-result views use the latest-per-criterion queries ({@code DISTINCT ON}),
+ * one query each. All three views count scores only up to the same viewer cutoff
+ * ({@link #cutoffFor}), so the chart's last total always equals the Criteria sum
+ * (spec 0026).</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -49,16 +52,17 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
     private final ScoringCompetitorLookupPort competitorLookup;
     private final CompetitionScoringCriterionRepositoryPort competitionCriterionRepository;
     private final ScoringDashboardQueryPort scoringDashboardQuery;
+    private final CheckSetupRepositoryPort checkSetup;
+
+    /** No cutoff: agent scoring is still open, so scores up to the present count. */
+    private static final Timestamp NO_CUTOFF = Timestamp.from(Instant.parse("9999-12-31T00:00:00Z"));
 
     @Override
     public ScoringDashboard getDashboard(@NonNull Integer competitionId, boolean viewerSeesUnpublished) {
         ScoringCompetition competition = competitionLookup.findById(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
 
-        Timestamp cutoff = viewerSeesUnpublished ? competition.getEndTime() : competition.getScoreShowtime();
-        if (cutoff == null) {
-            cutoff = competition.getEndTime();
-        }
+        Timestamp cutoff = cutoffFor(competition, viewerSeesUnpublished);
 
         List<ScoringCompetitor> competitors = competitorLookup.findByCompetitionId(competitionId);
         List<DashboardResultRow> rows = scoringDashboardQuery.findHistoryForCompetition(competitionId, cutoff);
@@ -87,7 +91,8 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
 
         List<ScoringCompetitor> competitors = competitorLookup.findByCompetitionId(competitionId);
         List<ScoringCriterion> criteria = competitionCriterionRepository.findCriteriaForCompetition(competitionId);
-        List<ScoringHistoryEntry> latestEntries = scoringDashboardQuery.findLatestPerCompetitorAndCriterion(competitionId);
+        List<ScoringHistoryEntry> latestEntries = scoringDashboardQuery.findLatestPerCompetitorAndCriterion(
+            competitionId, cutoffFor(competition, viewerSeesUnpublished));
 
         Map<Integer, Map<Integer, ScoringHistoryEntry>> latestByCompetitorAndCriterion = new HashMap<>();
         for (ScoringHistoryEntry entry : latestEntries) {
@@ -112,13 +117,14 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
 
     @Override
     public CompetitorCriteriaResults getCriteriaResultsForCompetitor(@NonNull Integer competitionId, @NonNull Integer competitorId, boolean viewerSeesUnpublished) {
-        assertViewerCanSeeScores(competitionId, viewerSeesUnpublished);
+        ScoringCompetition competition = assertViewerCanSeeScores(competitionId, viewerSeesUnpublished);
 
         ScoringCompetitor competitor = competitorLookup.findById(competitorId)
             .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
 
         List<ScoringCriterion> criteria = competitionCriterionRepository.findCriteriaForCompetition(competitionId);
-        List<ScoringHistoryEntry> entries = scoringDashboardQuery.findLatestPerCriterionForCompetitor(competitionId, competitorId);
+        List<ScoringHistoryEntry> entries = scoringDashboardQuery.findLatestPerCriterionForCompetitor(
+            competitionId, competitorId, cutoffFor(competition, viewerSeesUnpublished));
 
         Map<Integer, ScoringHistoryEntry> entriesByCriterion = new HashMap<>();
         for (ScoringHistoryEntry entry : entries) {
@@ -126,6 +132,36 @@ public class GetScoringDashboardService implements GetScoringDashboardUseCase {
         }
 
         return buildCompetitorCriteriaResults(competitor, criteria, entriesByCriterion, viewerSeesUnpublished);
+    }
+
+    /**
+     * The one cutoff for a viewer, shared by the chart and the per-criterion results so they
+     * always count the same scores (spec 0026): viewers who see unpublished results, and
+     * everyone once the scores are published, see up to the end of scoring; until then the
+     * public sees up to {@code score_showtime} (or the end time when it is empty).
+     */
+    private Timestamp cutoffFor(ScoringCompetition competition, boolean viewerSeesUnpublished) {
+        if (viewerSeesUnpublished || competition.isScorePublished()) {
+            return endOfScoring(competition);
+        }
+        return competition.getScoreShowtime() != null ? competition.getScoreShowtime() : competition.getEndTime();
+    }
+
+    /**
+     * The end time, or for a competition with checks the end of agent scoring (spec 0023): the
+     * later of the end time and the close time, and no cutoff while it is open. Competitions
+     * without checks can't record after the end time, so they keep the end time.
+     */
+    private Timestamp endOfScoring(ScoringCompetition competition) {
+        if (competition.getEndTime() == null || !checkSetup.competitionHasChecks(competition.getId())) {
+            return competition.getEndTime();
+        }
+        Instant closedAt = competition.getAgentScoringClosedAt();
+        if (closedAt == null) {
+            return NO_CUTOFF;
+        }
+        Instant end = competition.getEndTime().toInstant();
+        return Timestamp.from(closedAt.isAfter(end) ? closedAt : end);
     }
 
     private ScoringCompetition assertViewerCanSeeScores(Integer competitionId, boolean viewerSeesUnpublished) {

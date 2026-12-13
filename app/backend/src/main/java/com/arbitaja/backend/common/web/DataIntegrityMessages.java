@@ -26,17 +26,20 @@ public final class DataIntegrityMessages {
         Map.entry("competition_scoring_criteria", "competition criteria"),
         Map.entry("scoring_history", "recorded scores"),
         Map.entry("scoring_criteria", "scoring criteria"),
-        Map.entry("scoring_groups_structure", "scoring groups"),
         Map.entry("personal_data", "people (competitors, users or signups)"),
         Map.entry("user", "users"),
         Map.entry("user_role", "user role assignments"),
         Map.entry("role_permissions", "role permissions"),
         Map.entry("role_relation", "role inheritance links"),
         Map.entry("api_token", "API tokens"),
-        Map.entry("agent_proxy", "scoring agents"),
         Map.entry("scoring_agent", "scoring agents"),
+        Map.entry("scoring_check", "scoring checks"),
+        Map.entry("scoring_check_run", "check runs"),
+        Map.entry("scoring_hold", "judges' holds"),
+        Map.entry("scoring_host", "target hosts"),
+        Map.entry("script", "check scripts"),
+        Map.entry("api_key", "API keys"),
         Map.entry("criteria_dependency", "criteria dependencies"),
-        Map.entry("logical_group_link", "logical scoring groups"),
         Map.entry("signup_user", "signups")
     );
 

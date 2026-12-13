@@ -104,7 +104,7 @@ class ScoresForLinkedCriteriaE2ETests extends ScoringWebE2EBase {
         String name = jdbc.queryForObject("SELECT name FROM scoring_criteria WHERE id = ?", String.class, criterionId);
 
         ScoringCriterionUpsertRequest lower = new ScoringCriterionUpsertRequest(
-            name, "desc", true, 5.0, false, "expected", false, 0, null, null, null);
+            name, "desc", true, 5.0, "expected", 0, null);
         mockMvc.perform(put("/v2/scoring/criteria/{id}", criterionId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(lower)))

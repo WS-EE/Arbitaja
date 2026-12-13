@@ -23,6 +23,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ScoringHistoryPersistenceAdapterTest {
 
+    private static final java.sql.Timestamp CUTOFF = java.sql.Timestamp.from(java.time.Instant.parse("2026-04-06T18:00:00Z"));
+
+
     @Mock
     private ScoringHistoryJpaRepository scoringHistoryRepository;
 
@@ -83,22 +86,22 @@ class ScoringHistoryPersistenceAdapterTest {
     @Test
     void findLatestPerCompetitorAndCriterionDelegatesToRepository() {
         ScoringHistoryWithCriterionProjection row = projection();
-        when(scoringHistoryRepository.findLatestPerCompetitorAndCriterion(1)).thenReturn(List.of(row));
+        when(scoringHistoryRepository.findLatestPerCompetitorAndCriterion(1, CUTOFF)).thenReturn(List.of(row));
         when(mapper.toDomain(row)).thenReturn(ScoringHistoryEntry.builder().id(1).build());
 
-        List<ScoringHistoryEntry> result = adapter.findLatestPerCompetitorAndCriterion(1);
+        List<ScoringHistoryEntry> result = adapter.findLatestPerCompetitorAndCriterion(1, CUTOFF);
 
         assertEquals(1, result.size());
-        verify(scoringHistoryRepository).findLatestPerCompetitorAndCriterion(1);
+        verify(scoringHistoryRepository).findLatestPerCompetitorAndCriterion(1, CUTOFF);
     }
 
     @Test
     void findLatestPerCriterionForCompetitorDelegatesToRepository() {
-        when(scoringHistoryRepository.findLatestPerCriterionForCompetitor(1, 10)).thenReturn(List.of());
+        when(scoringHistoryRepository.findLatestPerCriterionForCompetitor(1, 10, CUTOFF)).thenReturn(List.of());
 
-        List<ScoringHistoryEntry> result = adapter.findLatestPerCriterionForCompetitor(1, 10);
+        List<ScoringHistoryEntry> result = adapter.findLatestPerCriterionForCompetitor(1, 10, CUTOFF);
 
         assertEquals(0, result.size());
-        verify(scoringHistoryRepository).findLatestPerCriterionForCompetitor(1, 10);
+        verify(scoringHistoryRepository).findLatestPerCriterionForCompetitor(1, 10, CUTOFF);
     }
 }

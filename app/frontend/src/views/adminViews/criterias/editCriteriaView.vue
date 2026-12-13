@@ -13,6 +13,7 @@ const form = ref<ScoringCriterionUpsertRequest>({
     name: '',
     description: '',
     total_points: 0,
+    is_manual: false,
 });
 
 const isLoading = ref(true);
@@ -26,6 +27,10 @@ onMounted(async () => {
             name: found.name ?? '',
             description: found.description ?? '',
             total_points: found.total_points ?? 0,
+            is_manual: found.is_manual ?? false,
+            // Not on this form, but sent back as they are: the update replaces every field.
+            expected_result: found.expected_result,
+            visibility_level: found.visibility_level,
         };
     } catch (e) {
         showAlert('Could not load criteria.\n' + errorMessage(e), 'danger', 9000);
@@ -67,6 +72,15 @@ const submit = async () => {
                 <label class="col-sm-3 col-form-label">Max Points</label>
                 <div class="col-sm-9">
                     <input v-model="form.total_points" type="number" step="0.5" class="form-control" required />
+                </div>
+            </div>
+            <div class="mb-3 row">
+                <div class="col-sm-9 offset-sm-3">
+                    <div class="form-check">
+                        <input id="criterion-manual" v-model="form.is_manual" type="checkbox" class="form-check-input" />
+                        <label for="criterion-manual" class="form-check-label">Manual</label>
+                    </div>
+                    <div class="form-text">Points are entered by people only; no automatic check can test it.</div>
                 </div>
             </div>
             <div class="mb-3 row">

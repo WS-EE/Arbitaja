@@ -11,6 +11,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
+import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
+import com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException;
+import com.arbitaja.backend.scoring.core.domain.model.DeletedDataRetention;
+import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
+import com.arbitaja.backend.scoring.core.port.in.criterion.ManageScoringCriterionUseCase;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
@@ -33,6 +39,9 @@ class ManageScoringCriterionServiceTest {
 
     @Mock
     private ScoringCompetitionLookupPort competitionLookup;
+
+    @Spy
+    private DeletedDataRetention retention = new DeletedDataRetention(90);
 
     @InjectMocks
     private ManageScoringCriterionService service;
@@ -87,19 +96,6 @@ class ManageScoringCriterionServiceTest {
         verify(scoringCriterionRepository, never()).save(any());
     }
 
-    @Test
-    void createScoringCriterionThrowsWhenTemplateMissing() {
-        ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command =
-            ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder()
-                .name("speed")
-                .totalPoints(10.0)
-                .criteriaTemplateId(99)
-                .build();
-        when(scoringCriterionRepository.findById(99)).thenReturn(Optional.empty());
-
-        assertThrows(EntityNotFoundException.class, () -> service.createScoringCriterion(command));
-        verify(scoringCriterionRepository, never()).save(any());
-    }
 
     @Test
     void updateScoringCriterionUpdatesFields() {
@@ -185,7 +181,7 @@ class ManageScoringCriterionServiceTest {
 
     @Test
     void addScoringCriterionToCompetitionLinksWhenBothExist() {
-        when(competitionLookup.existsById(1)).thenReturn(true);
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(ScoringCompetition.builder().id(1).name("Final").build()));
         when(scoringCriterionRepository.findById(2)).thenReturn(Optional.of(ScoringCriterion.builder().id(2).build()));
 
         service.addScoringCriterionToCompetition(1, 2);
@@ -195,17 +191,56 @@ class ManageScoringCriterionServiceTest {
 
     @Test
     void addScoringCriterionToCompetitionThrowsWhenCompetitionMissing() {
-        when(competitionLookup.existsById(1)).thenReturn(false);
+        when(competitionLookup.findById(1)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.addScoringCriterionToCompetition(1, 2));
     }
 
     @Test
     void addScoringCriterionToCompetitionThrowsWhenCriterionMissing() {
-        when(competitionLookup.existsById(1)).thenReturn(true);
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(ScoringCompetition.builder().id(1).name("Final").build()));
         when(scoringCriterionRepository.findById(2)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.addScoringCriterionToCompetition(1, 2));
+    }
+
+    @Test
+    void deleteScoringCriterionRefusesWhenAScoringCheckTestsIt() {
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(ScoringCriterion.builder().id(7).name("Routing").build()));
+        when(scoringCriterionRepository.countChecks(7)).thenReturn(2L);
+
+        var ex = assertThrows(com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException.class,
+            () -> service.deleteScoringCriterion(7));
+
+        assertEquals("Scoring criterion 'Routing' is tested by 2 scoring check(s). Delete them in the competitions' check setup first.",
+            ex.getMessage());
+        verify(scoringCriterionRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void aCriterionTestedByACheckCanNotBecomeManual() {
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(
+            ScoringCriterion.builder().id(7).name("Routing").manual(false).build()));
+        when(scoringCriterionRepository.countChecks(7)).thenReturn(1L);
+
+        var ex = assertThrows(com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException.class,
+            () -> service.updateScoringCriterion(7, ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder()
+                .name("Routing").totalPoints(5.0).manual(true).build()));
+
+        assertEquals("Scoring criterion 'Routing' is tested by a scoring check, so it can't be manual. Delete the check first.",
+            ex.getMessage());
+        verify(scoringCriterionRepository, never()).save(any());
+    }
+
+    @Test
+    void aCriterionWithoutChecksBecomesManual() {
+        ScoringCriterion existing = ScoringCriterion.builder().id(7).name("Routing").manual(false).build();
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(existing));
+        when(scoringCriterionRepository.countChecks(7)).thenReturn(0L);
+        when(scoringCriterionRepository.save(any(ScoringCriterion.class))).thenAnswer(call -> call.getArgument(0));
+
+        assertEquals(Boolean.TRUE, service.updateScoringCriterion(7, ManageScoringCriterionUseCase.UpsertScoringCriterionCommand
+            .builder().name("Routing").totalPoints(5.0).manual(true).build()).getManual());
     }
 
     @Test
@@ -219,5 +254,35 @@ class ManageScoringCriterionServiceTest {
         assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
         assertEquals(true, ex.getMessage().contains("Routing"));
         verify(scoringCriterionRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void anArchivedCompetitionsCriteriaLinksDoNotChange() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(
+            ScoringCompetition.builder().id(1).name("Final").archivedAt(java.time.Instant.now()).build()));
+
+        assertThrows(StateConflictException.class, () -> service.addScoringCriterionToCompetition(1, 2));
+        assertThrows(StateConflictException.class, () -> service.removeScoringCriterionFromCompetition(1, 2));
+        verify(competitionCriterionRepository, never()).linkCriterionToCompetition(any(), any());
+        verify(competitionCriterionRepository, never()).unlinkCriterionFromCompetition(any(), any());
+    }
+
+    @Test
+    void aCriterionOfAnArchivedOrDeletedCompetitionKeepsItsTotalAndStays() {
+        ScoringCriterion criterion = ScoringCriterion.builder().id(7).name("Routing").totalPoints(10.0).build();
+        when(scoringCriterionRepository.findById(7)).thenReturn(Optional.of(criterion));
+        when(scoringCriterionRepository.findArchivedOrDeletedCompetitionsLinking(7)).thenReturn(java.util.List.of(
+            new ScoringCriterionRepositoryPort.FrozenCompetition("Old Cup", null)));
+
+        assertThrows(StateConflictException.class, () -> service.updateScoringCriterion(7,
+            ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder().name("Routing").totalPoints(5.0).build()));
+        assertThrows(StateConflictException.class, () -> service.deleteScoringCriterion(7));
+
+        when(scoringCriterionRepository.findArchivedOrDeletedCompetitionsLinking(7)).thenReturn(java.util.List.of(
+            new ScoringCriterionRepositoryPort.FrozenCompetition("Gone Cup", java.time.Instant.parse("2026-12-01T10:00:00Z"))));
+        var ex = assertThrows(EntityInUseException.class, () -> service.deleteScoringCriterion(7));
+        assertEquals(true, ex.getMessage().contains("'Gone Cup'") && ex.getMessage().contains("2027-03-01"), ex.getMessage());
+        verify(scoringCriterionRepository, never()).deleteById(any());
+        verify(scoringCriterionRepository, never()).save(any());
     }
 }

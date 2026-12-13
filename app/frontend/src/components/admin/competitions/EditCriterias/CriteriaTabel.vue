@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
+import PaginationControls from '@/components/generic/PaginationControls.vue'
+import { useClientPaging } from '@/composables/useClientPaging'
+import { computed } from 'vue'
 
 import { ScoringCriterionResponse } from '@/services/api';
 // Import components
@@ -22,6 +26,9 @@ const props = defineProps({
     }
 })
 
+// Paged in the browser (spec 0014): the criteria endpoint returns the whole list.
+const paging = useClientPaging(computed(() => props.criterias))
+
 // Define emits
 const emit = defineEmits<{
     tableChanged: []
@@ -43,23 +50,23 @@ const onRemoveCriteria = () => {
 
 <template>
     <!-- Table -->
-    <table class="table table-striped mt-3">
+    <DataTable class="mt-3">
         <thead>
             <tr>
                 <th scope="col">ID</th>
                 <th scope="col">Name</th>
                 <th scope="col">Max Points</th>
                 <th scope="col" class="d-none d-lg-table-cell">Description</th>
-                <th scope="col" v-if="addActions">Actions</th>
+                <th scope="col" v-if="addActions"></th>
             </tr>
         </thead>
         <tbody>
-            <tr v-for="criteria in criterias" :key="criteria.id">
+            <tr v-for="criteria in paging.pageItems.value" :key="criteria.id">
                 <th scope="row">{{ criteria.id }}</th>
-                <td>{{ criteria.name }}</td>
+                <td>{{ criteria.name }} <span v-if="criteria.is_manual" class="badge text-bg-secondary">manual</span></td>
                 <td>{{ criteria.total_points }}</td>
                 <td class="d-none d-lg-table-cell">{{ criteria.description }}</td>
-                <td v-if="addActions">
+                <td v-if="addActions" class="text-end text-nowrap">
                     <addEditCriteria
                         buttonName=""
                         :modalId="'editCriteria' + criteria.id"
@@ -81,6 +88,10 @@ const onRemoveCriteria = () => {
                     />
                 </td>
             </tr>
+            <tr v-if="!criterias.length"><td :colspan="addActions ? 5 : 4" class="text-center text-muted">No criteria.</td></tr>
         </tbody>
-    </table>
+    </DataTable>
+    <PaginationControls :page="paging.page.value" :total-pages="paging.totalPages.value"
+                        :total-elements="paging.totalElements.value" :page-size="paging.pageSize.value"
+                        @go-to-page="paging.goToPage" @update:page-size="paging.pageSize.value = $event" />
 </template>

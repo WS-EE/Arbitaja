@@ -12,5 +12,10 @@ public enum CompetitionPermissionCode {
     VIEW_SCHOOLS,
     MANAGE_SCHOOLS,
     /** Only to decide whether a competition response shows the organizer's username (spec 0015). */
-    VIEW_USERS
+    VIEW_USERS,
+    // spec 0024: the competition lifecycle
+    ARCHIVE_COMPETITIONS,
+    UNARCHIVE_COMPETITIONS,
+    RESTORE_COMPETITIONS,
+    DELETE_SCORING_RESULTS
 }

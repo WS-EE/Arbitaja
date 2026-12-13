@@ -15,5 +15,9 @@
     <include file="db.changelog/migration/0005-rbac-5-hierarchy.xml"/>
     <include file="db.changelog/migration/0005-rbac-6-sod.xml"/>
     <include file="db.changelog/migration/0018-production-defaults.xml"/>
+    <include file="db.changelog/migration/0024-score-history-and-archiving.xml"/>
+    <include file="db.changelog/migration/0023-scoring-agents.xml"/>
+    <include file="db.changelog/migration/0030-agent-routing-and-competition-admin.xml"/>
+    <include file="db.changelog/migration/required-user-passwords.xml"/>
 
 </databaseChangeLog>

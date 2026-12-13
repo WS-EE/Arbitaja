@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
@@ -130,7 +131,7 @@ const formatDate = (value?: string) => value ? new Date(value).toLocaleDateStrin
         <button class="btn btn-sm btn-link px-0 mt-1" @click="createdSecret = ''">I have saved it</button>
       </div>
 
-      <table v-if="keys.length > 0" class="table table-sm align-middle">
+      <DataTable v-if="keys.length > 0">
         <thead>
           <tr>
             <th>Name</th>
@@ -163,7 +164,7 @@ const formatDate = (value?: string) => value ? new Date(value).toLocaleDateStrin
             </td>
           </tr>
         </tbody>
-      </table>
+      </DataTable>
       <p v-else class="text-muted small">No keys yet.</p>
 
       <form v-if="canCreate" class="row g-2 align-items-end" @submit.prevent="createKey">

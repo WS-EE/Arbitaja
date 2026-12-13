@@ -4,11 +4,14 @@ import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityExc
 import com.arbitaja.backend.competition.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException;
+import com.arbitaja.backend.competition.core.domain.exception.StateConflictException;
+import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.competition.core.domain.model.Competitor;
 import com.arbitaja.backend.competition.core.domain.model.CompetitorPersonalData;
 import com.arbitaja.backend.competition.core.domain.model.School;
 import com.arbitaja.backend.competition.core.port.in.competitor.ManageCompetitorUseCase;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
+import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.competitor.CompetitorRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort.UserIdentity;
@@ -29,6 +32,8 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
     private final CompetitorRepositoryPort competitorRepository;
     private final CompetitionMembershipPort competitionMembershipPort;
     private final CompetitorUserLinkGatewayPort userLink;
+    private final CompetitionRepositoryPort competitionRepository;
+    private final DeletedDataRetention retention;
 
     /**
      * Creates a competitor. A competitor who is also a user shares the user's personal data, so the
@@ -40,6 +45,11 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
     public Competitor createCompetitor(@NonNull UpsertCompetitorCommand command) {
         if (competitorRepository.existsByAlias(command.getAlias())) {
             throw DuplicateEntityException.competitorByAlias(command.getAlias());
+        }
+        if (command.getCompetitionId() != null) {
+            competitionRepository.findById(command.getCompetitionId())
+                .orElseThrow(() -> EntityNotFoundException.competition(command.getCompetitionId()))
+                .assertNotArchived();
         }
 
         Optional<UserIdentity> linkedUser;
@@ -188,6 +198,14 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
         if (competitorRepository.hasScoringHistory(id)) {
             throw EntityInUseException.competitorHasScores(id);
         }
+        // Spec 0024: an archived competition's competitors can't change; a deleted one keeps them until the purge.
+        competitionRepository.findArchivedOrDeletedOfCompetitor(id).stream().findFirst().ifPresent(use -> {
+            if (use.isDeleted()) {
+                throw EntityInUseException.competitorInDeletedCompetition(id, use.competitionName(),
+                    retention.purgeDateOf(use.deletedAt()));
+            }
+            throw StateConflictException.archived(use.competitionName());
+        });
         competitorRepository.deleteById(id);
     }
 
