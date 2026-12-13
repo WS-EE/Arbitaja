@@ -12,6 +12,7 @@ import userView from '@/views/userView.vue';
 const userProfileView = () => import('@/views/userViews/userProfileView.vue');
 
 const adminView = () => import('@/views/adminView.vue');
+const competitionAdminLayout = () => import('@/views/competitionAdmin/competitionAdminLayout.vue');
 
 import LoginPage from '@/components/login/LoginPage.vue';
 const SignupPage = () => import('@/components/login/SignupPage.vue');
@@ -24,11 +25,9 @@ const editUserProfile = () => import('@/views/adminViews/Users/editUserProfile.v
 
 const adminCompetitionsView = () => import('@/views/adminViews/competitions/adminCompetitionsView.vue');
 const competitionShow = () => import('@/views/competitionViews/competitionShow.vue');
+const competitionScoreChanges = () => import('@/views/competitionViews/competitionScoreChanges.vue');
 
 const addCompetitionView = () => import('@/views/adminViews/competitions/addCompetitionView.vue');
-const editCompetitionView = () => import('@/views/adminViews/competitions/editCompetitionView.vue');
-const editCompetitionCompetitorView = () => import('@/views/adminViews/competitions/editCompetitionCompetitorView.vue');
-const editCompetitionCriteriasView = () => import('@/views/adminViews/competitions/editCompetitionCriteriasView.vue');
 
 const adminRolesView = () => import('@/views/adminViews/roles/adminRolesView.vue');
 const editRolesView = () => import('@/views/adminViews/roles/editRolesView.vue');
@@ -40,10 +39,17 @@ const editCriteriaView = () => import('@/views/adminViews/criterias/editCriteria
 
 const addUserView = () => import('@/views/adminViews/Users/addUserView.vue');
 
+const competitionAdminListView = () => import('@/views/competitionAdmin/competitionAdminListView.vue');
+const competitionAdminView = () => import('@/views/competitionAdmin/competitionAdminView.vue');
+
 declare module 'vue-router' {
     interface RouteMeta {
         requiresAuth?: boolean
         requiresPrivilege?: string
+        /** The key, held globally or in at least one competition. */
+        requiresPrivilegeInAnyScope?: string
+        /** The key, held in the competition of the route's :id (or globally). */
+        requiresCompetitionPrivilege?: string
     }
 }
 
@@ -90,7 +96,37 @@ const router = createRouter({
                     name: 'userCompetitionShow',
                     component: competitionShow
                 },
+                {
+                    // Spec 0024: VIEW_SCORING_HISTORY in the competition, which the backend checks per request.
+                    path: '/competition/:id/score-changes',
+                    name: 'competitionScoreChanges',
+                    component: competitionScoreChanges,
+                    meta: { requiresAuth: true }
+                },
             ]
+        },
+        {
+            // Spec 0030: a competition's competitors, criteria, checks and agents, for organisers too. ACCESS_COMPETITION_ADMIN is
+            // scopable, unlike ACCESS_ADMIN_PANEL (decisions/0013.*, 0031.*), so this isn't under /admin/.
+            path: '/competition-admin/',
+            component: competitionAdminLayout,
+            meta: { requiresAuth: true },
+            children: [
+                {
+                    path: '',
+                    name: 'competitionAdminList',
+                    component: competitionAdminListView,
+                    meta: { requiresPrivilegeInAnyScope: 'ACCESS_COMPETITION_ADMIN' },
+                    // Admins have one list of competitions: Admin → Competitions.
+                    beforeEnter: () => (useUserStore().hasPrivilege('ACCESS_ADMIN_PANEL') ? '/admin/competitions' : true),
+                },
+                {
+                    path: ':id',
+                    name: 'competitionAdmin',
+                    component: competitionAdminView,
+                    meta: { requiresCompetitionPrivilege: 'ACCESS_COMPETITION_ADMIN' },
+                },
+            ],
         },
         {
             path: '/admin/',
@@ -108,25 +144,23 @@ const router = createRouter({
                     path: 'competition/',
                     name: 'adminShowCompetiton',
                     children: [
+                        // The admin copy of the competition page was the same page: send old links there.
                         {
                             path: 'get/:id',
-                            name: 'adminCompetitionShow',
-                            component: competitionShow
+                            redirect: to => `/competition/${to.params.id}`
                         },
+                        // Old addresses: the edit form and these editors are now tabs of the competition admin page.
                         {
                             path: 'edit/:id',
-                            name: 'editCompetition',
-                            component: editCompetitionView
+                            redirect: to => ({ path: `/competition-admin/${to.params.id}`, query: { tab: 'details' } })
                         },
-                        {  
+                        {
                             path: 'edit/competitors/:id',
-                            name: 'editCompetitionCompetitors',
-                            component: editCompetitionCompetitorView
+                            redirect: to => ({ path: `/competition-admin/${to.params.id}`, query: { tab: 'competitors' } })
                         },
-                        {  
+                        {
                             path: 'edit/criterias/:id',
-                            name: 'editCompetitionCriterias',
-                            component: editCompetitionCriteriasView
+                            redirect: to => ({ path: `/competition-admin/${to.params.id}`, query: { tab: 'criteria' } })
                         },
                         {
                             path: 'new',
@@ -234,9 +268,9 @@ const router = createRouter({
 router.beforeEach(async (to) => {
     const store = useUserStore()
 
-    const requiresAuth =
-        Boolean(to.meta.requiresAuth) ||
-        Boolean(to.meta.requiresPrivilege)
+    const requiresAuth = to.matched.some((record) => Boolean(record.meta.requiresAuth
+        || record.meta.requiresPrivilege || record.meta.requiresPrivilegeInAnyScope
+        || record.meta.requiresCompetitionPrivilege))
 
     if (requiresAuth) {
         await ensureAuthRehydrated({
@@ -255,8 +289,12 @@ router.beforeEach(async (to) => {
 
     // Every matched route's key counts: a child's meta replaces its parent's in to.meta, so
     // /admin/audit needs ACCESS_ADMIN_PANEL (parent) and VIEW_AUDIT_LOG (child).
-    const missingPrivilege = to.matched.some(
-        (record) => record.meta.requiresPrivilege && !store.hasPrivilege(record.meta.requiresPrivilege)
+    const competitionId = Number(to.params.id)
+    const missingPrivilege = to.matched.some((record) =>
+        (record.meta.requiresPrivilege && !store.hasPrivilege(record.meta.requiresPrivilege))
+        || (record.meta.requiresPrivilegeInAnyScope && !store.hasPrivilegeInAnyScope(record.meta.requiresPrivilegeInAnyScope))
+        || (record.meta.requiresCompetitionPrivilege
+            && !(Number.isInteger(competitionId) && store.hasPrivilege(record.meta.requiresCompetitionPrivilege, competitionId)))
     )
     if (missingPrivilege) {
         return {

@@ -32,7 +32,7 @@ import logo from '@/assets/media/logo.svg'
                             <RouterLink 
                             to="/admin/competitions" 
                             :class="[
-                                isLinkActive('/admin/competitions') 
+                                isLinkActive('/admin/competitions') || route.path.startsWith('/competition-admin')
                                     ? 'active-item' : '',
                                 'nav-link rounded text-center',
                             ]" 

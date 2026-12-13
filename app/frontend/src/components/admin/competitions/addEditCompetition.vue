@@ -20,7 +20,14 @@ const props = defineProps({
         type: Boolean,
         required: true,
     },
+    // The Details tab of the competition admin page (spec 0030): no heading, no competitor and criteria
+    // lists (they have their own tabs) and no Go Back.
+    embedded: {
+        type: Boolean,
+        default: false,
+    },
 })
+const emit = defineEmits<{ saved: [] }>()
 
 // Set empty ref variables
 const route = useRoute();
@@ -122,8 +129,10 @@ const getCompetitionById = async(id?: number) => {
             score_showtime.value = formatUtcToLocal(competition.value.score_showtime)
 
             // Get competition criteria
-            await getCriteriasByCompetition(competition_id);
-            await getCompetitorsByCompetition(competition_id);
+            if (!props.embedded) {
+                await getCriteriasByCompetition(competition_id);
+                await getCompetitorsByCompetition(competition_id);
+            }
         }
 
         if (!props.isEdit){
@@ -131,8 +140,8 @@ const getCompetitionById = async(id?: number) => {
             competition.value = {} as CompetitionResponse;
         }
 
-        // Get all users
-        // Try getting the Users
+        // Get all users. Without VIEW_USERS (an organiser editing their competition) the organizer stays as it is.
+        if (!userStore.hasPrivilege('VIEW_USERS')) return
         const response = await apiClient.users.list({ size: 500 })
         if (!response.success) {
             throw new Error(response.error.message || 'Unknown error');
@@ -176,9 +185,21 @@ const getCompetitorsByCompetition = async(competitionId?: number) => {
 }
 
 // actions on mount
+// Publishing stops agent scoring (spec 0023): warn while it is open, i.e. the competition has checks and
+// agent scoring isn't closed. Only checked for editors who may see the checks.
+const agentScoringOpen = ref(false)
+const loadAgentScoring = async () => {
+    if (!props.isEdit || !userStore.hasPrivilege('VIEW_SCORING_CHECKS', competition_id)) return
+    const [checks, status] = await Promise.all([
+        apiClient.scoring.checks.list(competition_id), apiClient.scoring.checks.runs(competition_id),
+    ])
+    agentScoringOpen.value = checks.success && checks.data.length > 0 && status.success && !status.data.agent_scoring_closed_at
+}
+
 onMounted(async () => {
     await getCompetitionById(competition_id);
     await loadOrganiserRole();
+    await loadAgentScoring();
 })
 
 // Change organizer
@@ -259,12 +280,13 @@ const saveComp = async() => {
           await assignOrganiserRole(response.data.id, payload.organizer_id)
           // Continue on the new competition's edit page, so saving again updates it
           // instead of creating a duplicate.
-          await router.replace('/admin/competition/edit/' + response.data.id)
+          await router.replace({ path: '/competition-admin/' + response.data.id, query: { tab: 'details' } })
           return
       }
 
         // Show success when everything is done
         showAlert('Successfully saved', 'success')
+        emit('saved')
     } catch(error) {
         // Throw console log error if fail
         showAlert('Something went wrong while saving.\n' + errorMessage(error), 'danger')
@@ -278,13 +300,15 @@ const saveComp = async() => {
         <PulseLoader/>
     </div>
     <div v-else class="container p-3 container-bottom">
-        <h1 class="">Competition</h1>
-        <p>
-            ID: <strong>{{ competition.id }}</strong> 
-            |
-            Name: <strong>{{ competition.name }}</strong></p>
-        <p></p>
-        <hr>
+        <template v-if="!embedded">
+            <h1 class="">Competition</h1>
+            <p>
+                ID: <strong>{{ competition.id }}</strong>
+                |
+                Name: <strong>{{ competition.name }}</strong></p>
+            <p></p>
+            <hr>
+        </template>
 
         <!-- Personal data start block -->
         <h5>Main data</h5>
@@ -374,6 +398,11 @@ const saveComp = async() => {
                 </div>
             </div>
         </div>
+        <div v-if="agentScoringOpen" class="alert alert-warning mt-2 mb-0 py-2 small">
+            Agent scoring is open. While the scores are published, agents' results are kept as runs but record no
+            scores; turning Publish Scores off again resumes agent scoring. Close agent scoring on the Agents tab first
+            if no more results should come in.
+        </div>
 
         <!-- Organizer data start block -->
         <h5 class="pt-3">Organizer</h5>
@@ -406,26 +435,26 @@ const saveComp = async() => {
             </div>
         </div>
         <!-- Competitors -->
-        <div class="row pt-3" v-if="isEdit">
+        <div class="row pt-3" v-if="isEdit && !embedded">
             <div class="col">
                 <h5 class="">Competitors</h5>
             </div>
             <div class="col">
                 <!-- Horizontal under breakpoint -->
-                <RouterLink :to="'/admin/competition/edit/competitors/' + competition.id" class="btn btn-outline-dark">Edit Competitors</RouterLink>
+                <RouterLink :to="{ path: '/competition-admin/' + competition.id, query: { tab: 'competitors' } }" class="btn btn-outline-dark">Edit Competitors</RouterLink>
             </div>
             <competitorTable :competitors="competitors" :addActions="false"/>
         </div>
         <!-- Criterias -->
         
-        <div class="row pt-3" v-if="isEdit">
+        <div class="row pt-3" v-if="isEdit && !embedded">
             <div class="col justify-content-center">
                 <h5 >Criteria</h5>
             </div>
             <div class="col">
                 <!-- Horizontal under breakpoint -->
                 <ul class="list-group list-group-horizontal">
-                    <RouterLink :to="'/admin/competition/edit/criterias/' + competition.id" class="btn btn-outline-dark">Edit Criteria</RouterLink>
+                    <RouterLink :to="{ path: '/competition-admin/' + competition.id, query: { tab: 'criteria' } }" class="btn btn-outline-dark">Edit Criteria</RouterLink>
                 </ul>       
             </div>
             <CriteriaTabel :criterias="criterias" :competition_id="competition.id"/>
@@ -436,6 +465,6 @@ const saveComp = async() => {
     <div class="container d-flex justify-content-end align-items-end pt-3 pb-4 mb-3">
         <button @click.prevent="saveComp()" class="btn btn-success me-3">Save<i class="ms-1 bi bi-floppy"></i></button>
         <button @click="discardChanges()" class="btn btn-outline-danger me-3">Discard<i class="ms-1 bi bi-trash"></i></button>
-        <button @click="router.back()" class="btn btn-outline-dark me-3">Go Back</button>
+        <button v-if="!embedded" @click="router.back()" class="btn btn-outline-dark me-3">Go Back</button>
     </div>
 </template>
