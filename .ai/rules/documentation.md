@@ -4,23 +4,13 @@ This file has no `paths:` frontmatter, so it loads in every session. Follow it f
 
 ## Where things live
 
-| Folder | What it holds | Loaded |
-| :--- | :--- | :--- |
-| `AGENTS.md` | project overview, commands, checks, how the agent docs load | always |
-| `.ai/rules/*.md` | how each area works today and the rules for changing it | when you touch files matching the rule's `paths:` |
-| `.ai/specs/` | what to build next: one file per feature or change; finished and dropped specs are in `.ai/specs/inactive/` | the `ready` and `in-progress` ones, before working in their area |
-| `.ai/decisions/` | why things are the way they are, and the risk of changing them; superseded records are in `.ai/decisions/inactive/` | the `accepted` ones a rule links to, before changing that area |
-| `.ai/skills/` | reusable workflows: formatting, diagrams, task lists, rules, review, security, quality check | when a skill's description fits the task |
-
-`.ai/` is the only source (`decisions/0009.*`). `.claude/` holds nothing but links for Claude Code: `CLAUDE.md` imports `AGENTS.md`, and `rules` and `skills` are symlinks to `.ai/`. Add and edit files in `.ai/` only. Rules stay `.md` files with `paths:` frontmatter, because that is the format Claude Code loads; see the `repository-rules-guide` skill.
-
-Specs and decision records are named `NNNN.status.short-name.md`. The status in the name tells you whether a file applies without opening it:
+`AGENTS.md` lists the folders and how they load. Specs and decision records are named `NNNN.status.short-name.md`:
 
 - **Applies:** decisions `accepted`; specs `ready` and `in-progress`.
-- **History only:** decisions `superseded`, and specs `done` and `dropped`. They live in the `inactive/` folder of `.ai/decisions/` and `.ai/specs/` (`decisions/0022.*`). Read these only to learn why something changed.
+- **History only:** decisions `superseded`, specs `done` and `dropped`, all in their folder's `inactive/` (`decisions/0022.*`).
 - **Not decided yet:** decisions `proposed`; specs `draft`.
 
-When a status changes, rename the file and update the folder's index; a spec that becomes `done` or `dropped`, or a decision that becomes `superseded`, also moves to its folder's `inactive/` (a reopened spec moves back). Refer to records by number (`decisions/0003.*`) so references survive the rename.
+When a status changes, rename the file, update the folder's index and move it in or out of `inactive/` (see `.ai/specs/README.md`, `.ai/decisions/README.md`). Refer to records by number (`decisions/0003.*`).
 
 ## `docs/` and `.ai/`: one place per fact
 
@@ -75,11 +65,4 @@ All Markdown here (`docs/`, `.ai/`, `AGENTS.md`, READMEs) follows the `markdown-
 
 ## Why these documentation rules exist
 
-These are decisions too. Change them only with the user's agreement.
-
-- **Agent docs live in `.ai/`, split into path-scoped rules, and `.claude/` only links to them** (`decisions/0009.*`, which supersedes `0001.*`): one source serves every agent tool, and Claude Code still loads only what matters for the files it touches. If a rule's `paths:` don't match the files it describes, or a `.claude/` link breaks, agents never see the rule, so check the globs when you move code and keep the links.
-- **Docs are updated in the same change as the code:** agents act on the docs without re-deriving everything. During the hexagonal refactor, stale docs (an old `api/v1/` endpoint value, the claim that `/health` needed a login) sent work in the wrong direction. Docs that lag behind the code cause wrong changes, not just confusion.
-- **Reference facts live once, in `docs/`, and rules link to them** (`decisions/0008.*`): both audiences read the same text, so it can't drift into two versions. The risk is that an agent misses a fact it no longer sees in a rule, which is why the area map above is in this always-loaded file.
-- **The status is in the file name:** an agent can see from `ls` which specs and decisions apply, without opening finished or superseded files and mistaking them for current rules.
-- **Inactive files move to `inactive/`** (`decisions/0022.*`): every `done` or `dropped` spec and every `superseded` decision moves there in the change that gives it that status, so the main folders list only what applies or is still to be decided. A decision replaced only in part stays `accepted` with `Partly superseded by:` until nothing of it applies. The two READMEs give a check that shows any file in the wrong folder.
-- **Reasons go in decision records, and a change against one asks the user first:** several behaviours here look wrong but are deliberate, such as deletes that refuse instead of cascading, or the protected `user` role. Without the reason, a future agent "fixes" them and brings back the bug or data loss they prevent. Asking the user turns a silent regression into an informed choice.
+These are decisions too; change them only with the user's agreement. Reasons and risks: `decisions/0008.*` (facts live once, in `docs/`), `0009.*` (`.ai/` with `.claude/` links), `0022.*` (`inactive/` folders), `0036.*` (small always-loaded docs, docs change with code, status in names, asking before going against a decision).
