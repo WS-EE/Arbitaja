@@ -16,7 +16,7 @@ class ScoringCriterionWebMapperTest {
     @Test
     void toCommandCopiesAllFields() {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            "speed", "desc", true, 10.0, false, "expected", false, 1, 5, 6, 7
+            "speed", "desc", true, 10.0, "expected", 1, 7
         );
 
         ManageScoringCriterionUseCase.UpsertScoringCriterionCommand command = mapper.toCommand(request);
@@ -26,17 +26,15 @@ class ScoringCriterionWebMapperTest {
         assertTrue(command.getManual());
         assertEquals(10.0, command.getTotalPoints());
         assertEquals(7, command.getCompetitionId());
-        assertEquals(6, command.getCriteriaTemplateId());
-        assertEquals(5, command.getScoringHostId());
     }
 
     @Test
     void toResponseCopiesAllFields() {
         ScoringCriterion criterion = ScoringCriterion.builder()
             .id(1).name("speed").description("desc")
-            .manual(true).totalPoints(10.0).generalized(false)
-            .expectedResult("expected").template(false)
-            .visibilityLevel(2).scoringHostId(3).criteriaTemplateId(4)
+            .manual(true).totalPoints(10.0)
+            .expectedResult("expected")
+            .visibilityLevel(2)
             .build();
 
         ScoringCriterionResponse response = mapper.toResponse(criterion);

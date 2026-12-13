@@ -47,6 +47,11 @@ public class ScoringCriterionPersistenceAdapter implements ScoringCriterionRepos
     }
 
     @Override
+    public long countChecks(@NonNull Integer id) {
+        return scoringCriterionRepository.countChecksForCriterion(id);
+    }
+
+    @Override
     public void deleteById(@NonNull Integer id) {
         scoringCriterionRepository.deleteCompetitionLinks(id);
         scoringCriterionRepository.deleteById(id);
@@ -57,6 +62,13 @@ public class ScoringCriterionPersistenceAdapter implements ScoringCriterionRepos
         return scoringCriterionRepository.findHighestCurrentScore(criterionId).stream()
             .findFirst()
             .map(row -> new RecordedScore(((Number) row[0]).doubleValue(), (String) row[1]));
+    }
+
+    @Override
+    public List<FrozenCompetition> findArchivedOrDeletedCompetitionsLinking(@NonNull Integer criterionId) {
+        return scoringCriterionRepository.findArchivedOrDeletedCompetitionsLinking(criterionId).stream()
+            .map(row -> new FrozenCompetition((String) row[0], NativeValues.instant(row[1])))
+            .toList();
     }
 
     @Override

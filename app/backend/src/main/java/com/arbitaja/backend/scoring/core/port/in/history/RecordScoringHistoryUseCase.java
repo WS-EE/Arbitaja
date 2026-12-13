@@ -9,11 +9,18 @@ import lombok.NonNull;
 import lombok.Setter;
 
 /**
- * Input port for adding scoring history entries.
+ * Input port for adding scoring history entries: with a personal API key, or with the Add score form
+ * (spec 0024). Both follow the same rules.
  */
 public interface RecordScoringHistoryUseCase {
 
     ScoringHistoryEntry recordScore(@NonNull RecordScoringCommand command);
+
+    /**
+     * The Add score form (spec 0024): the logged-in user's score at the server's time, by exactly the rules of
+     * {@link #recordScore}. The permission is checked by the endpoint, in the competition.
+     */
+    ScoringHistoryEntry recordScoreInApp(@NonNull AddScoreInAppCommand command);
 
     @Getter
     @Setter
@@ -36,5 +43,10 @@ public interface RecordScoringHistoryUseCase {
         private String recordedByUsername;
         /** The competition the key is limited to, or null. */
         private Integer competitionLimit;
+    }
+
+    @Builder
+    record AddScoreInAppCommand(@NonNull Integer competitionId, @NonNull Integer competitorId,
+                                @NonNull Integer criterionId, @NonNull Double points, @NonNull String username) {
     }
 }

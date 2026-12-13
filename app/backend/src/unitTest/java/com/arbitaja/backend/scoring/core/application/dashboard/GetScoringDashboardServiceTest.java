@@ -11,6 +11,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
+import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringDashboardQueryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
@@ -45,6 +46,9 @@ class GetScoringDashboardServiceTest {
 
     @Mock
     private ScoringDashboardQueryPort scoringDashboardQuery;
+
+    @Mock
+    private CheckSetupRepositoryPort checkSetup;
 
     @InjectMocks
     private GetScoringDashboardService service;
@@ -168,6 +172,63 @@ class GetScoringDashboardServiceTest {
         verify(scoringDashboardQuery).findHistoryForCompetition(1, END);
         verify(scoringDashboardQuery).findLatestPerCompetitorAndCriterion(1, END);
         verify(scoringDashboardQuery).findLatestPerCriterionForCompetitor(1, 10, END);
+    }
+
+    @Test
+    void withChecksAndAgentScoringOpenThereIsNoCutoffForViewersWhoSeeUnpublished() {
+        // Spec 0023: agents record after the end time until closed, so the chart runs to the present.
+        ScoringCompetition competition = unpublished();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(checkSetup.competitionHasChecks(1)).thenReturn(true);
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, Timestamp.from(Instant.parse("9999-12-31T00:00:00Z")));
+    }
+
+    @Test
+    void withChecksTheCutoffIsTheLaterOfTheEndAndTheCloseTime() {
+        ScoringCompetition competition = unpublished();
+        Instant closed = END.toInstant().plusSeconds(3600);
+        competition.setAgentScoringClosedAt(closed);
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(checkSetup.competitionHasChecks(1)).thenReturn(true);
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+        when(competitorLookup.findById(10)).thenReturn(Optional.of(competitor(10, "alice")));
+        when(competitionCriterionRepository.findCriteriaForCompetition(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+        service.getCriteriaResultsForCompetition(1, true);
+        service.getCriteriaResultsForCompetitor(1, 10, true);
+
+        Timestamp cutoff = Timestamp.from(closed);
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, cutoff);
+        verify(scoringDashboardQuery).findLatestPerCompetitorAndCriterion(1, cutoff);
+        verify(scoringDashboardQuery).findLatestPerCriterionForCompetitor(1, 10, cutoff);
+    }
+
+    @Test
+    void withChecksClosedBeforeTheEndTheCutoffIsTheEnd() {
+        ScoringCompetition competition = unpublished();
+        competition.setAgentScoringClosedAt(END.toInstant().minusSeconds(60));
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(competition));
+        when(checkSetup.competitionHasChecks(1)).thenReturn(true);
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+
+        service.getDashboard(1, true);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, END);
+    }
+
+    @Test
+    void withChecksThePublicStillStopsAtTheShowtime() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(unpublished()));
+        when(competitorLookup.findByCompetitionId(1)).thenReturn(List.of());
+
+        service.getDashboard(1, false);
+
+        verify(scoringDashboardQuery).findHistoryForCompetition(1, SHOWTIME);
     }
 
     @Test

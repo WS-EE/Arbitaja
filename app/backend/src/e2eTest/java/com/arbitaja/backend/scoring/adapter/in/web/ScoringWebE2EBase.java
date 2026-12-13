@@ -53,7 +53,7 @@ public abstract class ScoringWebE2EBase {
 
     protected Integer createCriterionLinkedToCompetition(int competitionId, double totalPoints) throws Exception {
         ScoringCriterionUpsertRequest request = new ScoringCriterionUpsertRequest(
-            unique("crit"), "desc", true, totalPoints, false, "expected", false, 0, null, null, competitionId
+            unique("crit"), "desc", true, totalPoints, "expected", 0, competitionId
         );
 
         MvcResult result = mockMvc.perform(post("/v2/scoring/criteria")

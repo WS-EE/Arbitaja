@@ -5,6 +5,7 @@ import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,11 @@ public interface ScoringCriterionRepositoryPort {
     boolean hasScoringHistory(@NonNull Integer id);
 
     /**
+     * @return how many scoring checks (spec 0023), in any competition, test the criterion
+     */
+    long countChecks(@NonNull Integer id);
+
+    /**
      * Deletes the criterion and its links to competitions.
      */
     void deleteById(@NonNull Integer id);
@@ -38,5 +44,15 @@ public interface ScoringCriterionRepositoryPort {
     Optional<RecordedScore> findHighestCurrentScore(@NonNull Integer criterionId);
 
     record RecordedScore(double points, String competitionName) {
+    }
+
+    /** Archived and deleted competitions that link the criterion, deleted ones first (spec 0024). */
+    List<FrozenCompetition> findArchivedOrDeletedCompetitionsLinking(@NonNull Integer criterionId);
+
+    record FrozenCompetition(String name, Instant deletedAt) {
+
+        public boolean isDeleted() {
+            return deletedAt != null;
+        }
     }
 }

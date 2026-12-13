@@ -22,4 +22,16 @@ public class ForbiddenException extends DomainException {
     public static ForbiddenException scoresNotPublished() {
         return new ForbiddenException("Scores are not published yet");
     }
+
+    public static ForbiddenException notAnAgent() {
+        return new ForbiddenException("This key belongs to no scoring agent of its competition");
+    }
+
+    public static ForbiddenException agentDisabled(String name) {
+        return new ForbiddenException("Scoring agent '" + name + "' is disabled");
+    }
+
+    public static ForbiddenException addressNotAllowed(String name, String address) {
+        return new ForbiddenException("Scoring agent '" + name + "' doesn't accept calls from " + address);
+    }
 }

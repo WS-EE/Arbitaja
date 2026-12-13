@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Objects;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -49,6 +50,19 @@ public class ScoringCompetitionJpaEntity {
 
     @Column(name = "publish_scores")
     private Boolean publishScores;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    /** Deleted competitions are hidden from scoring (spec 0024). */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    @Column(name = "agent_scoring_closed_at")
+    private Instant agentScoringClosedAt;
+
+    @Column(name = "agent_scoring_closed_by_user_id")
+    private Integer agentScoringClosedByUserId;
 
     @Override
     public final boolean equals(Object o) {

@@ -57,4 +57,18 @@ public interface ScoringHistoryJpaRepository extends JpaRepository<ScoringHistor
         @Param("cutoff") Timestamp cutoff
     );
 
+    boolean existsByReplacesId(Integer replacesId);
+
+    /** The row that counts for a competitor and criterion: the latest that no correction replaced. */
+    @Query(value = """
+        SELECT sh.* FROM scoring_history sh
+        WHERE sh.competition_id = :competitionId AND sh.competitor_id = :competitorId
+          AND sh.scoring_criteria_id = :criterionId
+          AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)
+        ORDER BY sh.created_at DESC, sh.id DESC
+        LIMIT 1
+        """, nativeQuery = true)
+    List<ScoringHistoryJpaEntity> findCurrent(@Param("competitionId") Integer competitionId,
+                                              @Param("competitorId") Integer competitorId,
+                                              @Param("criterionId") Integer criterionId);
 }
