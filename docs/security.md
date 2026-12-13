@@ -64,7 +64,7 @@ The production site is same-origin (the frontend and `/api` are served from one 
 
 Known vulnerabilities in the libraries and images are found three ways:
 
-- **Dependabot** (`.github/dependabot.yml`) checks Maven, npm, Go modules, GitHub Actions and the Docker images every Monday and opens grouped pull requests against `devel`. For images it skips versions our policy rules out (non-LTS Java and Node, nginx mainline, PostgreSQL majors); for the other ecosystems it skips nothing but TypeScript majors, so no security update is held back. Its security alerts are on GitHub under **Security → Dependabot**; they are turned on, and changing that, or letting Dependabot open security pull requests, needs a repository admin.
+- **Dependabot** (`.github/dependabot.yml`) checks Maven, npm, Go modules, GitHub Actions and the Docker images every Monday and opens grouped pull requests against `devel`. For images it skips versions our policy rules out (non-LTS Java and Node, nginx mainline, PostgreSQL majors); for the other ecosystems it skips nothing but TypeScript majors, so no security update is held back. Its security alerts are on GitHub under **Security → Dependabot**; they are turned on, and so are Dependabot security updates, which open a pull request against `main` for a vulnerable Maven, npm, Go or Actions dependency. Changing either needs a repository admin.
 - `npm audit` in `app/frontend` lists vulnerable npm packages; `npm audit fix` updates the lockfile.
 - A scanner that reads the lockfiles, such as OSV-Scanner or OWASP dependency-check, covers the backend too.
 

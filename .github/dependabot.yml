@@ -1,4 +1,4 @@
-# Dependency update pull requests (spec 0025). Security alerts are a repository setting and are on.
+# Dependency update pull requests (spec 0025). Security alerts and security updates are repository settings and are on.
 # Only the docker entry ignores versions: for maven, npm and gomod an ignore rule would also hold back
 # security updates, so the only one there is the TypeScript major below.
 # Pull requests go to devel, the integration branch. Patch and minor updates arrive as one pull
