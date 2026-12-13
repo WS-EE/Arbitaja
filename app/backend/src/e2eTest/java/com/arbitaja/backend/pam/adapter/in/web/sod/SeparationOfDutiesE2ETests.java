@@ -119,8 +119,11 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
         mockMvc.perform(get("/v2/sod-constraints")).andExpect(status().isOk());
         fixture.noRolesUser();
         mockMvc.perform(get("/v2/sod-constraints").with(user(E2EFixture.NO_ROLES_USER))).andExpect(status().isForbidden());
+        // A valid body: validation answers 400 before the permission check.
         mockMvc.perform(post("/v2/sod-constraints").with(user(E2EFixture.NO_ROLES_USER))
-                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("name", unique("forbidden"), "kind", "static",
+                    "cardinality", 2, "role_ids", List.of(roleId("judge"), roleId("scorer"))))))
             .andExpect(status().isForbidden());
     }
 
@@ -155,5 +158,19 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
             .andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("id").asInt();
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aSetWithoutANameIsRefusedWithAFieldMessage() throws Exception {
+        int first = createRole("noname_a", "VIEW_SCHOOLS");
+        int second = createRole("noname_b", "VIEW_SIGNUPS");
+
+        mockMvc.perform(post("/v2/sod-constraints").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("kind", "static", "cardinality", 2,
+                    "role_ids", List.of(first, second)))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("Invalid input"))
+            .andExpect(jsonPath("$.message").value("name: must not be null"));
     }
 }

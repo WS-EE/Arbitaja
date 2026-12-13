@@ -3,7 +3,7 @@ import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
+import { apiClient, ScoringCriterionUpsertRequest, ensureOk } from '@/services/api';
 
 const router = useRouter();
 
@@ -17,7 +17,7 @@ const form = ref<ScoringCriterionUpsertRequest>({
 const submit = async () => {
     try {
         const response = await apiClient.scoring.criteria.create(form.value);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('Criteria "' + form.value.name + '" created successfully.', 'success');
         setTimeout(() => router.push('/admin/criteria'), 1000);
     } catch (e) {

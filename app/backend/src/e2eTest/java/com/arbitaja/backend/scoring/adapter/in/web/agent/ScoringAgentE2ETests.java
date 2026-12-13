@@ -450,6 +450,31 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
     }
 
     @Test
+    void anAgentsAccountIsChangedOnlyThroughItsAgent() throws Exception {
+        String username = "agent-" + competitionId + "-lab";
+        int userId = jdbc.queryForObject("SELECT id FROM \"user\" WHERE username = ?", Integer.class, username);
+        String competitionName = jdbc.queryForObject("SELECT name FROM competition WHERE id = ?", String.class,
+            competitionId);
+        String account = "User '" + username + "' is the account of scoring agent 'lab' in competition '"
+            + competitionName + "'.";
+
+        mockMvc.perform(delete("/v2/user/{id}", userId))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(account + " Delete the agent on the competition admin page instead."));
+        mockMvc.perform(put("/v2/user/{id}", userId).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("username", unique("renamed"), "full_name", "Agent", "email", username + "@agents.invalid"))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(account + " Rename the agent instead."));
+        mockMvc.perform(put("/v2/user/{id}", userId).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("username", username, "full_name", "Lab agent", "email", username + "@agents.invalid"))))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(delete(BASE + "/checks/{id}", competitionId, checkId)).andExpect(status().isOk());
+        mockMvc.perform(delete(BASE + "/agents/{id}", competitionId, agentId)).andExpect(status().isOk());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM \"user\" WHERE id = ?", Integer.class, userId));
+    }
+
+    @Test
     void aCompetitionWithOnlyCheckSetupCanBeDeleted() throws Exception {
         mockMvc.perform(delete(BASE + "/checks/{id}", competitionId, checkId)).andExpect(status().isOk());
         mockMvc.perform(delete(BASE + "/agents/{id}", competitionId, agentId)).andExpect(status().isOk());
@@ -720,5 +745,116 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
         mockMvc.perform(get(BASE + "/agents", competitionId))
             .andExpect(jsonPath("$[0].keys[0].key_prefix").exists())
             .andExpect(jsonPath("$[0].keys[*].key").value(not(hasItem(agentKey))));
+    }
+
+    // Spec 0035
+
+    private Map<String, Object> outcomeWithRun(String outcome, UUID runId, String stderr) {
+        return Map.of("run_id", runId.toString(), "check_id", checkId, "competitor_id", competitorId,
+            "started_at", Instant.now().toString(), "duration_ms", 120, "outcome", outcome,
+            "stdout", "team7\n", "stderr", stderr);
+    }
+
+    /** A user who holds only these keys, globally, through a new role. */
+    private String userWithOnly(String... keys) {
+        fixture.noRolesUser();
+        Integer roleId = jdbc.queryForObject(
+            "INSERT INTO role (name, is_system, assignable_scope) VALUES (?, false, 'global') RETURNING id",
+            Integer.class, unique("only"));
+        for (String key : keys) {
+            jdbc.update("INSERT INTO role_permission (role_id, permission_id) SELECT ?, id FROM permission WHERE key = ?",
+                roleId, key);
+        }
+        jdbc.update("INSERT INTO user_role (user_id, role_id) SELECT id, ? FROM \"user\" WHERE username = ?",
+            roleId, E2EFixture.NO_ROLES_USER);
+        return E2EFixture.NO_ROLES_USER;
+    }
+
+    @Test
+    void anAgentScoreKeepsItsRunAndTheChecksTabShowsTheRecordedScore() throws Exception {
+        UUID first = UUID.randomUUID();
+        report(List.of(outcomeWithRun("pass", first, "warning: slow\n"))).andExpect(status().isOk());
+        Map<String, Object> row = jdbc.queryForMap("""
+            SELECT id, result, result_stderr, check_run_id FROM scoring_history
+            WHERE scoring_check_id = ? ORDER BY id DESC LIMIT 1""", checkId);
+        assertEquals("team7\n", row.get("result"));
+        assertEquals("warning: slow\n", row.get("result_stderr"));
+        assertEquals(first, row.get("check_run_id"));
+
+        // The judge sets 1 point from the run on screen; the run said 2.
+        mockMvc.perform(put(BASE + "/competitor/{competitorId}/criteria/{criterionId}/hold", competitionId,
+                competitorId, criterionId).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("points", 1.0, "run_id", first.toString(), "reason", "wrong page"))))
+            .andExpect(status().isOk());
+        Map<String, Object> held = jdbc.queryForMap("""
+            SELECT result, check_run_id, reason FROM scoring_history
+            WHERE competition_id = ? AND competitor_id = ? AND scoring_criteria_id = ? ORDER BY id DESC LIMIT 1""",
+            competitionId, competitorId, criterionId);
+        assertEquals("team7\n", held.get("result"));
+        assertEquals(first, held.get("check_run_id"));
+        assertEquals("wrong page", held.get("reason"));
+
+        mockMvc.perform(get(BASE + "/check-runs", competitionId))
+            .andExpect(jsonPath("$.runs[0].points").value(2.0))
+            .andExpect(jsonPath("$.scores[?(@.criterion_id == " + criterionId + ")].points").value(hasItem(1.0)))
+            .andExpect(jsonPath("$.scores[?(@.criterion_id == " + criterionId + ")].recorded_by").value(hasItem("admin")));
+
+        // A newer run arrives (held, so it records nothing); Set points for the old one is refused.
+        report(List.of(outcomeWithRun("fail", UUID.randomUUID(), ""))).andExpect(status().isOk());
+        mockMvc.perform(put(BASE + "/competitor/{competitorId}/criteria/{criterionId}/hold", competitionId,
+                competitorId, criterionId).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("points", 1.5, "run_id", first.toString()))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(
+                "A newer run arrived for this check. Look at its output and set the points again."));
+    }
+
+    @Test
+    void theChecksTabShowsScoresOnlyToViewersOfTheHistory() throws Exception {
+        reportOne("pass");
+        String viewer = userWithOnly("VIEW_SCORING_CHECKS");
+
+        mockMvc.perform(get(BASE + "/check-runs", competitionId)
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(viewer)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.runs[0].points").value(2.0))
+            .andExpect(jsonPath("$.scores").doesNotExist());
+    }
+
+    @Test
+    void aCorrectionShowsTheAgentsOutputAndTheOutputNeedsTheChecksKey() throws Exception {
+        report(List.of(outcomeWithRun("pass", UUID.randomUUID(), "stderr line"))).andExpect(status().isOk());
+        int agentRow = jdbc.queryForObject("SELECT id FROM scoring_history WHERE scoring_check_id = ? ORDER BY id DESC LIMIT 1",
+            Integer.class, checkId);
+        int correction = idOf(mockMvc.perform(post("/v2/scoring/history/competition/{c}/{id}/corrections",
+                competitionId, agentRow).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("points", 1.0, "reason", "partly works"))))
+            .andExpect(status().isCreated()));
+
+        mockMvc.perform(get("/v2/scoring/history/competition/{c}", competitionId).param("criteria_id", String.valueOf(criterionId)))
+            .andExpect(jsonPath("$.content[?(@.id == " + correction + ")].output_score_id").value(hasItem(agentRow)))
+            .andExpect(jsonPath("$.content[?(@.id == " + correction + ")].reason").value(hasItem("partly works")));
+        mockMvc.perform(get("/v2/scoring/history/competition/{c}/{id}/output", competitionId, correction))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.based_on_score_id").value(agentRow))
+            .andExpect(jsonPath("$.stdout").value("team7\n"))
+            .andExpect(jsonPath("$.stderr").value("stderr line"))
+            .andExpect(jsonPath("$.stderr_stored").value(true));
+
+        // Deleting and restoring keep the output.
+        mockMvc.perform(delete("/v2/scoring/history/competition/{c}/{id}", competitionId, correction))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/v2/scoring/history/competition/{c}/{id}/output", competitionId, correction))
+            .andExpect(jsonPath("$.stderr").value("stderr line"));
+        mockMvc.perform(post("/v2/scoring/history/competition/{c}/restore", competitionId)
+                .contentType(MediaType.APPLICATION_JSON).content(json(Map.of("ids", List.of(correction)))))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/v2/scoring/history/competition/{c}/{id}/output", competitionId, agentRow))
+            .andExpect(jsonPath("$.stderr").value("stderr line"));
+
+        String historyOnly = userWithOnly("VIEW_SCORING_HISTORY");
+        mockMvc.perform(get("/v2/scoring/history/competition/{c}/{id}/output", competitionId, correction)
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(historyOnly)))
+            .andExpect(status().isForbidden());
     }
 }

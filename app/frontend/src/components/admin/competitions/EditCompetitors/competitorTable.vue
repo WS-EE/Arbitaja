@@ -59,7 +59,7 @@ const onEditCompetitor = () => {
         <tbody>
             <tr v-for="competitor in paging.pageItems.value" :key="competitor.id">
                 <th scope="row">{{ competitor.id }}</th>
-                <td>{{ competitor.alias }}</td>
+                <td>{{ competitor.alias }} <span v-if="competitor.user" class="badge text-bg-info ms-1" :title="'Linked to user ' + competitor.user.username">{{ competitor.user.username }}</span></td>
                 <td>{{ competitor.personal_data?.full_name }}</td>
                 <td class="d-none d-lg-table-cell">{{ competitor.personal_data?.email }}</td>
                 <td class="d-none d-md-table-cell">{{ competitor.personal_data?.school?.name }}</td>

@@ -2,6 +2,9 @@ package com.arbitaja.backend.competition.adapter.util;
 
 import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.request.CompetitorUpsertRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response.CompetitorResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response.CompetitorUserLinkPreviewResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competitor.dto.response.PossibleUserResponse;
+import com.arbitaja.backend.competition.core.port.in.competitor.GetCompetitorUseCase;
 import com.arbitaja.backend.competition.core.domain.model.Competitor;
 import com.arbitaja.backend.competition.core.domain.model.CompetitorPersonalData;
 import com.arbitaja.backend.competition.core.port.in.competitor.ManageCompetitorUseCase;
@@ -14,12 +17,11 @@ public class CompetitorWebMapper {
         return ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
             .alias(request.alias())
             .publicDisplayNameType(request.publicDisplayNameType())
-            .personalDataId(request.personalDataId())
             .fullName(request.fullName())
             .email(request.email())
             .schoolId(request.schoolId())
             .competitionId(request.competitionId())
-            .linkToUser(Boolean.TRUE.equals(request.linkToUser()))
+            .userId(request.userId())
             .build();
     }
 
@@ -41,8 +43,23 @@ public class CompetitorWebMapper {
             competitor.getId(),
             competitor.getAlias(),
             competitor.getPublicDisplayNameType(),
-            personalData
+            personalData,
+            competitor.isLinked() ? new CompetitorResponse.LinkedUser(competitor.getUserId(), competitor.getUsername()) : null
         );
     }
-}
 
+    public CompetitorUserLinkPreviewResponse toResponse(ManageCompetitorUseCase.LinkPreview preview) {
+        return new CompetitorUserLinkPreviewResponse(preview.competitorId(), preview.alias(), toPerson(preview.competitor()),
+            preview.userId(), preview.username(), toPerson(preview.user()), preview.differingFields(),
+            preview.keptInCompetitions());
+    }
+
+    public PossibleUserResponse toResponse(GetCompetitorUseCase.PossibleUser user) {
+        return new PossibleUserResponse(user.id(), user.username(), user.fullName(), user.email());
+    }
+
+    private static CompetitorUserLinkPreviewResponse.Person toPerson(ManageCompetitorUseCase.PersonData person) {
+        return new CompetitorUserLinkPreviewResponse.Person(person.fullName(), person.email(), person.schoolId(),
+            person.schoolName());
+    }
+}

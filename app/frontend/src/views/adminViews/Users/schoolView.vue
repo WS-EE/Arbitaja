@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
-import { apiClient } from '@/services/api';
+import { apiClient, ensureOk } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { SchoolResponse } from '@/services/api';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
@@ -20,7 +21,7 @@ const createSchool = async () => {
     try {
         if (!newSchoolName.value.trim()) return;
         const response = await apiClient.schools.create({ name: newSchoolName.value.trim() });
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('School "' + newSchoolName.value + '" created.', 'success');
         newSchoolName.value = '';
         await load();
@@ -43,7 +44,7 @@ const saveSchoolEdit = async () => {
         if (editSchoolId.value === undefined) throw new Error('No school selected');
         if (!editSchoolName.value.trim()) return;
         const response = await apiClient.schools.update(editSchoolId.value, { name: editSchoolName.value.trim() });
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('School updated.', 'success');
         editSchoolId.value = undefined;
         editSchoolName.value = '';
@@ -57,16 +58,21 @@ const saveSchoolEdit = async () => {
 const deleteSchoolId = ref<number | undefined>();
 const deleteSchoolName = ref<string | undefined>();
 
-const setSchoolToDelete = (id?: number, name?: string) => {
+const setSchoolToDelete = async (id?: number, name?: string) => {
     deleteSchoolId.value = id;
     deleteSchoolName.value = name;
+    if (await confirm({ title: 'Delete the school', message: `Delete the school "${name}" (ID: ${id}) for good?`, confirmLabel: 'Delete', variant: 'danger' })) {
+        await deleteSchool();
+    } else {
+        deleteSchoolId.value = undefined; deleteSchoolName.value = undefined;
+    }
 };
 
 const deleteSchool = async () => {
     try {
         if (deleteSchoolId.value === undefined) throw new Error('No school selected');
         const response = await apiClient.schools.remove(deleteSchoolId.value);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('School "' + deleteSchoolName.value + '" deleted.', 'success');
         await load();
     } catch (e) {
@@ -132,8 +138,6 @@ onMounted(() => load());
                             <button
                                 @click.prevent="setSchoolToDelete(school.id, school.name)"
                                 type="button"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteSchoolModal"
                                 class="btn btn-danger btn-sm"
                             >Delete</button>
                         </td>
@@ -193,22 +197,4 @@ onMounted(() => load());
         </div>
     </div>
 
-    <!-- Delete School Modal -->
-    <div class="modal fade" id="deleteSchoolModal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Delete School?</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    You are about to permanently delete <strong>{{ deleteSchoolName }}</strong> (ID: {{ deleteSchoolId }}).
-                </div>
-                <div class="modal-footer">
-                    <button @click.prevent="deleteSchool()" type="button" class="btn btn-danger" data-bs-dismiss="modal">Delete</button>
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </template>

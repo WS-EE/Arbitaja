@@ -3,6 +3,7 @@ package com.arbitaja.backend.pam.core.domain.model;
 import lombok.*;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 
 /**
  * Domain entity representing personal data of a user or competitor.
@@ -31,12 +32,13 @@ public class PersonalData {
     /**
      * Factory method to create new PersonalData
      */
-    public static PersonalData createNew(@NonNull String fullName, @NonNull String email, School school) {
+    public static PersonalData createNew(@NonNull String fullName, @NonNull String email, School school,
+                                         @NonNull Instant at) {
         return PersonalData.builder()
             .fullName(fullName)
             .email(email)
             .school(school)
-            .createdAt(new Timestamp(System.currentTimeMillis()))
+            .createdAt(Timestamp.from(at))
             .build();
     }
 }

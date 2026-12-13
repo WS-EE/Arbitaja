@@ -334,8 +334,7 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
     @Test
     void someoneCompetingSeesNoHistoryOrChecksThereEvenAsAdmin() throws Exception {
         int userId = fixture.noRolesUser();
-        jdbc.update("UPDATE \"user\" SET personal_data_id = (SELECT personal_data_id FROM competitor WHERE id = ?) "
-            + "WHERE id = ?", competitorId, userId);
+        jdbc.update("UPDATE competitor SET user_id = ? WHERE id = ?", userId, competitorId);
         jdbc.update("INSERT INTO user_role (user_id, role_id) SELECT ?, id FROM role WHERE name = 'admin'", userId);
         var competing = user(E2EFixture.NO_ROLES_USER);
 
@@ -387,5 +386,30 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
             org.assertj.core.api.Assertions.assertThat(competitor.path("is_manual").isMissingNode()
                 || competitor.get("is_manual").isNull()).isTrue();
         }
+    }
+
+    @Test
+    void reasonsShowOnTheRowsAndInScoreChanges() throws Exception {
+        int id = addAndGetId(4);
+        String deleted = mockMvc.perform(delete(BASE + "/{id}", competitionId, id).param("reason", " sent twice "))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String batchId = objectMapper.readTree(deleted).get("batch_id").asText();
+
+        mockMvc.perform(get(BASE, competitionId).param("deleted", "true").param("batch_id", batchId))
+            .andExpect(jsonPath("$.content[0].deletion_reason").value("sent twice"));
+        mockMvc.perform(post(BASE + "/restore", competitionId).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("ids", List.of(id), "reason", "it was right"))))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get(BASE + "/changes", competitionId))
+            .andExpect(jsonPath("$.content[?(@.kind == 'DELETED')].reason").value(hasItem("sent twice")))
+            .andExpect(jsonPath("$.content[?(@.kind == 'RESTORED')].reason").value(hasItem("it was right")));
+        assertEquals(1, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM audit_event WHERE competition_id = ? AND action = 'SCORES_RESTORED'
+              AND details ->> 'reason' = 'it was right'""", Integer.class, competitionId));
+
+        mockMvc.perform(delete(BASE + "/{id}", competitionId, id).param("reason", "x".repeat(501)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("reason: at most 500 characters"));
     }
 }

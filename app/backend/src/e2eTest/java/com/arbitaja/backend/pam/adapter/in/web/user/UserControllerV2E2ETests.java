@@ -8,12 +8,16 @@ import com.arbitaja.backend.pam.adapter.in.web.user.dto.request.OverwriteUserRol
 import com.arbitaja.backend.pam.adapter.in.web.user.dto.request.UpdateUserRequest;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserJpaEntity;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,6 +32,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class UserControllerV2E2ETests extends PamWebE2EBase {
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private Environment environment;
 
     @Test
     @WithMockUser(username = "admin")
@@ -148,5 +158,23 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
         UserJpaEntity changed = userJpaRepository.findById(created.id()).orElseThrow();
         assertTrue(passwordEncoder.matches("newPassword456", changed.getSaltedPassword()));
     }
-}
 
+    @Test
+    @WithMockUser(username = "admin")
+    void deletingTheOrganizerOfADeletedCompetitionNamesItAsDeleted() throws Exception {
+        CreatedUser created = createUserThroughApi("organizer");
+        String name = unique("deleted_comp");
+        int competitionId = fixture.competition(name);
+        jdbc.update("UPDATE competition SET organizer_id = ?, archived_at = TIMESTAMPTZ '2026-01-10 12:00:00+00', "
+            + "deleted_at = TIMESTAMPTZ '2026-01-10 12:00:00+00' "
+            + "WHERE id = ?", created.id(), competitionId);
+        String purgeDay = LocalDate.of(2026, 1, 10)
+            .plusDays(environment.getProperty("app.deleted-data.retention-days", Integer.class, 90)).toString();
+
+        mockMvc.perform(delete("/v2/user/{id}", created.id()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("User '" + created.username()
+                + "' is the organizer of the deleted competition '" + name + "'. It is removed by the purge on "
+                + purgeDay + ", or restore it and choose another organizer."));
+    }
+}

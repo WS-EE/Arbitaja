@@ -83,6 +83,11 @@ public class CompetitionJpaEntity {
     @OneToMany(mappedBy = "competition", orphanRemoval = true)
     private Set<CompetitorCompetitionJpaEntity> competitorCompetitions = new LinkedHashSet<>();
 
+    /** What this competition shows for each competitor (spec 0034), from a read-only view. */
+    @Builder.Default
+    @OneToMany(mappedBy = "competition")
+    private Set<CompetitionCompetitorPersonJpaEntity> competitorPeople = new LinkedHashSet<>();
+
     @Override
     public final boolean equals(Object o) {
         if (this == o) {

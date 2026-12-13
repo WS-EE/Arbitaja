@@ -256,11 +256,14 @@ class CompetitionScopeE2ETests extends PamWebE2EBase {
     }
 
     private void enrolAsCompetitor(int userId, int competitionId) {
-        Integer personalDataId = jdbc.queryForObject(
-            "SELECT personal_data_id FROM \"user\" WHERE id = ?", Integer.class, userId);
+        // Spec 0034: a competitor linked to the user, with its own copy of the user's data.
+        Integer personalDataId = jdbc.queryForObject("""
+            INSERT INTO personal_data (full_name, email, school_id, created_at)
+            SELECT pd.full_name, pd.email, pd.school_id, now() FROM "user" u
+            JOIN personal_data pd ON pd.id = u.personal_data_id WHERE u.id = ? RETURNING id""", Integer.class, userId);
         Integer competitorId = jdbc.queryForObject(
-            "INSERT INTO competitor (public_display_name_type, personal_data_id) VALUES (1, ?) RETURNING id",
-            Integer.class, personalDataId);
+            "INSERT INTO competitor (public_display_name_type, personal_data_id, user_id) VALUES (1, ?, ?) RETURNING id",
+            Integer.class, personalDataId, userId);
         jdbc.update("INSERT INTO competitor_competition (competitor_id, competition_id) VALUES (?, ?)",
             competitorId, competitionId);
     }

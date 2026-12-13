@@ -32,15 +32,19 @@ import org.mockito.quality.Strictness;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +69,7 @@ class ReportCheckOutcomesServiceTest {
     private ScoringHistoryRepositoryPort history;
 
     private ReportCheckOutcomesService service;
+    private List<ScoringCheck> checks;
     private ScoringCompetition competition;
     private final ScoringAgent agent = ScoringAgent.builder().id(1).competitionId(3).name("lab").userId(50)
         .enabled(true).roundIntervalSeconds(120).concurrency(8).build();
@@ -76,15 +81,17 @@ class ReportCheckOutcomesServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReportCheckOutcomesService(agentRequests, setup, runs, holds, rules, new AgentScores(history));
+        service = new ReportCheckOutcomesService(agentRequests, setup, runs, holds, rules, new AgentScores(history), history);
         competition = ScoringCompetition.builder().id(3).name("Final")
             .startTime(Timestamp.from(END.minusSeconds(8 * 3600))).endTime(Timestamp.from(END))
             .publishScores(false).build();
         when(agentRequests.authorize(request)).thenAnswer(invocation ->
             new AgentRequests.Authorized(agent, competition, 1, NOW));
-        when(setup.findCheck(3, 5)).thenReturn(Optional.of(check));
-        when(rules.checkableCriterion(3, 9)).thenReturn(Optional.of(criterion));
-        when(rules.isEnrolled(3, 7)).thenReturn(true);
+        checks = new ArrayList<>(List.of(check));
+        when(setup.findChecks(3)).thenAnswer(invocation -> checks);
+        when(setup.findMemberships(3)).thenReturn(List.of(new CheckSetupRepositoryPort.Membership(7, null)));
+        when(rules.checkableCriteria(3)).thenAnswer(invocation -> new HashMap<>(Map.of(9, criterion)));
+        when(runs.findExistingRunIds(any())).thenReturn(Set.of());
         when(history.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -122,7 +129,8 @@ class ReportCheckOutcomesServiceTest {
 
     @Test
     void theSamePointsAgainAppendNothing() {
-        when(history.findCurrent(3, 7, 9)).thenReturn(Optional.of(ScoringHistoryEntry.builder().pointsGiven(2.0).build()));
+        when(history.findCurrentInCompetition(3)).thenReturn(List.of(ScoringHistoryEntry.builder()
+            .competitorId(7).scoringCriterionId(9).pointsGiven(2.0).build()));
 
         assertEquals(Status.UNCHANGED, report(outcome("pass")).status());
         verify(history, never()).save(any());
@@ -131,7 +139,8 @@ class ReportCheckOutcomesServiceTest {
 
     @Test
     void aHeldCriterionStoresTheRunButRecordsNothing() {
-        when(holds.findOpen(3, 7, 9)).thenReturn(Optional.of(ScoreHold.builder().heldByUsername("judge1").build()));
+        when(holds.findOpenInCompetition(3)).thenReturn(List.of(ScoreHold.builder()
+            .competitorId(7).criterionId(9).heldByUsername("judge1").build()));
 
         Result result = report(outcome("pass"));
 
@@ -153,10 +162,11 @@ class ReportCheckOutcomesServiceTest {
     @Test
     void aReplayOrAnOlderRunChangesNothing() {
         ReportedOutcome replay = outcome("pass");
-        when(runs.existsRunId(replay.runId())).thenReturn(true);
+        when(runs.findExistingRunIds(any())).thenReturn(Set.of(replay.runId()));
         assertEquals(Status.UNCHANGED, report(replay).status());
 
-        when(runs.find(5, 7)).thenReturn(Optional.of(CheckRun.builder().startedAt(NOW).build()));
+        when(runs.findExistingRunIds(any())).thenReturn(Set.of());
+        when(runs.findRunStarts(3)).thenReturn(List.of(new CheckRunRepositoryPort.RunStart(5, 7, NOW)));
         assertEquals(Status.UNCHANGED, report(outcome("fail")).status());
 
         verify(runs, never()).saveLatest(any());
@@ -165,7 +175,7 @@ class ReportCheckOutcomesServiceTest {
 
     @Test
     void refusalsAreOneByOneAndTheRestOfTheBatchCounts() {
-        when(setup.findCheck(3, 6)).thenReturn(Optional.of(check.toBuilder().id(6).agentMode(AgentMode.AGENT).agentId(2).build()));
+        checks.add(check.toBuilder().id(6).agentMode(AgentMode.AGENT).agentId(2).build());
         ReportedOutcome otherAgents = outcome("pass").toBuilder().checkId(6).build();
         ReportedOutcome unknownCheck = outcome("pass").toBuilder().checkId(99).build();
         ReportedOutcome notEnrolled = outcome("pass").toBuilder().competitorId(8).build();
@@ -178,7 +188,7 @@ class ReportCheckOutcomesServiceTest {
 
     @Test
     void manualOrUnlinkedCriteriaAreRefused() {
-        when(rules.checkableCriterion(3, 9)).thenReturn(Optional.empty());
+        when(rules.checkableCriteria(3)).thenReturn(Map.of());
         assertEquals(Status.REFUSED, report(outcome("pass")).status());
         verify(runs, never()).saveLatest(any());
     }
@@ -192,6 +202,33 @@ class ReportCheckOutcomesServiceTest {
         competition.setAgentScoringClosedAt(NOW.minusSeconds(60));
         assertEquals(Status.REFUSED, report(outcome("pass")).status());
         verify(runs, never()).saveLatest(any());
+    }
+
+    @Test
+    void aBatchIsCheckedWithOneQueryPerKindAndSeesItsOwnWrites() {
+        ReportedOutcome first = outcome("pass");
+        List<ReportedOutcome> batch = new ArrayList<>(List.of(first, first));
+        for (int i = 0; i < 98; i++) {
+            batch.add(outcome(i % 2 == 0 ? "fail" : "pass").toBuilder().startedAt(NOW.minusSeconds(4).plusMillis(i)).build());
+        }
+
+        List<Result> results = service.report(request, batch);
+
+        // The repeated run id is a replay; later runs flip the points, so each one records.
+        assertEquals(Status.RECORDED, results.get(0).status());
+        assertEquals(Status.UNCHANGED, results.get(1).status());
+        assertEquals(98, results.subList(2, 100).stream().filter(r -> r.status() == Status.RECORDED).count());
+        verify(setup, times(1)).findChecks(3);
+        verify(setup, times(1)).findMemberships(3);
+        verify(rules, times(1)).checkableCriteria(3);
+        verify(runs, times(1)).findExistingRunIds(any());
+        verify(runs, times(1)).findRunStarts(3);
+        verify(holds, times(1)).findOpenInCompetition(3);
+        verify(history, times(1)).findCurrentInCompetition(3);
+        verify(history, never()).findCurrent(any(), any(), any());
+        verify(setup, never()).findCheck(any(), any());
+        verify(runs, never()).find(any(), any());
+        verify(holds, never()).findOpen(any(), any(), any());
     }
 
     @Test

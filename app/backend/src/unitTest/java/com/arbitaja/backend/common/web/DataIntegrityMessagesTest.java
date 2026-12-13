@@ -25,9 +25,19 @@ class DataIntegrityMessagesTest {
     @Test
     void describesForeignKeyToMissingRow() {
         String message = DataIntegrityMessages.describe(violation(
-            "ERROR: insert or update on table \"competitor_competition\" violates foreign key constraint \"fk1\" on table \"competitor\""));
+            "ERROR: insert or update on table \"competitor_competition\" violates foreign key constraint \"fkfn8w9\"\n"
+                + "  Detail: Key (competitor_id)=(999999) is not present in table \"competitor\"."));
 
         assertEquals("The competitor competition refers to competitors that do not exist.", message);
+    }
+
+    @Test
+    void namesTheCurrentRbacTables() {
+        String message = DataIntegrityMessages.describe(violation(
+            "ERROR: update or delete on table \"role\" violates foreign key constraint \"fk2\" on table \"role_hierarchy\"\n"
+                + "  Detail: Key (id)=(4) is still referenced from table \"role_hierarchy\"."));
+
+        assertEquals("Cannot delete or change this role because role inheritance links still refer to it. Remove those first.", message);
     }
 
     @Test

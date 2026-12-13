@@ -7,23 +7,34 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ScoringCompetitorLookupJpaRepository extends JpaRepository<ScoringCompetitorJpaEntity, Integer> {
 
     @Query(value = """
-        SELECT c.id                       AS id,
-               c.alias                    AS alias,
-               c.public_display_name_type  AS publicDisplayNameType,
-               pd.full_name               AS fullName,
-               s.name                     AS schoolName
+        SELECT p.competitor_id            AS id,
+               p.alias                    AS alias,
+               p.public_display_name_type AS publicDisplayNameType,
+               p.full_name                AS fullName,
+               p.school_name              AS schoolName,
+               p.display_name             AS displayName
         FROM competition co
-        JOIN competitor_competition cc ON co.id = cc.competition_id
-        JOIN competitor c ON cc.competitor_id = c.id
-        LEFT JOIN personal_data pd ON pd.id = c.personal_data_id
-        LEFT JOIN school s ON s.id = pd.school_id
+        JOIN competition_competitor_person p ON p.competition_id = co.id
         WHERE co.id = :competitionId AND co.deleted_at IS NULL
     """, nativeQuery = true)
     List<ScoringCompetitorProjection> findByCompetitionId(@Param("competitionId") Integer competitionId);
+
+    @Query(value = """
+        SELECT p.competitor_id            AS id,
+               p.alias                    AS alias,
+               p.public_display_name_type AS publicDisplayNameType,
+               p.full_name                AS fullName,
+               p.school_name              AS schoolName,
+               p.display_name             AS displayName
+        FROM competitor_person p
+        WHERE p.competitor_id = :competitorId
+    """, nativeQuery = true)
+    Optional<ScoringCompetitorProjection> findPersonById(@Param("competitorId") Integer competitorId);
 
     @Query(value = """
         SELECT (COUNT(*) > 0)

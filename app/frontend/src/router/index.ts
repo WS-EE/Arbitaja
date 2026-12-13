@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useUserStore } from '@/stores/userStore';
 import { ensureAuthRehydrated } from '@/composables/useAuthRehydrate';
+import type { PermissionKey } from '@/utils/permissions'
 
 // The login and home pages load with the app; every other page is loaded on first visit
 // (keeps ECharts and the admin pages out of the initial download).
@@ -45,11 +46,11 @@ const competitionAdminView = () => import('@/views/competitionAdmin/competitionA
 declare module 'vue-router' {
     interface RouteMeta {
         requiresAuth?: boolean
-        requiresPrivilege?: string
+        requiresPrivilege?: PermissionKey
         /** The key, held globally or in at least one competition. */
-        requiresPrivilegeInAnyScope?: string
+        requiresPrivilegeInAnyScope?: PermissionKey
         /** The key, held in the competition of the route's :id (or globally). */
-        requiresCompetitionPrivilege?: string
+        requiresCompetitionPrivilege?: PermissionKey
     }
 }
 

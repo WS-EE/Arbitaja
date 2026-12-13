@@ -20,4 +20,8 @@ public class ValidationException extends DomainException {
     public static ValidationException showtimeOutsideCompetition() {
         return new ValidationException("The score show time must be between the start and the end time");
     }
+
+    public static ValidationException unknownStatus() {
+        return new ValidationException("status: must be one of all, upcoming, ongoing, finished");
+    }
 }

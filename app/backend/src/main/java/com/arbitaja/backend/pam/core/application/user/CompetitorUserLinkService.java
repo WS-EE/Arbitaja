@@ -8,6 +8,7 @@ import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
 import com.arbitaja.backend.pam.core.domain.exception.ForbiddenException;
 import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
+import com.arbitaja.backend.pam.core.domain.model.PersonalData;
 import com.arbitaja.backend.pam.core.domain.model.User;
 import com.arbitaja.backend.pam.core.port.in.user.CompetitorUserLinkUseCase;
 import com.arbitaja.backend.pam.core.port.out.user.UserRepositoryPort;
@@ -15,6 +16,9 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -28,13 +32,21 @@ public class CompetitorUserLinkService implements CompetitorUserLinkUseCase {
     private final AuditTrail auditTrail;
 
     @Override
-    public Optional<LinkedUser> findUserByEmail(@NonNull String email) {
-        return userRepository.findByEmailIgnoreCase(email.trim()).stream().findFirst().map(CompetitorUserLinkService::toLinked);
+    public Optional<LinkedUser> findUser(@NonNull Integer userId) {
+        return userRepository.findById(userId).map(CompetitorUserLinkService::toLinked);
     }
 
     @Override
-    public Optional<LinkedUser> findUserByPersonalData(@NonNull Integer personalDataId) {
-        return userRepository.findByPersonalDataId(personalDataId).map(CompetitorUserLinkService::toLinked);
+    public List<LinkedUser> findPossibleUsers(String email, String fullName) {
+        Map<Integer, LinkedUser> found = new LinkedHashMap<>();
+        if (email != null && !email.isBlank()) {
+            userRepository.findByEmailIgnoreCase(email.trim()).forEach(user -> found.put(user.getId(), toLinked(user)));
+        }
+        if (fullName != null && !fullName.isBlank()) {
+            userRepository.findByFullNameIgnoreCase(fullName.trim())
+                .forEach(user -> found.putIfAbsent(user.getId(), toLinked(user)));
+        }
+        return List.copyOf(found.values());
     }
 
     @Override
@@ -43,14 +55,18 @@ public class CompetitorUserLinkService implements CompetitorUserLinkUseCase {
     }
 
     @Override
-    public Optional<String> refusalToEditPersonalData(@NonNull LinkedUser user) {
-        return refusal(user, PermissionCode.MANAGE_USERS, "change the name, email or school of");
-    }
-
-    @Override
     public void recordLink(@NonNull LinkedUser user, @NonNull Integer competitorId, String competitorAlias) {
         auditTrail.record(AuditEvent.builder()
             .action(AuditAction.COMPETITOR_LINKED_TO_USER)
+            .targetUserId(user.userId())
+            .details(AuditEvent.details("username", user.username(),
+                "competitor_id", competitorId, "competitor_alias", competitorAlias)));
+    }
+
+    @Override
+    public void recordUnlink(@NonNull LinkedUser user, @NonNull Integer competitorId, String competitorAlias) {
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.COMPETITOR_UNLINKED_FROM_USER)
             .targetUserId(user.userId())
             .details(AuditEvent.details("username", user.username(),
                 "competitor_id", competitorId, "competitor_alias", competitorAlias)));
@@ -70,7 +86,10 @@ public class CompetitorUserLinkService implements CompetitorUserLinkUseCase {
     }
 
     private static LinkedUser toLinked(User user) {
+        PersonalData data = user.getPersonalData();
         return new LinkedUser(user.getId(), user.getUsername(),
-            user.getPersonalData() == null ? null : user.getPersonalData().getId());
+            data == null ? null : data.getFullName(),
+            data == null ? null : data.getEmail(),
+            data == null || data.getSchool() == null ? null : data.getSchool().getId());
     }
 }

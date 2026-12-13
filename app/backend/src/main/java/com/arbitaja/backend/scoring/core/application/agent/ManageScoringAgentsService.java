@@ -2,10 +2,9 @@ package com.arbitaja.backend.scoring.core.application.agent;
 
 import com.arbitaja.backend.scoring.core.application.history.ScoreRecordingRules;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
-import com.arbitaja.backend.scoring.core.domain.exception.DuplicateEntityException;
+import com.arbitaja.backend.scoring.core.application.check.UniqueNames;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
-import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.check.AgentMode;
 import com.arbitaja.backend.scoring.core.domain.model.check.ScoringAgent;
@@ -48,18 +47,16 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     public List<AgentView> listAgents(@NonNull Integer competitionId) {
         rules.competition(competitionId);
         return setup.findAgents(competitionId).stream()
-            .map(agent -> new AgentView(agent, accounts.keysOf(agent.getUserId()).stream()
-                .map(key -> new KeyInfo(key.keyId(), key.keyPrefix(), key.createdAt(), key.expiresAt(),
-                    key.lastUsedAt(), key.revokedAt()))
-                .toList(), setup.findCompetitorsOfAgent(agent.getId())))
+            .map(agent -> view(agent, setup.findCompetitorsOfAgent(agent.getId())))
             .toList();
     }
 
     @Override
     @Transactional
     public RegisteredAgent registerAgent(@NonNull Integer competitionId, @NonNull AgentCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
-        boolean first = setup.findAgents(competitionId).isEmpty();
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        List<ScoringAgent> existingAgents = setup.findAgents(competitionId);
+        boolean first = existingAgents.isEmpty();
         ScoringAgent draft = ScoringAgent.builder()
             .competitionId(competitionId)
             .name(command.name() == null ? null : command.name().trim())
@@ -73,9 +70,8 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
             .defaultAgent(first)
             .build();
         draft.validate();
-        if (setup.findAgents(competitionId).stream().anyMatch(other -> other.getName().equals(draft.getName()))) {
-            throw DuplicateEntityException.named("scoring agent", draft.getName());
-        }
+        UniqueNames.assertFree(existingAgents, ScoringAgent::getName, ScoringAgent::getId, "scoring agent",
+            draft.getName(), null);
         AgentAccountPort.Account account = accounts.create(competitionId, draft.getName(), keyExpiry(competition));
         ScoringAgent saved = setup.saveAgent(draft.toBuilder()
             .userId(account.userId())
@@ -95,7 +91,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Transactional
     public AgentView updateAgent(@NonNull Integer competitionId, @NonNull Integer agentId,
                                     @NonNull AgentCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringAgent existing = agent(competitionId, agentId);
         String name = command.name() == null ? existing.getName() : command.name().trim();
         boolean renamed = !name.equals(existing.getName());
@@ -110,9 +106,8 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
             .build();
         agent.validate();
         if (renamed) {
-            if (setup.findAgents(competitionId).stream().anyMatch(other -> other.getName().equals(name))) {
-                throw DuplicateEntityException.named("scoring agent", name);
-            }
+            UniqueNames.assertFree(setup.findAgents(competitionId), ScoringAgent::getName, ScoringAgent::getId,
+                "scoring agent", name, agentId);
             // The account is named after the agent (agent-<competition>-<name>), so it is renamed with it.
             String username = accounts.rename(existing.getUserId(), competitionId, name);
             agent = agent.toBuilder().username(username).build();
@@ -127,7 +122,12 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
             details.put("competitor_ids", competitorIds);
         }
         audit.record(ScoringAuditAction.SCORING_AGENT_CHANGED, competitionId, details);
-        return new AgentView(saved, accounts.keysOf(saved.getUserId()).stream()
+        return view(saved, competitorIds);
+    }
+
+    /** An agent with its keys (never their secrets) and the competitors whose own agent it is. */
+    private AgentView view(ScoringAgent agent, List<Integer> competitorIds) {
+        return new AgentView(agent, accounts.keysOf(agent.getUserId()).stream()
             .map(key -> new KeyInfo(key.keyId(), key.keyPrefix(), key.createdAt(), key.expiresAt(),
                 key.lastUsedAt(), key.revokedAt()))
             .toList(), competitorIds);
@@ -136,7 +136,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public void makeDefault(@NonNull Integer competitionId, @NonNull Integer agentId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringAgent agent = agent(competitionId, agentId);
         setup.setDefaultAgent(competitionId, agentId);
         Map<String, Object> details = details(competition, agent);
@@ -170,7 +170,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public NewKey renewKey(@NonNull Integer competitionId, @NonNull Integer agentId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringAgent agent = agent(competitionId, agentId);
         AgentAccountPort.Key key = accounts.renewKey(agent.getUserId(), competitionId, keyExpiry(competition));
         Map<String, Object> details = details(competition, agent);
@@ -182,7 +182,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public void deleteAgent(@NonNull Integer competitionId, @NonNull Integer agentId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringAgent agent = agent(competitionId, agentId);
         long checks = setup.countChecksOfAgent(agentId);
         List<ScoringAgent> all = setup.findAgents(competitionId);
@@ -212,7 +212,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public void setCompetitorAgent(@NonNull Integer competitionId, @NonNull Integer competitorId, Integer agentId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         rules.enrolledCompetitor(competitionId, competitorId);
         ScoringAgent agent = agentId == null ? null : agent(competitionId, agentId);
         setup.saveCompetitorAgent(competitionId, competitorId, agentId);
@@ -224,13 +224,6 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
         audit.record(ScoringAuditAction.COMPETITOR_AGENT_CHANGED, competitionId, details);
     }
 
-    private ScoringCompetition changeable(Integer competitionId) {
-        ScoringCompetition competition = rules.competition(competitionId);
-        if (competition.isArchived()) {
-            throw StateConflictException.archived(competition.getName());
-        }
-        return competition;
-    }
 
     private ScoringAgent agent(Integer competitionId, Integer agentId) {
         return setup.findAgent(competitionId, agentId)

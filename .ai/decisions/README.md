@@ -63,7 +63,7 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted (organiser part superseded by 0023) |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
 | 0016 | Changing another user's account needs every permission they hold | accepted |
-| 0017 | Users and competitors are matched by personal data, with email as the guard | accepted |
+| 0017 | Users and competitors are matched by personal data, with email as the guard | superseded by 0035 |
 | 0018 | A spec is marked done on the branch where it is finished | accepted |
 | 0019 | The backend assumes production, and limits logins per account and real client address | accepted |
 | 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
@@ -81,3 +81,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0032 | Each check says how its agent is picked, and a competition has a chosen default agent | accepted |
 | 0033 | Registering a scoring agent needs `MANAGE_SCORING_AGENTS`, not the keys of `scorer` | accepted |
 | 0034 | Dependabot follows our version policy; backend images build on the JDK image with the Maven wrapper | accepted |
+| 0035 | Competitors link to users explicitly and keep their data in published competitions | accepted |

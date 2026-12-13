@@ -15,7 +15,7 @@ import java.util.Optional;
 
 /**
  * Records an agent's points as a scoring history row (spec 0023), as the agent's user, with the check, its
- * target host and the run's standard output; only when the points differ from the current score. Callers
+ * target host and the run's output and id (spec 0035); only when the points differ from the current score. Callers
  * check first that agent scores record now and that no judge holds the criterion.
  */
 @Component
@@ -27,10 +27,18 @@ public class AgentScores {
     public Optional<ScoringHistoryEntry> recordIfChanged(@NonNull Integer competitionId, @NonNull Integer competitorId,
                                                          @NonNull ScoringCriterion criterion, @NonNull ScoringCheck check,
                                                          @NonNull Double points, @NonNull Integer agentUserId,
-                                                         String stdout, @NonNull Instant now) {
-        Optional<ScoringHistoryEntry> current = history.findCurrent(competitionId, competitorId, criterion.getId());
-        if (current.isPresent() && current.get().getPointsGiven() != null
-            && Double.compare(current.get().getPointsGiven(), points) == 0) {
+                                                         @NonNull CheckRun run, @NonNull Instant now) {
+        Double current = history.findCurrent(competitionId, competitorId, criterion.getId())
+            .map(ScoringHistoryEntry::getPointsGiven).orElse(null);
+        return recordIfChanged(competitionId, competitorId, criterion, check, points, agentUserId, run, now, current);
+    }
+
+    /** The same, with the current points already known (a batch of outcomes loads them at once). */
+    public Optional<ScoringHistoryEntry> recordIfChanged(@NonNull Integer competitionId, @NonNull Integer competitorId,
+                                                         @NonNull ScoringCriterion criterion, @NonNull ScoringCheck check,
+                                                         @NonNull Double points, @NonNull Integer agentUserId,
+                                                         @NonNull CheckRun run, @NonNull Instant now, Double currentPoints) {
+        if (currentPoints != null && Double.compare(currentPoints, points) == 0) {
             return Optional.empty();
         }
         return Optional.of(history.save(ScoringHistoryEntry.builder()
@@ -43,7 +51,7 @@ public class AgentScores {
             .addedByUserId(agentUserId)
             .scoringCheckId(check.getId())
             .scoringHostId(check.getTargetHostId())
-            .result(CheckRun.cut(stdout))
-            .build()));
+            .build()
+            .withRunOutput(run)));
     }
 }

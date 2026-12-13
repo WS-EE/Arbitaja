@@ -3,61 +3,19 @@ package com.arbitaja.backend.scoring.core.domain.model;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ScoringCompetitorTest {
 
+    /** The rule lives in the competition_competitor_person view (spec 0034); the model only carries its result. */
     @Test
-    void resolvedDisplayNameReturnsFullNameWhenTypeIsOne() {
+    void resolvedDisplayNameIsTheViewsDisplayName() {
         ScoringCompetitor competitor = ScoringCompetitor.builder()
             .alias("alias")
             .fullName("Full Name")
-            .schoolName("Some School")
             .publicDisplayNameType(1)
+            .displayName("Full Name")
             .build();
 
         assertEquals("Full Name", competitor.resolvedDisplayName());
-    }
-
-    @Test
-    void resolvedDisplayNameReturnsSchoolWhenTypeIsTwo() {
-        ScoringCompetitor competitor = ScoringCompetitor.builder()
-            .alias("alias")
-            .fullName("Full Name")
-            .schoolName("Some School")
-            .publicDisplayNameType(2)
-            .build();
-
-        assertEquals("Some School", competitor.resolvedDisplayName());
-    }
-
-    @Test
-    void resolvedDisplayNameReturnsAliasWhenTypeIsThree() {
-        ScoringCompetitor competitor = ScoringCompetitor.builder()
-            .alias("alias")
-            .fullName("Full Name")
-            .schoolName("Some School")
-            .publicDisplayNameType(3)
-            .build();
-
-        assertEquals("alias", competitor.resolvedDisplayName());
-    }
-
-    @Test
-    void resolvedDisplayNameThrowsForUnknownType() {
-        ScoringCompetitor competitor = ScoringCompetitor.builder()
-            .publicDisplayNameType(99)
-            .build();
-
-        assertThrows(IllegalStateException.class, competitor::resolvedDisplayName);
-    }
-
-    @Test
-    void resolvedDisplayNameThrowsWhenTypeIsNull() {
-        ScoringCompetitor competitor = ScoringCompetitor.builder()
-            .publicDisplayNameType(null)
-            .build();
-
-        assertThrows(IllegalStateException.class, competitor::resolvedDisplayName);
     }
 }

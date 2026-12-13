@@ -46,15 +46,16 @@ and checks with scoring agents (spec 0023), built in the same hexagonal style as
 - `POST /{scoreId}/corrections`: `EDIT_SCORING_HISTORY`; 409 when the row is already replaced
 - `DELETE /{scoreId}`, `GET /summary`, `DELETE` (by filter, with `expected_count`), `POST /restore`: `DELETE_SCORING_RESULTS`
 - `GET /changes`: the Score changes view of deletes and restores, `VIEW_SCORING_HISTORY`
+- `GET /{scoreId}/output`: the check output kept with an agent's score or its corrections, `VIEW_SCORING_HISTORY` and `VIEW_SCORING_CHECKS` (spec 0035)
 
-Every change is refused while the scores are published or the competition is archived, and is audited.
+Adds, corrections, deletes (`reason` query parameter) and restores take an optional `reason`, at most 500 characters. Every change is refused while the scores are published or the competition is archived, and is audited.
 
 ### Checks and agents — `/v2/scoring/competition/{competitionId}` (spec 0023)
 
 - `target-hosts`, `scripts`, `checks`, `competitor-variables`: `GET` with `VIEW_SCORING_CHECKS`, changes with `MANAGE_SCORING_CHECKS`
 - `agents`, `agents/{id}/key`, `agents/{id}/default` (`PUT`, spec 0030), `competitor-agents/{competitorId}` (`PUT` only), `agent-scoring/close`, `agent-scoring/reopen`: `GET` with `VIEW_SCORING_CHECKS`, changes with `MANAGE_SCORING_AGENTS`
-- `check-runs`: `VIEW_SCORING_CHECKS`
-- `competitor/{competitorId}/criteria/{criterionId}/hold`: `PUT` (Set points) and `DELETE` (Release), `RECORD_SCORING_RESULTS`
+- `check-runs`: `VIEW_SCORING_CHECKS`; its `scores` (the recorded current scores) are filled only with `VIEW_SCORING_HISTORY`
+- `competitor/{competitorId}/criteria/{criterionId}/hold`: `PUT` (Set points; with `run_id`, 409 when a newer run arrived) and `DELETE` (Release), `RECORD_SCORING_RESULTS`
 
 ### Agent API — `/v2/scoring/agent` (agent keys only)
 

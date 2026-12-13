@@ -47,6 +47,7 @@ public interface RecordScoringHistoryUseCase {
 
     @Builder
     record AddScoreInAppCommand(@NonNull Integer competitionId, @NonNull Integer competitorId,
-                                @NonNull Integer criterionId, @NonNull Double points, @NonNull String username) {
+                                @NonNull Integer criterionId, @NonNull Double points, String reason,
+                                @NonNull String username) {
     }
 }

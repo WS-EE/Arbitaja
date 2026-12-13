@@ -18,7 +18,8 @@ services:
     profiles: [dev]
     restart: always
     depends_on:
-     - db
+      db:
+        condition: service_healthy
     build:
       context: backend/
       dockerfile: ../docker-build/dev/dev-backend.dockerfile
@@ -57,10 +58,15 @@ services:
       - prod
     restart: always
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     build:
       context: .
       dockerfile: ./docker-build/prod/prod-frontend.dockerfile
+      # Only what the build needs, from app/.env (compose reads it for interpolation); spec 0037.
+      args:
+        VITE_APP_BASE_URL: ${VITE_APP_BASE_URL:?set VITE_APP_BASE_URL in app/.env}
+        VITE_APP_API_ENDPOINT: ${VITE_APP_API_ENDPOINT:?set VITE_APP_API_ENDPOINT in app/.env}
     ports:
       - 8080:8080
 
@@ -71,12 +77,20 @@ services:
       - prod
     restart: always
     depends_on:
-     - db
+      db:
+        condition: service_healthy
     build:
       context: backend/
       dockerfile: ../docker-build/prod/prod-backend.dockerfile
     env_file:
       - ./.env
+    # The frontend starts once the backend answers /health (spec 0037).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${SERVER_PORT:-8080}/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
 
   # Generic Docker compose
   db:
@@ -95,3 +109,10 @@ services:
       dockerfile: postgres.dockerfile 
     env_file:
       - ./.env
+    # The backends start once PostgreSQL accepts connections (spec 0037).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USERNAME:-postgres}\" -d \"$${POSTGRES_DB:-postgres}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s

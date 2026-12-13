@@ -57,4 +57,9 @@ public class StateConflictException extends DomainException {
         return new StateConflictException("Agent scoring of competition '" + competitionName
             + "' can be closed at its end time or later.");
     }
+
+    /** Spec 0035: Set points was sent for a run that is no longer the latest. */
+    public static StateConflictException newerRun() {
+        return new StateConflictException("A newer run arrived for this check. Look at its output and set the points again.");
+    }
 }

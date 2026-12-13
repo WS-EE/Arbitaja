@@ -37,7 +37,7 @@ const userSignup = async () => {
     rePassword.value = ''
   } else {
     showAlert(
-      `Failed to signup!\n${response.error.message ?? 'Unknown error'}`,
+      `Failed to signup!\n${response.error.message}`,
       'danger',
       6000
     )

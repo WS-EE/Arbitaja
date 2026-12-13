@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { SessionResponse, UserProfileResponse } from '@/services/api'
+import type { PermissionKey } from '@/utils/permissions'
 
 /**
  * The logged-in user's profile; `id === 0` with no username/personal data means
@@ -67,13 +68,13 @@ export const useUserStore = defineStore('user', {
      * The same answer as the backend's CheckAccess: pass `competitionId` for anything that
      * belongs to one competition, where scoped roles and the conflict-of-interest rule apply.
      */
-    hasPrivilege: (state: UserState) => (privilege: string, competitionId?: number | null): boolean => {
+    hasPrivilege: (state: UserState) => (privilege: PermissionKey, competitionId?: number | null): boolean => {
       const scoped = competitionId != null ? state.competitionPermissions[String(competitionId)] : undefined
       const keys: readonly string[] = scoped ?? state.permissions ?? []
       return keys.includes(privilege)
     },
     /** True if the key is held globally or in at least one competition (e.g. a judge's RECORD_SCORING_RESULTS). */
-    hasPrivilegeInAnyScope: (state: UserState) => (privilege: string): boolean =>
+    hasPrivilegeInAnyScope: (state: UserState) => (privilege: PermissionKey): boolean =>
       (state.permissions ?? []).some(key => key === privilege)
       || Object.values(state.competitionPermissions).some(keys => keys.includes(privilege)),
     isAuthenticated: (state: UserState): boolean => state.id !== 0,

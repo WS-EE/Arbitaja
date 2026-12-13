@@ -5,6 +5,7 @@ import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,10 +56,28 @@ public interface UserRepositoryPort {
      */
     void delete(@NonNull User user);
 
+    /** A deleted competition, which keeps its organizer until the purge (spec 0024). */
+    record DeletedCompetitionRef(String name, Instant deletedAt) {
+    }
+
     /**
-     * @return names of the competitions the user organizes
+     * @return names of the live (not deleted) competitions the user organizes
      */
     List<String> findOrganizedCompetitionNames(@NonNull Integer userId);
+
+    /**
+     * @return the deleted competitions the user organized, oldest deletion first
+     */
+    List<DeletedCompetitionRef> findOrganizedDeletedCompetitions(@NonNull Integer userId);
+
+    /** The scoring agent whose account a user is (spec 0036). */
+    record AgentRef(String agentName, String competitionName) {
+    }
+
+    /**
+     * @return the scoring agent whose account this user is, in a live or deleted competition
+     */
+    Optional<AgentRef> findAgentOfAccount(@NonNull Integer userId);
 
     /**
      * @return true if any scoring history entry was added by the user
@@ -78,7 +97,17 @@ public interface UserRepositoryPort {
     /** Users whose personal data has this email, ignoring case. */
     List<User> findByEmailIgnoreCase(@NonNull String email);
 
-    /** The user whose personal data row this is, if any. */
-    Optional<User> findByPersonalDataId(@NonNull Integer personalDataId);
+    /** Users whose personal data has this full name, ignoring case and surrounding spaces. */
+    List<User> findByFullNameIgnoreCase(@NonNull String fullName);
+
+    /** A competitor linked to a user (spec 0034). */
+    record LinkedCompetitorRef(Integer id, String alias) {
+    }
+
+    /**
+     * Unlinks every competitor linked to the user without changing what any competition shows (spec 0034): each one's
+     * own data becomes a copy of the user's first. Returns the competitors that were linked.
+     */
+    List<LinkedCompetitorRef> unlinkCompetitorsKeepingData(@NonNull Integer userId);
 }
 

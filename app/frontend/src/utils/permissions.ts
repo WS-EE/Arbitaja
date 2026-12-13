@@ -1,4 +1,10 @@
-import type { PermissionResponse } from '@/services/api'
+import type { PermissionResponse, UserProfileResponse } from '@/services/api'
+
+/**
+ * Every permission key the backend knows (`PermissionCode`), from the generated types (spec 0033). The store's
+ * checks and the route meta take it, so a misspelt key fails `npm run build` instead of hiding a button.
+ */
+export type PermissionKey = UserProfileResponse['permissions'][number]
 
 export interface PermissionGroup {
   objectType: string

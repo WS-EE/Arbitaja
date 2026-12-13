@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
 import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, onMounted, ref } from 'vue'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
@@ -77,7 +78,7 @@ const saveHost = async () => {
     }
 }
 const removeHost = async (host: TargetHostResponse) => {
-    if (!confirm(`Delete the target host ${host.name}?`)) return
+    if (!(await confirm({ title: 'Delete the target host', message: `Delete the target host ${host.name}?`, confirmLabel: 'Delete', variant: 'danger' }))) return
     await done(await apiClient.scoring.checks.removeHost(props.competitionId, host.id), "Couldn't delete the target host.", 'Target host deleted.')
 }
 
@@ -99,7 +100,7 @@ const saveScript = async () => {
     }
 }
 const removeScript = async (script: CheckScriptResponse) => {
-    if (!confirm(`Delete the script ${script.name}?`)) return
+    if (!(await confirm({ title: 'Delete the script', message: `Delete the script ${script.name}?`, confirmLabel: 'Delete', variant: 'danger' }))) return
     await done(await apiClient.scoring.checks.removeScript(props.competitionId, script.id), "Couldn't delete the script.", 'Script deleted.')
 }
 
@@ -137,7 +138,7 @@ const saveCheck = async () => {
     if (await done(response, "Couldn't save the check.", 'Check saved.')) checkForm.value = emptyCheck()
 }
 const removeCheck = async (check: ScoringCheckResponse) => {
-    if (!confirm('Delete this check with its runs?')) return
+    if (!(await confirm({ title: 'Delete the check', message: 'Delete this check with its runs?', confirmLabel: 'Delete', variant: 'danger' }))) return
     await done(await apiClient.scoring.checks.remove(props.competitionId, check.id), "Couldn't delete the check.", 'Check deleted.')
 }
 const nameOf = <T extends { id: number; name?: string }>(list: T[], id?: number) =>

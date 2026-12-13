@@ -18,4 +18,11 @@ public record UserCredentials(
     public UserCredentials {
         permissionKeys = Set.copyOf(permissionKeys);
     }
+
+    /** Never prints the password hash. */
+    @Override
+    public String toString() {
+        return "UserCredentials[username=" + username + ", loginEnabled=" + loginEnabled
+            + ", permissionKeys=" + permissionKeys + "]";
+    }
 }

@@ -13,6 +13,7 @@ import com.arbitaja.backend.competition.core.port.in.competitor.ManageCompetitor
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.competitor.CompetitorRepositoryPort;
+import com.arbitaja.backend.competition.core.port.out.school.SchoolRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort.UserIdentity;
 import lombok.NonNull;
@@ -20,6 +21,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -34,11 +38,11 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
     private final CompetitorUserLinkGatewayPort userLink;
     private final CompetitionRepositoryPort competitionRepository;
     private final DeletedDataRetention retention;
+    private final SchoolRepositoryPort schoolRepository;
 
     /**
-     * Creates a competitor. A competitor who is also a user shares the user's personal data, so the
-     * conflict-of-interest rule applies to them (spec 0020): an email that belongs to a user is
-     * refused (409) unless the request links to that user, and linking is checked and audited.
+     * Creates a competitor (spec 0034). With {@code userId} it is linked at once and its own data is a copy of the
+     * user's; linking is checked and audited. An email that belongs to a user is fine without linking.
      */
     @Override
     @Transactional
@@ -52,37 +56,38 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
                 .assertNotArchived();
         }
 
-        Optional<UserIdentity> linkedUser;
+        Optional<UserIdentity> linkedUser = Optional.empty();
         CompetitorPersonalData personalData;
-        if (command.isLinkToUser()) {
-            UserIdentity user = userWithEmail(command.getEmail());
+        if (command.getUserId() != null) {
+            UserIdentity user = user(command.getUserId());
             assertMayLink(user);
             linkedUser = Optional.of(user);
-            personalData = CompetitorPersonalData.builder().id(user.personalDataId()).build();
-        } else if (command.getPersonalDataId() != null) {
-            linkedUser = userLink.findUserByPersonalData(command.getPersonalDataId());
-            linkedUser.ifPresent(this::assertMayLink);
-            personalData = CompetitorPersonalData.builder().id(command.getPersonalDataId()).build();
+            personalData = CompetitorPersonalData.builder()
+                .fullName(user.fullName())
+                .email(user.email())
+                .school(user.schoolId() == null ? null : School.builder().id(user.schoolId()).build())
+                .build();
         } else {
-            assertEmailIsNotAUsers(command.getEmail(), null);
-            linkedUser = Optional.empty();
-            personalData = newPersonalData(command);
+            personalData = CompetitorPersonalData.builder()
+                .fullName(command.getFullName())
+                .email(command.getEmail())
+                .school(School.builder().id(command.getSchoolId()).build())
+                .build();
         }
 
-        Competitor competitor = competitorRepository.save(toDomain(null, command, personalData));
+        Competitor competitor = competitorRepository.save(
+            toDomain(null, command, personalData, linkedUser.map(UserIdentity::userId).orElse(null)));
         linkedUser.ifPresent(user -> userLink.recordLink(user, competitor.getId(), competitor.getAlias()));
 
         if (command.getCompetitionId() != null) {
             competitionMembershipPort.addCompetitorToCompetition(command.getCompetitionId(), competitor.getId());
         }
-
         return competitor;
     }
 
     /**
-     * Changes alias, display type, and name, email and school (spec 0020). Name, email and school of
-     * personal data shared with a user need the right to change that user; switching to another
-     * user's personal data is a link, checked and audited like on create.
+     * Changes alias and display type, and an unlinked competitor's own name, email and school. A linked competitor's
+     * name, email and school are the user's (spec 0034): a request that changes them is refused (409).
      */
     @Override
     @Transactional
@@ -92,49 +97,108 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
         if (competitorRepository.existsByAliasAndIdNot(command.getAlias(), id)) {
             throw DuplicateEntityException.competitorByAlias(command.getAlias());
         }
-        Integer currentPersonalDataId = existing.getPersonalData() == null ? null : existing.getPersonalData().getId();
-
-        Optional<UserIdentity> newLink = Optional.empty();
+        CompetitorPersonalData current = existing.getPersonalData();
         CompetitorPersonalData personalData;
-        if (command.isLinkToUser()) {
-            String email = hasText(command.getEmail()) ? command.getEmail() : existing.getPersonalData().getEmail();
-            UserIdentity user = userWithEmail(email);
-            if (!user.personalDataId().equals(currentPersonalDataId)) {
-                assertMayLink(user);
-                newLink = Optional.of(user);
+        if (existing.isLinked()) {
+            if (changesPersonData(current, command)) {
+                throw StateConflictException.competitorLinked(existing.getAlias(), existing.getUsername());
             }
-            personalData = CompetitorPersonalData.builder().id(user.personalDataId()).build();
-        } else if (command.getPersonalDataId() != null && !command.getPersonalDataId().equals(currentPersonalDataId)) {
-            newLink = userLink.findUserByPersonalData(command.getPersonalDataId());
-            newLink.ifPresent(this::assertMayLink);
-            personalData = CompetitorPersonalData.builder().id(command.getPersonalDataId()).build();
+            personalData = CompetitorPersonalData.builder().id(current.getId()).build();
         } else {
-            personalData = editedPersonalData(existing.getPersonalData(), command);
+            personalData = editedPersonalData(current, command);
         }
-
-        Competitor saved = competitorRepository.save(toDomain(id, command, personalData));
-        newLink.ifPresent(user -> userLink.recordLink(user, saved.getId(), saved.getAlias()));
-        return saved;
+        return competitorRepository.save(toDomain(id, command, personalData, existing.getUserId()));
     }
 
-    /** Only the fields that change; a change to a user's personal data needs the right to change the user. */
-    private CompetitorPersonalData editedPersonalData(CompetitorPersonalData current, UpsertCompetitorCommand command) {
-        String fullName = changed(command.getFullName(), current.getFullName()) ? command.getFullName() : null;
-        String email = hasText(command.getEmail()) && !command.getEmail().trim().equalsIgnoreCase(nullToEmpty(current.getEmail()))
+    @Override
+    @Transactional
+    public Competitor linkToUser(@NonNull Integer competitorId, @NonNull Integer userId) {
+        Competitor competitor = competitorRepository.findById(competitorId)
+            .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
+        if (competitor.isLinked()) {
+            if (competitor.getUserId().equals(userId)) {
+                return competitor;
+            }
+            throw StateConflictException.competitorAlreadyLinked(competitor.getAlias(), competitor.getUsername());
+        }
+        UserIdentity user = user(userId);
+        assertMayLink(user);
+        if (!differingFields(competitor.getPersonalData(), user).isEmpty()) {
+            competitorRepository.keepOwnDataInPublishedCompetitions(competitorId);
+        }
+        competitorRepository.setLinkedUser(competitorId, userId);
+        userLink.recordLink(user, competitorId, competitor.getAlias());
+        return competitorRepository.findById(competitorId).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public Competitor unlinkFromUser(@NonNull Integer competitorId) {
+        Competitor competitor = competitorRepository.findById(competitorId)
+            .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
+        if (!competitor.isLinked()) {
+            throw StateConflictException.competitorNotLinked(competitor.getAlias());
+        }
+        UserIdentity user = user(competitor.getUserId());
+        assertMayLink(user);
+        competitorRepository.clearKeptData(competitorId);
+        competitorRepository.setLinkedUser(competitorId, null);
+        userLink.recordUnlink(user, competitorId, competitor.getAlias());
+        return competitorRepository.findById(competitorId).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LinkPreview previewLink(@NonNull Integer competitorId, @NonNull Integer userId) {
+        Competitor competitor = competitorRepository.findById(competitorId)
+            .orElseThrow(() -> EntityNotFoundException.competitor(competitorId));
+        UserIdentity user = user(userId);
+        assertMayLink(user);
+        CompetitorPersonalData own = competitor.getPersonalData();
+        List<String> differing = differingFields(own, user);
+        Integer ownSchoolId = own.getSchool() == null ? null : own.getSchool().getId();
+        return new LinkPreview(competitorId, competitor.getAlias(),
+            new PersonData(own.getFullName(), own.getEmail(), ownSchoolId,
+                own.getSchool() == null ? null : own.getSchool().getName()),
+            user.userId(), user.username(),
+            new PersonData(user.fullName(), user.email(), user.schoolId(), schoolName(user.schoolId())),
+            differing,
+            differing.isEmpty() ? List.of() : competitorRepository.publishedCompetitionsWithoutKeptData(competitorId));
+    }
+
+    /** Names compared trimmed, emails trimmed and case ignored, schools by id (spec 0034). */
+    static List<String> differingFields(CompetitorPersonalData own, UserIdentity user) {
+        List<String> fields = new ArrayList<>();
+        if (!trimmed(own.getFullName()).equals(trimmed(user.fullName()))) {
+            fields.add("full_name");
+        }
+        if (!trimmed(own.getEmail()).equalsIgnoreCase(trimmed(user.email()))) {
+            fields.add("email");
+        }
+        Integer ownSchoolId = own.getSchool() == null ? null : own.getSchool().getId();
+        if (!Objects.equals(ownSchoolId, user.schoolId())) {
+            fields.add("school");
+        }
+        return fields;
+    }
+
+    /** Whether the request changes a field it sends: blank fields mean "unchanged". */
+    private static boolean changesPersonData(CompetitorPersonalData current, UpsertCompetitorCommand command) {
+        Integer currentSchoolId = current.getSchool() == null ? null : current.getSchool().getId();
+        return (hasText(command.getFullName()) && !command.getFullName().trim().equals(trimmed(current.getFullName())))
+            || (hasText(command.getEmail()) && !command.getEmail().trim().equalsIgnoreCase(trimmed(current.getEmail())))
+            || (command.getSchoolId() != null && !command.getSchoolId().equals(currentSchoolId));
+    }
+
+    /** Only the fields that change. */
+    private static CompetitorPersonalData editedPersonalData(CompetitorPersonalData current, UpsertCompetitorCommand command) {
+        String fullName = hasText(command.getFullName()) && !command.getFullName().equals(current.getFullName())
+            ? command.getFullName() : null;
+        String email = hasText(command.getEmail()) && !command.getEmail().trim().equalsIgnoreCase(trimmed(current.getEmail()))
             ? command.getEmail().trim() : null;
         Integer currentSchoolId = current.getSchool() == null ? null : current.getSchool().getId();
         Integer schoolId = command.getSchoolId() != null && !command.getSchoolId().equals(currentSchoolId)
             ? command.getSchoolId() : null;
-
-        if (fullName != null || email != null || schoolId != null) {
-            Optional<UserIdentity> owner = userLink.findUserByPersonalData(current.getId());
-            owner.ifPresent(user -> userLink.refusalToEditPersonalData(user).ifPresent(reason -> {
-                throw new ForbiddenException(reason);
-            }));
-            if (email != null) {
-                assertEmailIsNotAUsers(email, owner.map(UserIdentity::userId).orElse(null));
-            }
-        }
         return CompetitorPersonalData.builder()
             .id(current.getId())
             .fullName(fullName)
@@ -143,12 +207,12 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
             .build();
     }
 
-    private UserIdentity userWithEmail(String email) {
-        if (!hasText(email)) {
-            throw new IllegalArgumentException("An email is needed to link the competitor to a user");
-        }
-        return userLink.findUserByEmail(email)
-            .orElseThrow(() -> new IllegalArgumentException("No user has the email '" + email.trim() + "'"));
+    private UserIdentity user(Integer userId) {
+        return userLink.findUser(userId).orElseThrow(() -> EntityNotFoundException.user(userId));
+    }
+
+    private String schoolName(Integer schoolId) {
+        return schoolId == null ? null : schoolRepository.findById(schoolId).map(School::getName).orElse(null);
     }
 
     private void assertMayLink(UserIdentity user) {
@@ -157,36 +221,12 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
         });
     }
 
-    /** A new or changed email may not be a user's, apart from the user who already shares this personal data. */
-    private void assertEmailIsNotAUsers(String email, Integer allowedUserId) {
-        if (!hasText(email)) {
-            return;
-        }
-        userLink.findUserByEmail(email)
-            .filter(user -> !user.userId().equals(allowedUserId))
-            .ifPresent(user -> {
-                throw DuplicateEntityException.emailBelongsToUser(user.username());
-            });
-    }
-
-    private static CompetitorPersonalData newPersonalData(UpsertCompetitorCommand command) {
-        return CompetitorPersonalData.builder()
-            .fullName(command.getFullName())
-            .email(command.getEmail())
-            .school(School.builder().id(command.getSchoolId()).build())
-            .build();
-    }
-
-    private static boolean changed(String requested, String current) {
-        return hasText(requested) && !requested.equals(current);
-    }
-
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
 
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
+    private static String trimmed(String value) {
+        return value == null ? "" : value.trim();
     }
 
     @Override
@@ -209,12 +249,14 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
         competitorRepository.deleteById(id);
     }
 
-    private static Competitor toDomain(Integer id, UpsertCompetitorCommand command, CompetitorPersonalData personalData) {
+    private static Competitor toDomain(Integer id, UpsertCompetitorCommand command, CompetitorPersonalData personalData,
+                                       Integer userId) {
         return Competitor.builder()
             .id(id)
             .alias(command.getAlias())
             .publicDisplayNameType(command.getPublicDisplayNameType())
             .personalData(personalData)
+            .userId(userId)
             .build();
     }
 }

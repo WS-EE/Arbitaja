@@ -21,6 +21,9 @@ Scores you record are recorded as yours. Things to know:
 
 The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins) lists every score of the competition, newest first: time, competitor, criterion, points out of the maximum, who recorded it, and badges: **Current** (the score that counts), **Corrected**, **Outside competition time**. Filter by competitor, criterion and time; **Show replaced** and **Show deleted** add those rows.
 
+- **Reasons.** Add score, Correct, Delete, Delete all matching, Restore and Set points take an optional **Reason** (up to 500 characters). It is shown under the row (a delete's reason under the deleted row, with who deleted it), in **Score changes**, and in the audit log.
+- **Output.** A score that came from a check run, or from Set points on one, keeps that run's standard output, standard error and run id. With `VIEW_SCORING_CHECKS` too, its **Output** button opens them below the row, as plain text. A correction shows the output of the score it replaced (`Based on score #<id>`); deleted rows keep theirs. Agent scores recorded before December 2026 may say `(standard error not stored)`.
+
 - **Correct** (`EDIT_SCORING_HISTORY`; judges and admins) adds a correction with the new points. It keeps the original score time, so the chart's step stays in place, and the old row stays in the history, replaced. Correcting the same row twice answers `This score was corrected meanwhile. Reload and try again.`
 - **Delete** and **Delete all matching** (`DELETE_SCORING_RESULTS`; admins) remove a score with its corrections, or every score the filters match, after typing the competition's name. Deleted scores can be restored with **Show deleted** → **Restore** until the purge.
 - **Score changes** (linked from the tab) lists every correction, delete and restore: old and new points, who and when.
@@ -28,11 +31,11 @@ The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins
 
 ## Automatic checks
 
-A criterion can have an automatic check that a scoring agent runs for every competitor in rounds. A pass records the criterion's total points, a fail 0, and an error (the agent couldn't reach the machine) changes nothing. The **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check; open a cell to see what the script printed on standard output and standard error.
+A criterion can have an automatic check that a scoring agent runs for every competitor in rounds. A pass records the criterion's total points, a fail 0, and an error (the agent couldn't reach the machine) changes nothing. The **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check; open a cell to see what the script printed on standard output and standard error. With `VIEW_SCORING_HISTORY` as well, each cell shows the **score that counts** (`10 / 20`, who recorded it on hover), and `agent: 20` in grey when the latest run measured something else (the criterion is held, or the scores are published or closed); `no score` means nothing is recorded yet. The opened run shows both: `Score: …, set by …` and `Latest run: …`.
 
-- **Set points** (`RECORD_SCORING_RESULTS`) records your points, partial points too, and **holds** the criterion for that competitor: the agent's later outcomes are kept as runs but record nothing. Held cells are marked with who holds them.
+- **Set points** (`RECORD_SCORING_RESULTS`) records your points, partial points too, and **holds** the criterion for that competitor: the agent's later outcomes are kept as runs but record nothing. Held cells are marked with who holds them. The box starts with the current score. Your score keeps the output of the run on screen; if a newer run arrived meanwhile you get `A newer run arrived for this check. Look at its output and set the points again.` (`409`).
 - **Any score a person records** for a checked criterion holds it the same way: Add score, a personal-key score, a correction ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)).
-- **Release to agent** ends the hold and records the latest run's points at once, if they differ.
+- **Release to agent** ends the hold and records the latest run's points at once, if they differ, with that run's output.
 - Set points and Release work from the start until the organiser closes agent scoring, **also after the end time**, and not while the scores are published or the competition is archived (`409`).
 
 ## Checking points

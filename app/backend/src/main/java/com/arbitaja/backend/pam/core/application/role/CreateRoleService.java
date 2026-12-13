@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
 
@@ -42,13 +43,14 @@ public class CreateRoleService implements CreateRoleUseCase {
     private final AuditTrail auditTrail;
     private final RoleHierarchyRepositoryPort hierarchyRepository;
     private final com.arbitaja.backend.pam.core.port.out.sod.SodConstraintRepositoryPort sodConstraints;
+    private final Clock clock;
 
     @Override
     public Role createRole(RoleCommand command) {
         log.info("Creating new role: {}", command.name());
 
         assertNameFree(command.name(), null);
-        Role role = Role.createNew(command.name());
+        Role role = Role.createNew(command.name(), clock.instant());
         role.setDescription(command.description());
         if (command.assignableScope() != null) {
             role.setAssignableScope(command.assignableScope());
@@ -88,7 +90,7 @@ public class CreateRoleService implements CreateRoleUseCase {
         String oldName = role.getName();
         role.setName(command.name());
         role.setDescription(command.description());
-        role.setChangedAt(new Timestamp(System.currentTimeMillis()));
+        role.setChangedAt(Timestamp.from(clock.instant()));
 
         Role saved = roleRepository.save(role);
         auditTrail.record(AuditEvent.builder()

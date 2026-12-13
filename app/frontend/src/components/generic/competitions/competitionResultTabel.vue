@@ -5,7 +5,7 @@ import { useLocalStorage } from '@vueuse/core'
 import PaginationControls from '@/components/generic/PaginationControls.vue'
 import { useClientPaging } from '@/composables/useClientPaging'
 import type { CompetitorDashboardResponse } from '@/services/api'
-import { formatScore } from './formatScore'
+import { formatScore } from '@/utils/format'
 import competitorCriteriaResults from './competitorCriteriaResults.vue'
 
 // The parent (competitionShow) fetches the results and refreshes them; this component only lists them.

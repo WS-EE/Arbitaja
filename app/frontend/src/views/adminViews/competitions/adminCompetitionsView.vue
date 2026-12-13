@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
+import { formatDateTime } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { DateTime } from 'luxon';
-import { apiClient } from '@/services/api';
+import { apiClient, ensureOk } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { CompetitionResponse, DeletedCompetitionResponse } from '@/services/api';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
@@ -22,7 +23,7 @@ const showDeleted = () => {
     deleted.load();
 };
 const restore = async (competition: DeletedCompetitionResponse) => {
-    if (!confirm(`Restore '${competition.name}'? It comes back archived, with everything it had.`)) return;
+    if (!(await confirm({ title: 'Restore the competition', message: `Restore '${competition.name}'? It comes back archived, with everything it had.`, confirmLabel: 'Restore', variant: 'primary' }))) return;
     const response = await apiClient.competitions.restore(competition.id);
     if (!response.success) {
         showAlert("Couldn't restore the competition.\n" + response.error.message, 'danger', 9000);
@@ -49,17 +50,24 @@ const onStatusChange = () => {
     load();
 };
 
-const setToDelete = (competition: CompetitionResponse) => {
+const setToDelete = async (competition: CompetitionResponse) => {
     deleteId.value = competition.id;
     deleteName.value = competition.name;
     deleteArchived.value = !!competition.archived_at;
+    if (await confirm({ title: 'Delete the competition', message: deleteArchived.value
+        ? `Delete the archived competition "${competition.name}" (ID: ${competition.id}) with its scores? It is hidden at once and purged after the retention period; until then it can be restored from the Deleted tab.`
+        : `Delete "${competition.name}" (ID: ${competition.id}) for good? A competition with scores must be archived first.`, confirmLabel: 'Delete', variant: 'danger' })) {
+        await deleteCompetition();
+    } else {
+        deleteId.value = undefined; deleteName.value = undefined;
+    }
 };
 
 const deleteCompetition = async () => {
     try {
         if (deleteId.value === undefined) throw new Error('No competition selected');
         const response = await apiClient.competitions.remove(deleteId.value);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert(response.data.message ?? 'Competition "' + deleteName.value + '" deleted.', 'success', 9000);
         await load();
     } catch (e) {
@@ -70,10 +78,6 @@ const deleteCompetition = async () => {
     }
 };
 
-const formatDate = (iso?: string) => {
-    if (!iso) return '—';
-    return DateTime.fromISO(iso).toFormat('dd MMM yyyy HH:mm');
-};
 
 onMounted(() => load());
 </script>
@@ -113,10 +117,10 @@ onMounted(() => load());
                     <tr v-for="competition in deleted.items.value" :key="competition.id">
                         <td>{{ competition.id }}</td>
                         <td>{{ competition.name }}</td>
-                        <td class="small">{{ formatDate(competition.deleted_at) }}</td>
+                        <td class="small">{{ formatDateTime(competition.deleted_at) }}</td>
                         <td>{{ competition.deleted_by ?? '—' }}</td>
                         <td>{{ competition.score_count ?? 0 }}</td>
-                        <td class="small">{{ formatDate(competition.purge_date) }}</td>
+                        <td class="small">{{ formatDateTime(competition.purge_date) }}</td>
                         <td class="text-end">
                             <button type="button" class="btn btn-sm btn-outline-primary" @click="restore(competition)">Restore</button>
                         </td>
@@ -175,8 +179,8 @@ onMounted(() => load());
                             {{ competition.name }}
                             <span v-if="competition.archived_at" class="badge text-bg-secondary ms-1">Archived</span>
                         </td>
-                        <td class="d-none d-md-table-cell small">{{ formatDate(competition.start_time) }}</td>
-                        <td class="d-none d-md-table-cell small">{{ formatDate(competition.end_time) }}</td>
+                        <td class="d-none d-md-table-cell small">{{ formatDateTime(competition.start_time) }}</td>
+                        <td class="d-none d-md-table-cell small">{{ formatDateTime(competition.end_time) }}</td>
                         <td class="text-end text-nowrap">
                             <RouterLink :to="'/competition/' + competition.id" class="btn btn-outline-dark btn-sm me-1">View</RouterLink>
                             <RouterLink v-if="userStore.hasPrivilege('ACCESS_COMPETITION_ADMIN', competition.id)"
@@ -184,8 +188,6 @@ onMounted(() => load());
                             <button
                                 @click.prevent="setToDelete(competition)"
                                 type="button"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteCompetitionModal"
                                 class="btn btn-danger btn-sm"
                             >Delete</button>
                         </td>
@@ -206,29 +208,4 @@ onMounted(() => load());
         </template>
     </div>
 
-    <div class="modal fade" id="deleteCompetitionModal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Delete Competition?</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <template v-if="deleteArchived">
-                        You are about to delete the archived competition <strong>{{ deleteName }}</strong> (ID: {{ deleteId }})
-                        with its scores. It is hidden at once and purged after the retention period; until then it can be
-                        restored from the Deleted tab.
-                    </template>
-                    <template v-else>
-                        You are about to permanently delete <strong>{{ deleteName }}</strong> (ID: {{ deleteId }}).
-                        A competition with scores must be archived first.
-                    </template>
-                </div>
-                <div class="modal-footer">
-                    <button @click.prevent="deleteCompetition()" type="button" class="btn btn-danger" data-bs-dismiss="modal">Delete</button>
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </template>

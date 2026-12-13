@@ -1,9 +1,11 @@
 package com.arbitaja.backend.scoring.core.application.history;
 
+import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.scoring.core.domain.model.HistoryFilter;
 import com.arbitaja.backend.scoring.core.domain.model.HistoryFilterOptions;
 import com.arbitaja.backend.scoring.core.domain.model.HistorySummary;
 import com.arbitaja.backend.scoring.core.domain.model.ScoreChange;
+import com.arbitaja.backend.scoring.core.domain.model.ScoreOutput;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryRow;
 import com.arbitaja.backend.scoring.core.port.in.history.GetScoringHistoryUseCase;
@@ -54,5 +56,12 @@ public class GetScoringHistoryService implements GetScoringHistoryUseCase {
     public HistoryFilterOptions filterOptions(@NonNull Integer competitionId) {
         rules.competition(competitionId);
         return query.filterOptions(competitionId);
+    }
+
+    @Override
+    public ScoreOutput getOutput(@NonNull Integer competitionId, @NonNull Integer scoreId) {
+        rules.competition(competitionId);
+        return query.findOutput(competitionId, scoreId)
+            .orElseThrow(() -> EntityNotFoundException.score(competitionId, scoreId));
     }
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
-import { DateTime } from 'luxon'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { apiClient } from '@/services/api'
 import type { CompetitionResponse } from '@/services/api'
@@ -70,7 +70,6 @@ const setSort = (field: string) => {
     else { sortField.value = field as SortField; sortDir.value = 'asc' }
 }
 
-const formatDate = (iso?: string) => (iso ? DateTime.fromISO(iso).toFormat('dd MMM yyyy HH:mm') : '—')
 </script>
 
 <template>
@@ -114,8 +113,8 @@ const formatDate = (iso?: string) => (iso ? DateTime.fromISO(iso).toFormat('dd M
                             {{ competition.name }}
                             <span v-if="competition.archived_at" class="badge text-bg-secondary ms-1">Archived</span>
                         </td>
-                        <td class="d-none d-md-table-cell small">{{ formatDate(competition.start_time) }}</td>
-                        <td class="d-none d-md-table-cell small">{{ formatDate(competition.end_time) }}</td>
+                        <td class="d-none d-md-table-cell small">{{ formatDateTime(competition.start_time) }}</td>
+                        <td class="d-none d-md-table-cell small">{{ formatDateTime(competition.end_time) }}</td>
                         <td class="text-end text-nowrap">
                             <RouterLink :to="'/competition/' + competition.id" class="btn btn-outline-dark btn-sm me-1">View</RouterLink>
                             <RouterLink :to="'/competition-admin/' + competition.id" class="btn btn-outline-success btn-sm">Edit</RouterLink>

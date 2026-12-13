@@ -8,4 +8,9 @@ public record ChangePasswordRequest(
     String oldPassword,
     @NotNull @NotEmpty String newPassword
 ) {
+    /** Never prints the passwords. */
+    @Override
+    public String toString() {
+        return "ChangePasswordRequest[passwords hidden]";
+    }
 }

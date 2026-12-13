@@ -138,13 +138,13 @@ class CompetitorPersistenceMapperTest {
 
         CompetitorSchoolJpaEntity schoolEntity = new CompetitorSchoolJpaEntity(6, "School C", new Timestamp(System.currentTimeMillis()));
 
-        CompetitorPersonalDataJpaEntity entity = mapper.toNewPersonalDataEntity(domain, schoolEntity);
+        CompetitorPersonalDataJpaEntity entity = mapper.toNewPersonalDataEntity(domain, schoolEntity, java.time.Instant.parse("2026-12-13T10:00:00Z"));
 
         assertNull(entity.getId());
         assertEquals("New Person", entity.getFullName());
         assertEquals("new@example.com", entity.getEmail());
         assertEquals(schoolEntity, entity.getSchool());
-        assertNotNull(entity.getCreatedAt());
+        assertEquals(Timestamp.from(java.time.Instant.parse("2026-12-13T10:00:00Z")), entity.getCreatedAt());
     }
 }
 

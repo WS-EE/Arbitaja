@@ -19,6 +19,11 @@ public interface ManageAgentAccountsUseCase {
     }
 
     record AgentKey(Integer keyId, String keyPrefix, String secret, Instant expiresAt) {
+        /** Never prints the secret. */
+        @Override
+        public String toString() {
+            return "AgentKey[keyId=" + keyId + ", keyPrefix=" + keyPrefix + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     /** A key of an agent's account, without its secret, for the agents list. */

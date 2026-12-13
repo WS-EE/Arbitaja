@@ -2,7 +2,7 @@
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { ref, onMounted } from 'vue';
-import { apiClient, ScoringCriterionUpsertRequest } from '@/services/api';
+import { apiClient, ScoringCriterionUpsertRequest, ensureOk } from '@/services/api';
 
 const props = defineProps({
     modalId: {
@@ -61,9 +61,7 @@ const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, co
         
             // add the new criteria
             const response = await apiClient.scoring.criteria.create(addEditCriteria)
-            if (!response.success) {
-                throw new Error(response.error.message || 'Unknown error');
-            }
+            ensureOk(response)
 
             // show alert of success
             await showAlert(props.buttonName + ' ' + addEditCriteria.name + ' was a success.', 'success')
@@ -81,9 +79,7 @@ const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, co
             }
              // Register the item with personal data
              const response = await apiClient.scoring.criteria.update(scoringCriteriaId, addEditCriteria)
-             if (!response.success) {
-                throw new Error(response.error.message || 'Unknown error');
-            }
+             ensureOk(response)
 
             // Edit alert success
             await showAlert('Editing criteria ' + addEditCriteria.name + ' was a success.', 'success')
@@ -101,7 +97,7 @@ onMounted(() => {
     try {
         modalCriteria.value = props.criteria
     } catch(error){
-        showAlert('Failed to get criteria info.', 'danger')
+        showAlert('Failed to get criteria info.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         isLoading.value = false
     }

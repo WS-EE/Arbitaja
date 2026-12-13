@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ask, confirm } from '@/composables/useConfirm'
+import { formatDate } from '@/utils/format'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
@@ -30,7 +32,7 @@ const canUnarchive = computed(() => archived.value && userStore.hasPrivilege('UN
 const canDelete = computed(() => userStore.hasPrivilege('MANAGE_COMPETITIONS'))
 
 const archive = async () => {
-    if (!confirm(`Archive '${props.competition.name}'? Its times, competitors, criteria links and scores become read-only.`)) return
+    if (!(await confirm({ title: 'Archive the competition', message: `Archive '${props.competition.name}'? Its times, competitors, criteria links and scores become read-only.`, confirmLabel: 'Archive', variant: 'warning' }))) return
     const response = await apiClient.competitions.archive(props.competition.id)
     if (!response.success) {
         showAlert("Couldn't archive the competition.\n" + response.error.message, 'danger', 9000)
@@ -51,15 +53,18 @@ const unarchive = async () => {
 }
 
 const remove = async () => {
-    const typed = prompt(archived.value
-        ? `Delete '${props.competition.name}' with its scores? It is hidden at once and purged after the retention period; `
-          + 'until then an admin can restore it.\n\nType the competition\'s name to delete it.'
-        : `Delete '${props.competition.name}'?\n\nType the competition's name to delete it.`)
+    const typed = await ask({
+        title: 'Delete competition',
+        message: archived.value
+            ? `Delete '${props.competition.name}' with its scores? It is hidden at once and purged after the retention period; `
+              + 'until then an admin can restore it.'
+            : `Delete '${props.competition.name}'?`,
+        inputLabel: "Type the competition's name to delete it",
+        mustEqual: props.competition.name,
+        confirmLabel: 'Delete',
+        variant: 'danger',
+    })
     if (typed === null) return
-    if (typed !== props.competition.name) {
-        showAlert("The name didn't match; nothing was deleted.", 'warning', 6000)
-        return
-    }
     const response = await apiClient.competitions.remove(props.competition.id)
     if (!response.success) {
         showAlert("Couldn't delete the competition.\n" + response.error.message, 'danger', 9000)
@@ -73,7 +78,7 @@ const remove = async () => {
 <template>
     <div class="d-flex flex-wrap gap-2 align-items-center">
         <span v-if="archived" class="badge text-bg-secondary" :title="competition.archived_by ? `by ${competition.archived_by}` : ''">
-            Archived {{ new Date(competition.archived_at!).toLocaleDateString() }}
+            Archived {{ formatDate(competition.archived_at) }}
         </span>
         <span v-if="canArchive" :title="archiveBlocker">
             <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!!archiveBlocker" @click="archive">

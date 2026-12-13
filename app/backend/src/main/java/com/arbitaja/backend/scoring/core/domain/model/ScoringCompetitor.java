@@ -8,9 +8,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Slim competitor projection used by scoring use cases. Resolves the public alias
- * based on {@link PublicDisplayNameType} so callers do not need to know about the
- * underlying personal data model.
+ * Slim competitor projection used by scoring use cases. The display name comes from the
+ * {@code competition_competitor_person} view, which holds the rule (full name, school or alias by
+ * {@code public_display_name_type}) once for every module (spec 0034, decisions/0035.*).
  */
 @Getter
 @Setter
@@ -25,13 +25,9 @@ public class ScoringCompetitor {
     private String fullName;
     private String schoolName;
     private Integer publicDisplayNameType;
+    private String displayName;
 
     public String resolvedDisplayName() {
-        PublicDisplayNameType type = PublicDisplayNameType.fromCode(publicDisplayNameType);
-        return switch (type) {
-            case FULL_NAME -> fullName;
-            case SCHOOL -> schoolName;
-            case ALIAS -> alias;
-        };
+        return displayName;
     }
 }

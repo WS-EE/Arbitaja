@@ -2,27 +2,28 @@ package com.arbitaja.backend.competition.core.port.out.security;
 
 import lombok.NonNull;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
- * Asks PAM about the user a competitor may be (spec 0020). A competitor and a user are the same
- * person when they share a personal data row; the user's email is the guard against entering them
- * twice.
+ * Asks PAM about the user a competitor is linked to (spec 0034, decisions/0035.*). Linking is checked like a change
+ * to that user's rights, because it switches on the conflict-of-interest rule for them.
  */
 public interface CompetitorUserLinkGatewayPort {
 
-    record UserIdentity(Integer userId, String username, Integer personalDataId) {
+    /** A user and their current name, email and school. */
+    record UserIdentity(Integer userId, String username, String fullName, String email, Integer schoolId) {
     }
 
-    Optional<UserIdentity> findUserByEmail(@NonNull String email);
+    Optional<UserIdentity> findUser(@NonNull Integer userId);
 
-    Optional<UserIdentity> findUserByPersonalData(@NonNull Integer personalDataId);
+    /** Users with this email (trimmed, case ignored) or this full name, for the "Possible user" hint. */
+    List<UserIdentity> findPossibleUsers(String email, String fullName);
 
-    /** Empty when the current actor may link a competitor to the user, else the reason they may not. */
+    /** Empty when the current actor may link a competitor to the user (or unlink it), else the reason they may not. */
     Optional<String> refusalToLink(@NonNull UserIdentity user);
 
-    /** Empty when the current actor may change the user's name, email or school, else the reason. */
-    Optional<String> refusalToEditPersonalData(@NonNull UserIdentity user);
-
     void recordLink(@NonNull UserIdentity user, @NonNull Integer competitorId, String competitorAlias);
+
+    void recordUnlink(@NonNull UserIdentity user, @NonNull Integer competitorId, String competitorAlias);
 }

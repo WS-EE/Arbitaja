@@ -6,6 +6,7 @@ import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.HistoryF
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.HistoryRefResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.HistorySummaryResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoreChangeResponse;
+import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoreOutputResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoringHistoryEntryResponse;
 import com.arbitaja.backend.scoring.adapter.in.web.history.dto.response.ScoringHistoryRowResponse;
 import com.arbitaja.backend.scoring.core.domain.model.DeletedScores;
@@ -13,6 +14,7 @@ import com.arbitaja.backend.scoring.core.domain.model.HistoryFilterOptions;
 import com.arbitaja.backend.scoring.core.domain.model.HistorySummary;
 import com.arbitaja.backend.scoring.core.domain.model.NamedRef;
 import com.arbitaja.backend.scoring.core.domain.model.ScoreChange;
+import com.arbitaja.backend.scoring.core.domain.model.ScoreOutput;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryRow;
 import com.arbitaja.backend.scoring.core.port.in.history.RecordScoringHistoryUseCase;
@@ -54,14 +56,20 @@ public class ScoringHistoryWebMapper {
         return new ScoringHistoryRowResponse(row.id(), row.scoreTime(), row.competitorId(), row.competitorName(),
             row.competitorEnrolled(), row.criterionId(), row.criterionName(), row.criterionLinked(), row.points(),
             row.totalPoints(), row.recordedBy(), row.current(), row.replacesId(), row.replacedById(), row.correctedAt(),
-            row.outsideCompetitionTime(), row.deleted(), row.deletedAt(), row.deletedBy(), row.scoringCheckId());
+            row.outsideCompetitionTime(), row.deleted(), row.deletedAt(), row.deletedBy(), row.scoringCheckId(),
+            row.reason(), row.deletionReason(), row.outputScoreId());
     }
 
     public ScoreChangeResponse toResponse(ScoreChange change) {
         return new ScoreChangeResponse(change.kind().name(), change.at(), change.by(), change.rowId(),
             change.replacesId(), change.scoreTime(), change.competitorId(), change.competitorName(),
             change.criterionId(), change.criterionName(), change.oldPoints(), change.newPoints(),
-            change.originalRecordedBy(), change.batchId(), change.filter(), change.rowCount());
+            change.originalRecordedBy(), change.batchId(), change.filter(), change.rowCount(), change.reason());
+    }
+
+    public ScoreOutputResponse toResponse(ScoreOutput output) {
+        return new ScoreOutputResponse(output.scoreId(), output.basedOnScoreId(), output.stdout(), output.stderr(),
+            output.stderrStored(), output.runId(), output.runStartedAt());
     }
 
     public HistorySummaryResponse toResponse(HistorySummary summary) {

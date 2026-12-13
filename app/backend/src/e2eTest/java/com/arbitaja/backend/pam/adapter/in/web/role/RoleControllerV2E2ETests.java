@@ -119,5 +119,15 @@ class RoleControllerV2E2ETests extends PamWebE2EBase {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(roleId));
     }
-}
 
+    @Test
+    @WithMockUser(username = "admin")
+    void createRoleRefusesABlankName() throws Exception {
+        mockMvc.perform(post("/v2/roles/create")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CreateRoleRequest(" ", null, List.of()))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").value("Invalid input"))
+            .andExpect(jsonPath("$.message").value("name: must not be blank"));
+    }
+}

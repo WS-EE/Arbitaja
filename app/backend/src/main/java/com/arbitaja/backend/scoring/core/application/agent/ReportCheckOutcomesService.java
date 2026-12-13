@@ -15,6 +15,7 @@ import com.arbitaja.backend.scoring.core.port.in.agent.ReportCheckOutcomesUseCas
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,8 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Handles an agent's outcomes (spec 0023). Each outcome is judged on its own: a refused one doesn't stop the
@@ -31,6 +39,10 @@ import java.util.Optional;
  * replay or older than the stored run; it records a score only when it judged the work (pass or fail), agent
  * scores record now (agent scoring open, scores not published), no judge holds the criterion, and the points
  * differ from the current score.
+ *
+ * <p>Everything an outcome is checked against is loaded once per batch, one query each (spec 0032), and kept
+ * up to date as the batch stores runs and records scores, so the results are the same as one outcome at a
+ * time. Only the writes run per outcome.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -42,6 +54,7 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
     private final ScoreHoldRepositoryPort holds;
     private final ScoreRecordingRules rules;
     private final AgentScores agentScores;
+    private final ScoringHistoryRepositoryPort history;
 
     @Override
     @Transactional
@@ -50,14 +63,49 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
             throw new ValidationException("outcomes: at most " + MAX_BATCH + " in one request");
         }
         AgentRequests.Authorized authorized = agentRequests.authorize(request);
+        Batch batch = load(authorized, outcomes);
         List<Result> results = new ArrayList<>(outcomes.size());
         for (ReportedOutcome outcome : outcomes) {
-            results.add(handle(authorized, outcome));
+            results.add(handle(authorized, batch, outcome));
         }
         return results;
     }
 
-    private Result handle(AgentRequests.Authorized authorized, ReportedOutcome reported) {
+    /** What the batch is checked against, by key; runs and scores are updated as the batch goes. */
+    private record Batch(Optional<ScoringCompetition.AgentScoringRefusal> refusal,
+                         Map<Integer, ScoringCheck> checks,
+                         Map<Integer, Integer> competitorAgents,
+                         Map<Integer, ScoringCriterion> criteria,
+                         Set<UUID> storedRunIds,
+                         Map<List<Integer>, Instant> runStarts,
+                         Map<List<Integer>, ScoreHold> openHolds,
+                         Map<List<Integer>, Double> currentPoints) {
+    }
+
+    private Batch load(AgentRequests.Authorized authorized, List<ReportedOutcome> outcomes) {
+        Integer competitionId = authorized.competition().getId();
+        Map<Integer, ScoringCheck> checks = new HashMap<>();
+        setup.findChecks(competitionId).forEach(check -> checks.put(check.getId(), check));
+        Map<Integer, Integer> competitorAgents = new HashMap<>();
+        setup.findMemberships(competitionId)
+            .forEach(membership -> competitorAgents.put(membership.competitorId(), membership.agentId()));
+        Set<UUID> runIds = outcomes.stream().map(ReportedOutcome::runId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        Map<List<Integer>, Instant> runStarts = new HashMap<>();
+        runs.findRunStarts(competitionId)
+            .forEach(start -> runStarts.put(List.of(start.checkId(), start.competitorId()), start.startedAt()));
+        Map<List<Integer>, ScoreHold> openHolds = new HashMap<>();
+        holds.findOpenInCompetition(competitionId)
+            .forEach(hold -> openHolds.put(List.of(hold.getCompetitorId(), hold.getCriterionId()), hold));
+        Map<List<Integer>, Double> currentPoints = new HashMap<>();
+        history.findCurrentInCompetition(competitionId).forEach(entry -> currentPoints.put(
+            List.of(entry.getCompetitorId(), entry.getScoringCriterionId()), entry.getPointsGiven()));
+        return new Batch(authorized.competition().agentScoringRefusal(authorized.now()), checks, competitorAgents,
+            rules.checkableCriteria(competitionId), new HashSet<>(runs.findExistingRunIds(runIds)), runStarts,
+            openHolds, currentPoints);
+    }
+
+    private Result handle(AgentRequests.Authorized authorized, Batch batch, ReportedOutcome reported) {
         ScoringCompetition competition = authorized.competition();
         ScoringAgent agent = authorized.agent();
         Instant now = authorized.now();
@@ -73,44 +121,37 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
             || reported.startedAt() == null) {
             return refused(reported, "run_id, check_id, competitor_id and started_at are required");
         }
-        Optional<ScoringCheck> found = setup.findCheck(competitionId, reported.checkId());
-        if (found.isEmpty()) {
+        ScoringCheck check = batch.checks().get(reported.checkId());
+        if (check == null) {
             return refused(reported, "Check " + reported.checkId() + " is not in this competition");
         }
-        ScoringCheck check = found.get();
-        Integer competitorAgentId = setup.findCompetitorAgentId(competitionId, reported.competitorId()).orElse(null);
+        Integer competitorAgentId = batch.competitorAgents().get(reported.competitorId());
         if (!check.runBy(agent.getId(), competitorAgentId, authorized.defaultAgentId())) {
             return refused(reported, "Check " + check.getId() + " runs on another agent for competitor "
                 + reported.competitorId());
         }
-        Optional<ScoringCriterion> criterion = rules.checkableCriterion(competitionId, check.getCriterionId());
-        if (criterion.isEmpty()) {
+        ScoringCriterion criterion = batch.criteria().get(check.getCriterionId());
+        if (criterion == null) {
             return refused(reported, "The criterion of check " + check.getId()
                 + " is no longer linked to the competition, or is manual");
         }
-        if (!rules.isEnrolled(competitionId, reported.competitorId())) {
+        if (!batch.competitorAgents().containsKey(reported.competitorId())) {
             return refused(reported, "Competitor " + reported.competitorId() + " is not in this competition");
         }
-        if (competition.isArchived()) {
-            return refused(reported, "The competition is archived");
-        }
-        if (!competition.hasStartedAt(now)) {
-            return refused(reported, "The competition hasn't started yet");
-        }
-        if (competition.getAgentScoringClosedAt() != null) {
-            return refused(reported, "Agent scoring is closed");
+        if (batch.refusal().isPresent()) {
+            return refused(reported, batch.refusal().get().message());
         }
 
-        if (runs.existsRunId(reported.runId())) {
+        if (batch.storedRunIds().contains(reported.runId())) {
             return new Result(reported.runId(), Status.UNCHANGED, "This run was reported already");
         }
-        Optional<CheckRun> stored = runs.find(check.getId(), reported.competitorId());
-        if (stored.isPresent() && stored.get().getStartedAt() != null
-            && reported.startedAt().isBefore(stored.get().getStartedAt())) {
+        List<Integer> runKey = List.of(check.getId(), reported.competitorId());
+        Instant storedStart = batch.runStarts().get(runKey);
+        if (storedStart != null && reported.startedAt().isBefore(storedStart)) {
             return new Result(reported.runId(), Status.UNCHANGED, "A newer run is stored already");
         }
 
-        Double points = outcome.points(criterion.get().getTotalPoints());
+        Double points = outcome.points(criterion.getTotalPoints());
         CheckRun run = CheckRun.builder()
             .checkId(check.getId())
             .criterionId(check.getCriterionId())
@@ -126,6 +167,8 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
             .durationMs(reported.durationMs())
             .build();
         runs.saveLatest(run);
+        batch.storedRunIds().add(reported.runId());
+        batch.runStarts().put(runKey, reported.startedAt());
 
         if (points == null) {
             return new Result(reported.runId(), Status.UNCHANGED, "An error outcome doesn't change the score");
@@ -134,14 +177,18 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
             return new Result(reported.runId(), Status.UNCHANGED,
                 "The scores are published: the run is stored but records no score");
         }
-        Optional<ScoreHold> hold = holds.findOpen(competitionId, reported.competitorId(), check.getCriterionId());
-        if (hold.isPresent()) {
-            String by = hold.get().getHeldByUsername();
+        List<Integer> scoreKey = List.of(reported.competitorId(), check.getCriterionId());
+        ScoreHold hold = batch.openHolds().get(scoreKey);
+        if (hold != null) {
+            String by = hold.getHeldByUsername();
             return new Result(reported.runId(), Status.HELD, by == null ? "Held by a judge" : "Held by " + by);
         }
-        return agentScores.recordIfChanged(competitionId, reported.competitorId(), criterion.get(), check, points,
-                agent.getUserId(), run.getStdout(), now)
-            .map(entry -> new Result(reported.runId(), Status.RECORDED, null))
+        return agentScores.recordIfChanged(competitionId, reported.competitorId(), criterion, check, points,
+                agent.getUserId(), run, now, batch.currentPoints().get(scoreKey))
+            .map(entry -> {
+                batch.currentPoints().put(scoreKey, entry.getPointsGiven());
+                return new Result(reported.runId(), Status.RECORDED, null);
+            })
             .orElseGet(() -> new Result(reported.runId(), Status.UNCHANGED, null));
     }
 

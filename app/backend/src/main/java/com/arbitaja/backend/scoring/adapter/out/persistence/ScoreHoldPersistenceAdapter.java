@@ -13,9 +13,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.instant;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.integer;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.text;
+import static com.arbitaja.backend.common.persistence.NativeValues.instant;
+import static com.arbitaja.backend.common.persistence.NativeValues.integer;
+import static com.arbitaja.backend.common.persistence.NativeValues.text;
 
 /**
  * Holds and the check lookup (spec 0023), in native SQL. The partial unique index

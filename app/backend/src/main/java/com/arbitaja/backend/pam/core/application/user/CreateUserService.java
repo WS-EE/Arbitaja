@@ -3,7 +3,6 @@ package com.arbitaja.backend.pam.core.application.user;
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
-import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.*;
 import com.arbitaja.backend.pam.core.port.in.user.CreateUserUseCase;
@@ -24,6 +23,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.List;
 
 /**
@@ -44,39 +44,25 @@ public class CreateUserService implements CreateUserUseCase {
     private final UserRoleRepositoryPort userRoleRepository;
     private final PasswordEncoderPort passwordEncoder;
     private final AuditTrail auditTrail;
+    private final Clock clock;
 
     @Override
     @Transactional
     public SignupUser signupUser(@NonNull SignupCommand command) {
         log.info("Processing signup for username: {}", command.getUsername());
+        Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
 
-        // Check if username already exists
-        checkUsernameTaken(command.getUsername());
-
-        // Get school if provided
-        School school = command.getSchoolId() != null
-            ? schoolRepository.findById(command.getSchoolId())
-            .orElseThrow(() -> EntityNotFoundException.school(command.getSchoolId())) : null;
-
-        // Create personal data
-        PersonalData personalData = PersonalData.builder()
-            .fullName(command.getFullName())
-            .email(command.getEmail())
-            .school(school)
-            .createdAt(new Timestamp(System.currentTimeMillis()))
-            .build();
-
-        // Create signup user with encoded password
-        String encodedPassword = passwordEncoder.encode(command.getPassword());
+        PersonalData personalData = newPersonalData(command.getFullName(), command.getEmail(),
+            schoolOrNull(command.getSchoolId()));
         SignupUser signupUser = SignupUser.builder()
             .username(command.getUsername())
-            .saltedPassword(encodedPassword)
+            .saltedPassword(passwordEncoder.encode(command.getPassword()))
             .personalData(personalData)
+            .createdAt(clock.instant())
             .build();
 
         log.info("Creating signup user: {}", command.getUsername());
-        signupUser = signupUserRepository.save(signupUser);
-        return signupUser;
+        return signupUserRepository.save(signupUser);
     }
 
     @Override
@@ -84,14 +70,13 @@ public class CreateUserService implements CreateUserUseCase {
     public User approveSignupUser(@NonNull ApproveSignupCommand command) {
         log.info("Approving signup user with id: {}", command.getSignupUserId());
 
-        // Find signup user
         SignupUser signupUser = signupUserRepository.findById(command.getSignupUserId())
             .orElseThrow(() -> EntityNotFoundException.signupUser(command.getSignupUserId()));
-
-        // Apply any updates from command
         if (command.getUsername() != null) {
             signupUser.setUsername(command.getUsername());
         }
+        // Also with the name unchanged: a user may have been created with it directly before spec 0036.
+        Usernames.assertFree(userRepository, signupUserRepository, signupUser.getUsername(), signupUser.getId());
 
         PersonalData personalData = signupUser.getPersonalData();
         if (command.getFullName() != null) {
@@ -101,38 +86,13 @@ public class CreateUserService implements CreateUserUseCase {
             personalData.setEmail(command.getEmail());
         }
         if (command.getSchoolId() != null) {
-            School school = schoolRepository.findById(command.getSchoolId())
-                .orElseThrow(() -> EntityNotFoundException.school(command.getSchoolId()));
-            personalData.setSchool(school);
+            personalData.setSchool(schoolOrNull(command.getSchoolId()));
         }
-
-        // Set created timestamp
-        personalData.setCreatedAt(new Timestamp(System.currentTimeMillis()));
-
-        // Save personal data first
+        personalData.setCreatedAt(Timestamp.from(clock.instant()));
         PersonalData savedPersonalData = personalDataRepository.save(personalData);
 
-        // Create user from signup user
-        User newUser = User.createNew(
-            signupUser.getUsername(),
-            signupUser.getSaltedPassword(),
-            savedPersonalData
-        );
-
-        User savedUser = userRepository.save(newUser);
-
-        // Assign default role
-        Role userRole = roleRepository.findDefaultRole()
-            .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
-
-        UserRole userRoleAssignment = UserRole.createNew(savedUser, userRole);
-        userRoleAssignment = userRoleRepository.saveUserRole(userRoleAssignment);
-        savedUser.addRole(userRoleAssignment);
-
-        // Update user with role
-        savedUser = userRepository.save(savedUser);
-
-        // Delete signup user
+        User savedUser = saveWithDefaultRole(
+            User.createNew(signupUser.getUsername(), signupUser.getSaltedPassword(), savedPersonalData));
         signupUserRepository.delete(signupUser);
         recordCreated(savedUser, "signup");
 
@@ -149,6 +109,10 @@ public class CreateUserService implements CreateUserUseCase {
             .orElseThrow(() -> EntityNotFoundException.signupUser(signupUserId));
 
         signupUserRepository.delete(signupUser);
+        auditTrail.record(AuditEvent.builder()
+            .action(AuditAction.SIGNUP_DECLINED)
+            .details(AuditEvent.details("username", signupUser.getUsername(),
+                "email", signupUser.getPersonalData().getEmail())));
         log.info("Successfully declined signup user: {}", signupUserId);
     }
 
@@ -156,38 +120,17 @@ public class CreateUserService implements CreateUserUseCase {
     @Override
     public User createUser(@NonNull SignupCommand command) {
         log.info("Creating user with username: {}", command.getUsername());
+        Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
 
-        // Check if username already exists
-        if(userRepository.existsByUsername(command.getUsername())) {
-            throw DuplicateEntityException.userWithUsername(command.getUsername());
-        }
-        School school = command.getSchoolId() == null ? null : schoolRepository.findById(command.getSchoolId()).orElse(null);
-        PersonalData personalData = personalDataRepository.save(PersonalData.builder()
-            .fullName(command.getFullName())
-            .email(command.getEmail())
-            .school(school)
-            .createdAt(new Timestamp(System.currentTimeMillis()))
+        PersonalData personalData = personalDataRepository.save(newPersonalData(command.getFullName(),
+            command.getEmail(), schoolOrNull(command.getSchoolId())));
+        User savedUser = saveWithDefaultRole(User.builder()
+            .username(command.getUsername())
+            .saltedPassword(passwordEncoder.encode(command.getPassword()))
+            .personalData(personalData)
             .build());
-
-        User user = User.builder()
-                .username(command.getUsername())
-                .saltedPassword(passwordEncoder.encode(command.getPassword()))
-                .personalData(personalData)
-                .build();
-
-        User savedUser = userRepository.save(user);
-
-        Role userRole = roleRepository.findDefaultRole()
-            .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
-
-        UserRole userRoleAssignment = UserRole.createNew(savedUser, userRole);
-        userRoleAssignment = userRoleRepository.saveUserRole(userRoleAssignment);
-        savedUser.addRole(userRoleAssignment);
-
-        savedUser = userRepository.save(savedUser);
         recordCreated(savedUser, "direct");
-        log.info("User approved with id: {}", user.getId());
-
+        log.info("User created with id: {}", savedUser.getId());
         return savedUser;
     }
 
@@ -202,10 +145,28 @@ public class CreateUserService implements CreateUserUseCase {
     }
 
 
-    private void checkUsernameTaken(String username) {
-        if (userRepository.existsByUsername(username) || signupUserRepository.existsByUsername(username)) {
-            throw DuplicateEntityException.userWithUsername(username);
-        }
+    /** 404 for an unknown school, the same on signup, direct creation and approval. */
+    private School schoolOrNull(Integer schoolId) {
+        return schoolId == null ? null : schoolRepository.findById(schoolId)
+            .orElseThrow(() -> EntityNotFoundException.school(schoolId));
+    }
+
+    private PersonalData newPersonalData(String fullName, String email, School school) {
+        return PersonalData.builder()
+            .fullName(fullName)
+            .email(email)
+            .school(school)
+            .createdAt(Timestamp.from(clock.instant()))
+            .build();
+    }
+
+    private User saveWithDefaultRole(User user) {
+        User savedUser = userRepository.save(user);
+        Role userRole = roleRepository.findDefaultRole()
+            .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
+        UserRole assignment = userRoleRepository.saveUserRole(UserRole.createNew(savedUser, userRole, clock.instant()));
+        savedUser.addRole(assignment);
+        return userRepository.save(savedUser);
     }
 
     private void recordCreated(User user, String how) {

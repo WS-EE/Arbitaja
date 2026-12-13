@@ -81,6 +81,29 @@ import org.hibernate.proxy.HibernateProxy;
         resultSetMapping = "ScoringHistoryWithCriterionMapping"
     ),
     @NamedNativeQuery(
+        // The Checks tab's scores (spec 0035): every current score, without a cutoff.
+        name = "ScoringHistoryJpaEntity.findCurrentInCompetition",
+        query = """
+            SELECT DISTINCT ON (sh.competitor_id, sh.scoring_criteria_id)
+                sh.id                  AS id,
+                sh.competition_id      AS competitionId,
+                sh.competitor_id       AS competitorId,
+                sh.scoring_criteria_id AS scoringCriterionId,
+                sc.name                AS scoringCriterionName,
+                sh.points_given        AS pointsGiven,
+                sh.created_at          AS createdAt,
+                u.username             AS addedByUsername
+            FROM scoring_history sh
+            LEFT JOIN scoring_criteria sc ON sc.id = sh.scoring_criteria_id
+            LEFT JOIN "user" u ON u.id = sh.added_by_user_id
+            WHERE sh.competition_id = :competitionId
+              AND sh.competitor_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)
+            ORDER BY sh.competitor_id, sh.scoring_criteria_id, sh.created_at DESC, sh.id DESC
+            """,
+        resultSetMapping = "ScoringHistoryWithCriterionMapping"
+    ),
+    @NamedNativeQuery(
         name = "ScoringHistoryJpaEntity.findLatestPerCriterionForCompetitor",
         query = """
             SELECT DISTINCT ON (sh.scoring_criteria_id)
@@ -182,6 +205,19 @@ public class ScoringHistoryJpaEntity {
 
     @Column(name = "scoring_host_id")
     private Integer scoringHostId;
+
+    /** Spec 0035: the run's standard error, the run and when it started, and a person's reason. */
+    @Column(name = "result_stderr")
+    private String resultStderr;
+
+    @Column(name = "check_run_id")
+    private java.util.UUID checkRunId;
+
+    @Column(name = "check_run_started_at")
+    private Instant checkRunStartedAt;
+
+    @Column(name = "reason")
+    private String reason;
 
     @Override
     public final boolean equals(Object o) {

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/web/RequestErrorHandler`, `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException`, `AgentRequests`, `ScoringCompetition.assertScoresCanChange`, the scoring agent (`app/agent`) · Checked against code: 2026-12-12
+Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/web/RequestErrorHandler`, `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException`, `AgentRequests`, `ScoringCompetition.assertScoresCanChange`, the scoring agent (`app/agent`) · Checked against code: 2026-12-13
 
 The API answers errors with `{"error": "...", "message": "..."}`, and the web app shows the `message` in an alert at the top of the page.
 
@@ -24,6 +24,8 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `A key can be valid for at most <n> days …`, `The expiry date must be in the future`, `Give the key a name …` | 400 | The new key's expiry date or name isn't allowed. | Pick an earlier date (the maximum is `API_KEY_MAX_LIFETIME_DAYS`), or give the key a name. |
 | `Missing required … permissions` | 403 | Your roles lack a permission key. | Ask an admin to add the key to one of your roles ([admin/users-roles-permissions.md](admin/users-roles-permissions.md)). |
 | `Authentication required` | 401 | The endpoint needs a permission and no one is logged in (the session expired, or a script called it without a login). | Log in again. |
+| `User with username already exists: <name>` | 409 | A user or a pending signup has that username (signing up, creating, approving or renaming). | Choose another name, or approve or decline the pending signup first. |
+| `User '<username>' is the account of scoring agent '<name>' in competition '<competition>'. …` | 409 | A scoring agent's account can't be deleted or renamed on the Users page. | Delete or rename the agent on the competition admin page (**Agents** tab). |
 | `A role named '<name>' already exists` | 409 | Role names are unique. | Choose another name. |
 | `You can't assign role '<name>': it gives permissions you don't hold yourself (…)`, or `You can't grant these permissions to role '<name>' …` | 403 | No privilege escalation: you can only give permissions you hold yourself. The message lists the ones you lack. | Ask someone who holds them ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators)). |
 | `You can't reset the password of '<name>': they have permissions you don't hold (…)`, also with `change` or `delete` | 403 | No takeover: changing another user's account needs every permission they hold. | Ask someone who holds them ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators)). |
@@ -51,18 +53,22 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `The score show time must be between the start and the end time` | 400 | The public score update time is before the start or after the end, so the public chart would be empty or show the final standings live. | Set it within the competition, usually a little before the end. |
 | `Competition is not active` | 400 | Scores were sent before the start time or after the end time. | Check the competition's times. Scores can't be recorded outside them. |
 | `Points given have to be between 0 and …` | 400 | The points exceed the criterion's total. | Send a value within the range. |
-| `This email belongs to user '…'. Link the competitor to that user, or use another email.` | 409 | The competitor's email is a user's, so they are probably the same person. | Confirm the link in the form (needs `ASSIGN_ROLES`), or use the competitor's own email. |
+| `Competitor '…' is linked to user '…'. Change the user's profile instead.` | 409 | A linked competitor's name, email or school was changed; they are the user's. | Change them on the user's profile, or unlink the competitor first. |
+| `Competitor '…' is already linked to user '…'. Unlink it first.` | 409 | The competitor is linked to another user. | Unlink it, then link it to the right user. |
+| `Competitor '…' isn't linked to a user.` | 409 | Unlink was asked for a competitor with no link. | Nothing to do. |
 | `You can't link a competitor to user '…': you need ASSIGN_ROLES` | 403 | Linking a competitor to a user takes rights away from that user. | Ask someone with `ASSIGN_ROLES`. |
-| `No user has the email '…'` | 400 | A link was asked for, but no user has that email. | Check the email. |
+| `User not found with id: …` | 404 | A competitor was linked to a user that doesn't exist. | Pick the user again; they may have been deleted. |
 | `Scoring criterion … is not part of competition …` | 404 | The criterion isn't linked to that competition. | Check the criterion ID, or link it on the **Criteria** tab of the competition admin page. |
 | `Points given can't be negative` | 400 | A negative score was sent. | Send 0 or more. |
 | `Scoring criterion '…' can't have total points …: a competitor in '…' already has …` | 409 | Lowering the total would leave a recorded score above it. | Keep the total, or record a lower score for that competitor first. |
-| `Competitor … is not assigned to competition …` | 404 | The competitor isn't in that competition. | Add them on the **Competitors** tab of the competition admin page. |
+| `Competitor … is not assigned to competition …` | 404 | The competitor isn't in that competition (when recording points, or opening their per-criterion results). | Add them on the **Competitors** tab of the competition admin page. |
 | `… not found with id: …` | 404 | The ID doesn't exist. | Check the ID ([app/add_history.md](app/add_history.md#finding-the-ids)). |
 | `… cannot be deleted …`, `… is used by …`, `… is assigned to …` | 409 | Something still depends on what you are deleting. | See [admin/deleting-things.md](admin/deleting-things.md). |
 | `A record with … already exists` | 409 | A name or key that must be unique is already taken. | Use another name. |
 | `The request body is not valid JSON`, `Field '<name>' has an invalid value` | 400 | A script sent broken JSON, or a value of the wrong type (text where a number belongs). | Fix the request body ([app/add_history.md](app/add_history.md)). |
 | `Invalid value for '<name>'`, `Required parameter '<name>' is missing`, `Can't sort by '<name>'` | 400 | A wrong or missing value in the address: a non-number id, a missing query parameter, or a `sort` on a field the list doesn't have. | Fix the URL. |
+| `status: must be one of all, upcoming, ongoing, finished` | 400 | The competition list was asked for with an unknown `status`. | Use one of those values (any case), or leave `status` out. |
+| `A required field is missing` | 400 | A request to a users, roles or permissions endpoint left out a value the server needs. | Send every field the endpoint documents in Swagger. |
 | `<field>: <reason>`, such as `points: must not be null` or `email: must not be blank` | 400 | A required field is missing or breaks a rule. Several are joined with `;`. | Fill in the field. A username may contain only the letters A-Z and a-z, digits, `.`, `_` and `-`. |
 | `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` | 409 | Published scores are locked: no adding, correcting, deleting, Set points or Release. | Turn off **Publish Scores** first, if the change is really needed. |
 | `Competition '<name>' is archived. Unarchive it before changing it.`, `Competition is archived` | 409 | An archived competition is read-only, and API keys are refused there. | Ask an admin to unarchive it. |

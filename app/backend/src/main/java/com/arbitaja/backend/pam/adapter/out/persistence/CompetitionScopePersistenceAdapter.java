@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort;
 import jakarta.persistence.EntityManager;
 import lombok.NonNull;
@@ -19,12 +21,20 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CompetitionScopePersistenceAdapter implements CompetitionScopePort {
 
+    /**
+     * Who competes (spec 0034, decisions/0035.*): a competitor linked to the user, or an unlinked competitor whose
+     * email in that competition is the user's (trimmed, case ignored). The second part fails closed, for links
+     * nobody made yet.
+     */
     private static final String COMPETES_IN = """
-        FROM "user" u
-        JOIN competitor c ON c.personal_data_id = u.personal_data_id
-        JOIN competitor_competition cc ON cc.competitor_id = c.id
-        WHERE u.id = :userId
+        FROM competition_competitor_person p
+        WHERE (p.user_id = :userId
+               OR (p.user_id IS NULL AND TRIM(p.email) <> ''
+                   AND LOWER(TRIM(p.email)) = (SELECT LOWER(TRIM(pd.email)) FROM "user" u
+                                               JOIN personal_data pd ON pd.id = u.personal_data_id
+                                               WHERE u.id = :userId)))
         """;
+
 
     private final EntityManager entityManager;
 
@@ -39,7 +49,7 @@ public class CompetitionScopePersistenceAdapter implements CompetitionScopePort 
 
     @Override
     public boolean isCompetitorIn(@NonNull Integer userId, @NonNull Integer competitionId) {
-        return !entityManager.createNativeQuery("SELECT 1 " + COMPETES_IN + " AND cc.competition_id = :competitionId")
+        return !entityManager.createNativeQuery("SELECT 1 " + COMPETES_IN + " AND p.competition_id = :competitionId")
             .setParameter("userId", userId)
             .setParameter("competitionId", competitionId)
             .setMaxResults(1)
@@ -50,11 +60,11 @@ public class CompetitionScopePersistenceAdapter implements CompetitionScopePort 
     @Override
     public Set<Integer> competitionsWhereCompetitor(@NonNull Integer userId) {
         Set<Integer> ids = new HashSet<>();
-        for (Object id : entityManager.createNativeQuery("SELECT DISTINCT cc.competition_id " + COMPETES_IN)
+        for (Object id : entityManager.createNativeQuery("SELECT DISTINCT p.competition_id " + COMPETES_IN)
             .setParameter("userId", userId)
             .getResultList()) {
             if (id != null) {
-                ids.add(((Number) id).intValue());
+                ids.add(NativeValues.integer(id));
             }
         }
         return ids;

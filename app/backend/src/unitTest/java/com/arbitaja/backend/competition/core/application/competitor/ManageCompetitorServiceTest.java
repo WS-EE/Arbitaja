@@ -1,13 +1,13 @@
 package com.arbitaja.backend.competition.core.application.competitor;
 
 import com.arbitaja.backend.competition.core.domain.exception.ForbiddenException;
+import com.arbitaja.backend.competition.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.competition.core.domain.model.CompetitorPersonalData;
 import com.arbitaja.backend.competition.core.domain.model.School;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort.UserIdentity;
-import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityInUseException;
@@ -49,124 +49,152 @@ class ManageCompetitorServiceTest {
     @InjectMocks
     private ManageCompetitorService service;
 
-    private static final UserIdentity JUDGE = new UserIdentity(50, "judge", 500);
+    @Mock
+    private com.arbitaja.backend.competition.core.port.out.school.SchoolRepositoryPort schoolRepository;
 
-    private static ManageCompetitorUseCase.UpsertCompetitorCommand.UpsertCompetitorCommandBuilder newCompetitor() {
-        return ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
-            .alias("runner").publicDisplayNameType(1).fullName("Runner").email("judge@example.com").schoolId(1);
-    }
+    private static final UserIdentity JUDGE = new UserIdentity(50, "judge", "Judge Kask", "judge@example.com", 1);
 
-    private static Competitor existing(Integer personalDataId, String fullName, String email) {
+    private static Competitor existing(String fullName, String email) {
         return Competitor.builder().id(9).alias("runner").publicDisplayNameType(1)
-            .personalData(CompetitorPersonalData.builder().id(personalDataId).fullName(fullName).email(email)
+            .personalData(CompetitorPersonalData.builder().id(500).fullName(fullName).email(email)
                 .school(School.builder().id(1).build()).build())
             .build();
     }
 
-    @Test
-    void emailOfAUserWithoutLinkingIs409() {
-        when(userLink.findUserByEmail("judge@example.com")).thenReturn(Optional.of(JUDGE));
-
-        DuplicateEntityException ex = assertThrows(DuplicateEntityException.class,
-            () -> service.createCompetitor(newCompetitor().build()));
-
-        assertEquals("This email belongs to user 'judge'. Link the competitor to that user, or use another email.",
-            ex.getMessage());
-        verify(competitorRepository, never()).save(any());
+    private static Competitor linked() {
+        Competitor competitor = existing("Judge Kask", "judge@example.com");
+        competitor.setUserId(50);
+        competitor.setUsername("judge");
+        return competitor;
     }
 
     @Test
-    void linkingByEmailUsesTheUsersPersonalDataAndIsAudited() {
-        when(userLink.findUserByEmail("judge@example.com")).thenReturn(Optional.of(JUDGE));
-        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.empty());
-        ArgumentCaptor<Competitor> saved = ArgumentCaptor.forClass(Competitor.class);
-        when(competitorRepository.save(saved.capture())).thenReturn(Competitor.builder().id(4).alias("runner").build());
+    void aUsersEmailNeedsNoLink() {
+        when(competitorRepository.existsByAlias("runner")).thenReturn(false);
+        when(competitorRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.createCompetitor(newCompetitor().linkToUser(true).build());
+        service.createCompetitor(ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
+            .alias("runner").publicDisplayNameType(1).fullName("Runner").email("judge@example.com").schoolId(1).build());
 
-        assertEquals(500, saved.getValue().getPersonalData().getId());
-        assertNull(saved.getValue().getPersonalData().getFullName());
-        verify(userLink).recordLink(JUDGE, 4, "runner");
-    }
-
-    @Test
-    void linkingWithoutTheRightIs403() {
-        when(userLink.findUserByEmail("judge@example.com")).thenReturn(Optional.of(JUDGE));
-        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.of("you need ASSIGN_ROLES"));
-
-        ForbiddenException ex = assertThrows(ForbiddenException.class,
-            () -> service.createCompetitor(newCompetitor().linkToUser(true).build()));
-
-        assertEquals("you need ASSIGN_ROLES", ex.getMessage());
-        verify(competitorRepository, never()).save(any());
         verify(userLink, never()).recordLink(any(), any(), any());
     }
 
     @Test
-    void pickingAUsersPersonalDataIsALinkToo() {
-        when(userLink.findUserByPersonalData(500)).thenReturn(Optional.of(JUDGE));
-        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.of("no"));
+    void creatingLinkedCopiesTheUsersDataAndIsAudited() {
+        when(competitorRepository.existsByAlias("runner")).thenReturn(false);
+        when(userLink.findUser(50)).thenReturn(Optional.of(JUDGE));
+        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.empty());
+        when(competitorRepository.save(any())).thenAnswer(inv -> {
+            Competitor c = inv.getArgument(0);
+            c.setId(9);
+            return c;
+        });
 
-        assertThrows(ForbiddenException.class,
-            () -> service.createCompetitor(newCompetitor().personalDataId(500).build()));
+        Competitor saved = service.createCompetitor(ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
+            .alias("runner").publicDisplayNameType(1).userId(50).build());
+
+        assertEquals(50, saved.getUserId());
+        assertEquals("Judge Kask", saved.getPersonalData().getFullName());
+        assertNull(saved.getPersonalData().getId());
+        verify(userLink).recordLink(JUDGE, 9, "runner");
     }
 
     @Test
-    void linkingByEmailWhenNoUserHasItIs400() {
-        when(userLink.findUserByEmail("judge@example.com")).thenReturn(Optional.empty());
+    void linkingWithoutTheRightIs403() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing("Mari", "mari@example.com")));
+        when(userLink.findUser(50)).thenReturn(Optional.of(JUDGE));
+        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.of("You can't link"));
 
-        assertThrows(IllegalArgumentException.class,
-            () -> service.createCompetitor(newCompetitor().linkToUser(true).build()));
+        assertThrows(ForbiddenException.class, () -> service.linkToUser(9, 50));
+        verify(competitorRepository, never()).setLinkedUser(anyInt(), any());
     }
 
     @Test
-    void nameCanBeCorrectedOnAnUnlinkedCompetitor() {
-        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing(70, "Runer", "r@example.com")));
-        when(userLink.findUserByPersonalData(70)).thenReturn(Optional.empty());
-        ArgumentCaptor<Competitor> saved = ArgumentCaptor.forClass(Competitor.class);
-        when(competitorRepository.save(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
+    void linkingWithDifferingDataKeepsItInPublishedCompetitions() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing("Mari Tamm", "mari@kool.ee")));
+        when(userLink.findUser(50)).thenReturn(Optional.of(JUDGE));
+        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.empty());
 
-        service.updateCompetitor(9, ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
-            .alias("runner").publicDisplayNameType(1).personalDataId(70).fullName("Runner").email("r@example.com").build());
+        service.linkToUser(9, 50);
 
-        CompetitorPersonalData written = saved.getValue().getPersonalData();
-        assertEquals(70, written.getId());
-        assertEquals("Runner", written.getFullName());
-        assertNull(written.getEmail()); // unchanged fields are not passed on
+        verify(competitorRepository).keepOwnDataInPublishedCompetitions(9);
+        verify(competitorRepository).setLinkedUser(9, 50);
+        verify(userLink).recordLink(JUDGE, 9, "runner");
     }
 
     @Test
-    void changingAUsersNameThroughTheCompetitorNeedsTheRightToChangeTheUser() {
-        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing(500, "Judge", "judge@example.com")));
-        when(userLink.findUserByPersonalData(500)).thenReturn(Optional.of(JUDGE));
-        when(userLink.refusalToEditPersonalData(JUDGE)).thenReturn(Optional.of("you need MANAGE_USERS"));
+    void linkingTheSamePersonKeepsNothing() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing(" Judge Kask ", "JUDGE@example.com")));
+        when(userLink.findUser(50)).thenReturn(Optional.of(JUDGE));
+        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.empty());
 
-        assertThrows(ForbiddenException.class, () -> service.updateCompetitor(9,
-            ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
-                .alias("runner").publicDisplayNameType(1).personalDataId(500).fullName("Renamed").build()));
-        verify(competitorRepository, never()).save(any());
+        service.linkToUser(9, 50);
+
+        verify(competitorRepository, never()).keepOwnDataInPublishedCompetitions(anyInt());
+        verify(competitorRepository).setLinkedUser(9, 50);
     }
 
     @Test
-    void changingTheEmailToAnotherUsersIs409() {
-        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing(70, "Runner", "r@example.com")));
-        when(userLink.findUserByPersonalData(70)).thenReturn(Optional.empty());
-        when(userLink.findUserByEmail("judge@example.com")).thenReturn(Optional.of(JUDGE));
+    void linkingToAnotherUserNeedsAnUnlinkFirst() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(linked()));
 
-        assertThrows(DuplicateEntityException.class, () -> service.updateCompetitor(9,
-            ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
-                .alias("runner").publicDisplayNameType(1).email("judge@example.com").build()));
+        assertThrows(StateConflictException.class, () -> service.linkToUser(9, 51));
     }
 
     @Test
-    void aliasOnlyEditDoesNotAskAboutUsers() {
-        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing(500, "Judge", "judge@example.com")));
+    void unlinkingClearsKeptDataAndIsAudited() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(linked()));
+        when(userLink.findUser(50)).thenReturn(Optional.of(JUDGE));
+        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.empty());
+
+        service.unlinkFromUser(9);
+
+        verify(competitorRepository).clearKeptData(9);
+        verify(competitorRepository).setLinkedUser(9, null);
+        verify(userLink).recordUnlink(JUDGE, 9, "runner");
+    }
+
+    @Test
+    void aLinkedCompetitorsNameCanNotChangeButItsAliasCan() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(linked()));
         when(competitorRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.updateCompetitor(9, ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
-            .alias("renamed").publicDisplayNameType(3).personalDataId(500).fullName("").email("").build());
+        var ex = assertThrows(StateConflictException.class, () -> service.updateCompetitor(9,
+            ManageCompetitorUseCase.UpsertCompetitorCommand.builder().alias("runner").publicDisplayNameType(1)
+                .fullName("Other Name").build()));
+        assertEquals("Competitor 'runner' is linked to user 'judge'. Change the user's profile instead.", ex.getMessage());
 
-        verify(userLink, never()).refusalToEditPersonalData(any());
+        Competitor saved = service.updateCompetitor(9, ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
+            .alias("renamed").publicDisplayNameType(3).fullName("Judge Kask").email("judge@example.com").schoolId(1).build());
+        assertEquals("renamed", saved.getAlias());
+        assertNull(saved.getPersonalData().getFullName());
+        assertEquals(50, saved.getUserId());
+    }
+
+    @Test
+    void anUnlinkedCompetitorsNameIsEditedDirectly() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing("Mari", "mari@example.com")));
+        when(competitorRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Competitor saved = service.updateCompetitor(9, ManageCompetitorUseCase.UpsertCompetitorCommand.builder()
+            .alias("runner").publicDisplayNameType(1).fullName("Mari Tamm").email("mari@example.com").build());
+
+        assertEquals("Mari Tamm", saved.getPersonalData().getFullName());
+        assertNull(saved.getPersonalData().getEmail());
+        verify(userLink, never()).refusalToLink(any());
+    }
+
+    @Test
+    void thePreviewNamesTheDifferencesAndTheCompetitionsThatKeepData() {
+        when(competitorRepository.findById(9)).thenReturn(Optional.of(existing("Mari Tamm", "judge@example.com")));
+        when(userLink.findUser(50)).thenReturn(Optional.of(JUDGE));
+        when(userLink.refusalToLink(JUDGE)).thenReturn(Optional.empty());
+        when(competitorRepository.publishedCompetitionsWithoutKeptData(9)).thenReturn(java.util.List.of("Noor meister 2026"));
+
+        var preview = service.previewLink(9, 50);
+
+        assertEquals(java.util.List.of("full_name"), preview.differingFields());
+        assertEquals(java.util.List.of("Noor meister 2026"), preview.keptInCompetitions());
     }
 
     @Test

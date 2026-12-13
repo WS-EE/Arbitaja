@@ -1,6 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.in.web.history.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.Instant;
@@ -26,6 +27,11 @@ public record ScoringHistoryRowResponse(
     @NotNull Boolean deleted,
     @JsonProperty("deleted_at") Instant deletedAt,
     @JsonProperty("deleted_by") String deletedBy,
-    @JsonProperty("scoring_check_id") Integer scoringCheckId
+    @JsonProperty("scoring_check_id") Integer scoringCheckId,
+    String reason,
+    @JsonProperty("deletion_reason") String deletionReason,
+    @Schema(description = "The row whose check output this row shows (itself, or for a correction the nearest row up "
+        + "its chain with output); null when there is none. Read it from .../{scoreId}/output.")
+    @JsonProperty("output_score_id") Integer outputScoreId
 ) {
 }

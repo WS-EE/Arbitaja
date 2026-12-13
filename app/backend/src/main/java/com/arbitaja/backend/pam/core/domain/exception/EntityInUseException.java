@@ -49,6 +49,28 @@ public class EntityInUseException extends DomainException {
         );
     }
 
+    public static EntityInUseException userOrganizesDeletedCompetition(String username, String competitionName,
+                                                                        String purgeDay) {
+        return new EntityInUseException(
+            "User '" + username + "' is the organizer of the deleted competition '" + competitionName
+                + "'. It is removed by the purge on " + purgeDay + ", or restore it and choose another organizer."
+        );
+    }
+
+    public static EntityInUseException agentAccountDelete(String username, String agentName, String competitionName) {
+        return new EntityInUseException(agentAccount(username, agentName, competitionName)
+            + " Delete the agent on the competition admin page instead.");
+    }
+
+    public static EntityInUseException agentAccountRename(String username, String agentName, String competitionName) {
+        return new EntityInUseException(agentAccount(username, agentName, competitionName) + " Rename the agent instead.");
+    }
+
+    private static String agentAccount(String username, String agentName, String competitionName) {
+        return "User '" + username + "' is the account of scoring agent '" + agentName + "' in competition '"
+            + competitionName + "'.";
+    }
+
     public static EntityInUseException userRecordedScores(String username) {
         return new EntityInUseException(
             "User '" + username + "' has recorded scores and cannot be deleted"

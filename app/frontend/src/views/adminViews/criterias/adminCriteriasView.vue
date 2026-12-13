@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { apiClient } from '@/services/api';
+import { apiClient, ensureOk } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
 import type { ScoringCriterionResponse } from '@/services/api';
 import PaginationControls from '@/components/generic/PaginationControls.vue';
@@ -17,16 +18,21 @@ const { items: criterias, search, page, pageSize, totalElements, totalPages, isL
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
     usePagedList<ScoringCriterionResponse>((params) => apiClient.scoring.criteria.list(params), 'id,asc');
 
-const setToDelete = (id?: number, name?: string) => {
+const setToDelete = async (id?: number, name?: string) => {
     deleteId.value = id;
     deleteName.value = name;
+    if (await confirm({ title: 'Delete the criterion', message: `Delete the criterion "${name}" (ID: ${id}) for good? It is removed from every competition it is linked to.`, confirmLabel: 'Delete', variant: 'danger' })) {
+        await deleteCriteria();
+    } else {
+        deleteId.value = undefined; deleteName.value = undefined;
+    }
 };
 
 const deleteCriteria = async () => {
     try {
         if (deleteId.value === undefined) throw new Error('No criteria selected');
         const response = await apiClient.scoring.criteria.remove(deleteId.value);
-        if (!response.success) throw new Error(response.error.message || 'Unknown error');
+        ensureOk(response)
         showAlert('Criteria "' + deleteName.value + '" deleted.', 'success');
         await load();
     } catch (e) {
@@ -85,8 +91,6 @@ onMounted(() => load());
                             <button
                                 @click.prevent="setToDelete(criteria.id, criteria.name)"
                                 type="button"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteCriteriaModal"
                                 class="btn btn-danger btn-sm"
                             >Delete</button>
                         </td>
@@ -106,22 +110,4 @@ onMounted(() => load());
         </div>
     </div>
 
-    <div class="modal fade" id="deleteCriteriaModal" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Delete criteria?</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    You are about to permanently delete <strong>{{ deleteName }}</strong> (ID: {{ deleteId }}).
-                    This will remove it from all competitions it is linked to.
-                </div>
-                <div class="modal-footer">
-                    <button @click.prevent="deleteCriteria()" type="button" class="btn btn-danger" data-bs-dismiss="modal">Delete</button>
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </template>

@@ -25,6 +25,11 @@ public interface ManageScoringAgentsUseCase {
 
     /** The secret is in {@code secret} once, when the key is created; never again. */
     record NewKey(Integer keyId, String keyPrefix, String secret, Instant expiresAt) {
+        /** Never prints the secret. */
+        @Override
+        public String toString() {
+            return "NewKey[keyId=" + keyId + ", keyPrefix=" + keyPrefix + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     /** {@code competitorIds}: the competitors whose default agent it is. */

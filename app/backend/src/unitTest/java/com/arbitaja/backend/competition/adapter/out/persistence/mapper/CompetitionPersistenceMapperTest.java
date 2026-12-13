@@ -6,6 +6,9 @@ import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionOrganizer;
 import com.arbitaja.backend.competition.core.domain.model.CompetitorPersonalData;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.arbitaja.backend.competition.adapter.out.persistence.entity.CompetitionCompetitorPersonJpaEntity;
+import java.util.List;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -121,25 +124,24 @@ class CompetitionPersistenceMapperTest {
         assertNull(domain.getFullName());
     }
 
+    private static CompetitionCompetitorPersonJpaEntity person(int membershipId, int competitorId, String displayName) {
+        CompetitionCompetitorPersonJpaEntity person = new CompetitionCompetitorPersonJpaEntity();
+        ReflectionTestUtils.setField(person, "membershipId", membershipId);
+        ReflectionTestUtils.setField(person, "competitorId", competitorId);
+        ReflectionTestUtils.setField(person, "alias", "comp" + competitorId);
+        ReflectionTestUtils.setField(person, "publicDisplayNameType", 3);
+        ReflectionTestUtils.setField(person, "displayName", displayName);
+        return person;
+    }
+
     @Test
-    void toDomainCompetitorsConvertsMultipleEntities() {
-        CompetitorJpaEntity competitor1 = new CompetitorJpaEntity();
-        competitor1.setId(1);
-        competitor1.setAlias("comp1");
-        competitor1.setPublicDisplayNameType(1);
-
-        CompetitorJpaEntity competitor2 = new CompetitorJpaEntity();
-        competitor2.setId(2);
-        competitor2.setAlias("comp2");
-        competitor2.setPublicDisplayNameType(2);
-
-        Set<CompetitorJpaEntity> entities = new LinkedHashSet<>();
-        entities.add(competitor1);
-        entities.add(competitor2);
-
-        Set<CompetitionCompetitor> domain = mapper.toDomainCompetitors(entities);
+    void toDomainCompetitorsTakesTheDisplayNameFromTheView() {
+        Set<CompetitionCompetitor> domain = mapper.toDomainCompetitors(
+            List.of(person(10, 1, "comp1"), person(11, 2, "Kept Name")));
 
         assertEquals(2, domain.size());
+        assertEquals(Set.of("comp1", "Kept Name"),
+            domain.stream().map(CompetitionCompetitor::displayName).collect(java.util.stream.Collectors.toSet()));
     }
 
     @Test

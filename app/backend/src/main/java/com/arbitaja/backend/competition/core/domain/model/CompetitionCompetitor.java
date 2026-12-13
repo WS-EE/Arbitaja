@@ -19,18 +19,15 @@ public class CompetitionCompetitor {
     private Integer publicDisplayNameType;
     private CompetitorPersonalData personalData;
 
+    /** The linked user (spec 0034), or null. */
+    private Integer userId;
     /**
-     * The name anyone may see: full name, school name or alias, as the competitor's
-     * {@link PublicDisplayNameType} says (spec 0015). Keep in step with scoring's
-     * {@code ScoringCompetitor.resolvedDisplayName}.
+     * The name anyone may see: full name, school name or alias, as the competitor's display type says (spec 0015).
+     * Computed by the {@code competition_competitor_person} view, the one place that holds the rule (spec 0034).
      */
+    private String displayName;
+
     public String displayName() {
-        return switch (PublicDisplayNameType.fromCode(publicDisplayNameType)) {
-            case FULL_NAME -> fullName;
-            case SCHOOL -> personalData != null && personalData.getSchool() != null
-                ? personalData.getSchool().getName() : null;
-            case ALIAS -> alias;
-        };
+        return displayName;
     }
 }
-

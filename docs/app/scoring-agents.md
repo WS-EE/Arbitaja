@@ -201,7 +201,7 @@ The answer (`200`) has one result per outcome, in order:
 | `held` | a judge holds the criterion for this competitor; the run is stored, no score |
 | `refused` | not accepted, with the reason: the check isn't in this competition or another agent runs it for this competitor, the criterion is manual or unlinked, the competitor isn't enrolled, the competition hasn't started, is archived, or agent scoring is closed |
 
-Each outcome is accepted or refused on its own; the rest of the batch counts. Arbitaja keeps only the latest run per check and competitor, shown in the competition page's Checks tab.
+Each outcome is accepted or refused on its own; the rest of the batch counts. Arbitaja keeps only the latest run per check and competitor, shown in the competition page's Checks tab. A score the run records keeps the run's `stdout`, `stderr` (each cut to 4 KB), `run_id` and `started_at`, so the Score history shows what the score was based on after later runs have replaced the run.
 
 ## Errors
 

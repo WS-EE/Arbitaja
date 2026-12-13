@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
+import { formatDate, formatDateTime } from '@/utils/format'
 import DataTable from '@/components/generic/table/DataTable.vue'
 import { onMounted, ref } from 'vue';
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert';
@@ -26,7 +28,7 @@ const onFilterChange = () => {
 };
 
 const revoke = async (key: ApiKeyResponse) => {
-    if (!confirm(`Revoke "${key.name}" of ${key.owner_username}? Scripts using it stop working at once.`)) return;
+    if (!(await confirm({ title: 'Revoke the key', message: `Revoke "${key.name}" of ${key.owner_username}? Scripts using it stop working at once.`, confirmLabel: 'Revoke', variant: 'danger' }))) return;
     const response = await apiClient.apiKeys.revokeForUser(key.user_id, key.id);
     if (!response.success) {
         showAlert("Couldn't revoke the key.\n" + response.error.message, 'danger', 9000);
@@ -36,7 +38,6 @@ const revoke = async (key: ApiKeyResponse) => {
     load();
 };
 
-const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString() : '—';
 
 onMounted(load);
 </script>
@@ -88,7 +89,7 @@ onMounted(load);
                         <td><code>{{ key.key_prefix }}…</code></td>
                         <td>{{ key.competition_name ?? 'any' }}</td>
                         <td>
-                            {{ formatDate(key.expires_at) }}
+                            {{ formatDateTime(key.expires_at) }}
                             <span v-if="key.state === 'ACTIVE' && key.expires_soon" class="badge text-bg-warning ms-1">expires soon</span>
                             <span v-if="key.state !== 'ACTIVE'" class="badge text-bg-secondary ms-1">{{ key.state.toLowerCase() }}</span>
                         </td>

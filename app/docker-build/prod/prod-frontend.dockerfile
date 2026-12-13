@@ -2,11 +2,16 @@
 FROM node:26.15.0-alpine AS build-stage
 WORKDIR /app
 COPY ./frontend/package*.json ./
-RUN npm install
+# Exactly the locked dependencies (spec 0037).
+RUN npm ci
 COPY frontend/. .
-COPY .env .
-RUN npm run build
-RUN rm .env
+# Only the two settings the build needs, as build arguments from docker-compose.yaml; never the whole
+# app/.env, which holds the database and admin passwords (spec 0037).
+ARG VITE_APP_BASE_URL
+ARG VITE_APP_API_ENDPOINT
+RUN test -n "$VITE_APP_BASE_URL" && test -n "$VITE_APP_API_ENDPOINT" \
+ && printf 'VITE_APP_BASE_URL=%s\nVITE_APP_API_ENDPOINT=%s\n' "$VITE_APP_BASE_URL" "$VITE_APP_API_ENDPOINT" > .env \
+ && npm run build
 
 # production stage
 FROM nginx:1.30.9-alpine AS production-stage

@@ -48,6 +48,9 @@ class UpdateUserServiceTest {
     private UserRepositoryPort userRepository;
 
     @Mock
+    private com.arbitaja.backend.pam.core.port.out.user.SignupUserRepositoryPort signupUserRepository;
+
+    @Mock
     private SchoolRepositoryPort schoolRepository;
 
     @Mock
@@ -77,6 +80,9 @@ class UpdateUserServiceTest {
     @Mock
     private UserSessionsPort userSessions;
 
+    @org.mockito.Spy
+    private java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-13T10:00:00Z"), java.time.ZoneOffset.UTC);
+
     @InjectMocks
     private UpdateUserService updateUserService;
 
@@ -86,6 +92,7 @@ class UpdateUserServiceTest {
     @BeforeEach
     void actorIsAdminUnlessSaidOtherwise() {
         lenient().when(currentActor.require()).thenReturn(ADMIN);
+        lenient().when(sessionPermissions.keysOf(ADMIN.id(), null)).thenReturn(Set.of("MANAGE_USERS"));
     }
 
     private void actingAs(CurrentActor.Actor actor, boolean manageUsers) {
@@ -370,5 +377,76 @@ class UpdateUserServiceTest {
         assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
             () -> updateUserService.deleteUser(7));
         verify(userRepository, org.mockito.Mockito.never()).delete(any());
+    }
+
+    @Test
+    void deletingSomeoneElseNeedsManageUsersInTheService() {
+        actingAs(ALICE, false);
+        when(userRepository.findById(7)).thenReturn(Optional.of(user(7, "bob")));
+
+        assertThrows(ForbiddenException.class, () -> updateUserService.deleteUser(7));
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void deletingYourselfNeedsManageUsersToo() {
+        actingAs(ALICE, false);
+        when(userRepository.findById(2)).thenReturn(Optional.of(user(2, "alice")));
+
+        assertThrows(ForbiddenException.class, () -> updateUserService.deleteUser(2));
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void anAgentsAccountIsNotDeletedFromTheUsersPage() {
+        when(userRepository.findById(7)).thenReturn(Optional.of(user(7, "agent-3-lab")));
+        when(userRepository.findAgentOfAccount(7))
+            .thenReturn(Optional.of(new UserRepositoryPort.AgentRef("lab", "Spring Cup")));
+
+        var ex = assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> updateUserService.deleteUser(7));
+
+        assertEquals("User 'agent-3-lab' is the account of scoring agent 'lab' in competition 'Spring Cup'. "
+            + "Delete the agent on the competition admin page instead.", ex.getMessage());
+        verify(apiKeyRepository, never()).deleteKeysOfUser(any());
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void anAgentsAccountIsNotRenamedFromTheUsersPage() {
+        savesPassThrough(user(7, "agent-3-lab"));
+        when(userRepository.findAgentOfAccount(7))
+            .thenReturn(Optional.of(new UserRepositoryPort.AgentRef("lab", "Spring Cup")));
+
+        var ex = assertThrows(com.arbitaja.backend.pam.core.domain.exception.EntityInUseException.class,
+            () -> updateUserService.updateUserProfile(profile(7, "renamed")));
+
+        assertTrue(ex.getMessage().endsWith("Rename the agent instead."));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void anAgentsAccountKeepsOtherFieldsEditable() {
+        savesPassThrough(user(7, "agent-3-lab"));
+
+        updateUserService.updateUserProfile(profile(7, "agent-3-lab"));
+
+        verify(userRepository, never()).findAgentOfAccount(any());
+        verify(userRepository).save(any());
+    }
+
+    @Test
+    void renamingToANamePendingSignupHasIsRefused() {
+        savesPassThrough(user(7, "bob"));
+        when(signupUserRepository.findByUsername("pending"))
+            .thenReturn(Optional.of(com.arbitaja.backend.pam.core.domain.model.SignupUser.builder().id(3)
+                .username("pending").saltedPassword("hash")
+                .personalData(PersonalData.builder().fullName("P").email("p@example.com").build()).build()));
+
+        var ex = assertThrows(com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException.class,
+            () -> updateUserService.updateUserProfile(profile(7, "pending")));
+
+        assertEquals("User with username already exists: pending", ex.getMessage());
+        verify(userRepository, never()).save(any());
     }
 }

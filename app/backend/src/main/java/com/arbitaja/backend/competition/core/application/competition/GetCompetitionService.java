@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.core.application.competition;
 
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.competition.core.domain.exception.ValidationException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
@@ -15,6 +16,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Application service for competition read operations.
@@ -22,6 +24,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class GetCompetitionService implements GetCompetitionUseCase {
+
+    /** The values of the {@code status} filter; blank means all. */
+    private static final List<String> STATUSES = List.of("all", "upcoming", "ongoing", "finished");
 
     private final CompetitionRepositoryPort competitionRepository;
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
@@ -61,6 +66,9 @@ public class GetCompetitionService implements GetCompetitionUseCase {
 
     @Override
     public Page<Competition> getCompetitionsPaged(String search, String status, Pageable pageable) {
+        if (status != null && !status.isBlank() && !STATUSES.contains(status.toLowerCase(Locale.ROOT))) {
+            throw ValidationException.unknownStatus();
+        }
         return competitionRepository.findPaged(search, status, pageable)
             .map(this::enrichWithCompetitors);
     }

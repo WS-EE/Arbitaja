@@ -135,8 +135,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public void deleteCompetition(@NonNull Integer id, @NonNull String actorUsername) {
-        Competition competition = competitionRepository.findById(id)
-            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        Competition competition = load(id);
         long scores = competitionRepository.countScores(id);
         if (scores > 0) {
             softDelete(competition, scores, actorUsername);
@@ -176,8 +175,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition archiveCompetition(@NonNull Integer id, @NonNull String actorUsername) {
-        Competition competition = competitionRepository.findById(id)
-            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        Competition competition = load(id);
         Instant now = Instant.now(clock);
         competition.assertCanArchive(now);
         competitionRepository.markArchived(id, actorId(actorUsername), now);
@@ -188,8 +186,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition unarchiveCompetition(@NonNull Integer id) {
-        Competition competition = competitionRepository.findById(id)
-            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        Competition competition = load(id);
         if (!competition.isArchived()) {
             throw StateConflictException.notArchived(competition.getName());
         }
@@ -210,8 +207,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
 
     /** The competition exists, isn't deleted and isn't archived. */
     private Competition changeable(Integer id) {
-        Competition competition = competitionRepository.findById(id)
-            .orElseThrow(() -> EntityNotFoundException.competition(id));
+        Competition competition = load(id);
         competition.assertNotArchived();
         return competition;
     }
@@ -240,8 +236,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     }
 
     private Competition fetchCompetitionWithCompetitors(Integer competitionId) {
-        Competition competition = competitionRepository.findById(competitionId)
-            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        Competition competition = load(competitionId);
         competition.setCompetitors(competitionCompetitorQuery.findByCompetitionId(competitionId));
         return competition;
     }
@@ -268,5 +263,9 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
 
         throw new IllegalArgumentException("OrganizerId must be provided");
     }
-}
 
+    /** The competition, or 404; deleted competitions aren't found. */
+    private Competition load(Integer id) {
+        return competitionRepository.findById(id).orElseThrow(() -> EntityNotFoundException.competition(id));
+    }
+}

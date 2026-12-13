@@ -62,7 +62,6 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
         CompetitorUpsertRequest request = new CompetitorUpsertRequest(
             unique("competitor_alias"),
             1,
-            null,
             "New Competitor",
             unique("competitor") + "@example.com",
             competition.schoolId(),
@@ -86,7 +85,6 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
         CompetitorUpsertRequest request = new CompetitorUpsertRequest(
             unique("edited_alias"),
             2,
-            null,
             "Edited Competitor",
             unique("edited") + "@example.com",
             competition.schoolId(),
@@ -119,7 +117,6 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
         CompetitorUpsertRequest request = new CompetitorUpsertRequest(
             "unauthorized",
             1,
-            null,
             "Unauthorized",
             unique("unauth") + "@example.com",
             competition.schoolId(),
@@ -146,7 +143,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
         // First create
         CompetitorUpsertRequest request1 = new CompetitorUpsertRequest(
-            alias, 1, null, "First", unique("first") + "@example.com", competition.schoolId(), competition.competitionId(), null
+            alias, 1, "First", unique("first") + "@example.com", competition.schoolId(), competition.competitionId(), null
         );
 
         mockMvc.perform(post("/v2/competitor")
@@ -156,7 +153,7 @@ class CompetitorControllerV2E2ETests extends CompetitionWebE2EBase {
 
         // Try duplicate
         CompetitorUpsertRequest request2 = new CompetitorUpsertRequest(
-            alias, 1, null, "Second", unique("second") + "@example.com", competition.schoolId(), competition.competitionId(), null
+            alias, 1, "Second", unique("second") + "@example.com", competition.schoolId(), competition.competitionId(), null
         );
 
         mockMvc.perform(post("/v2/competitor")

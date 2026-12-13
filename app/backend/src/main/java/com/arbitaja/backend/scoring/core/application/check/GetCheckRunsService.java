@@ -10,6 +10,7 @@ import com.arbitaja.backend.scoring.core.port.in.check.GetCheckRunsUseCase;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,7 @@ import java.util.stream.Collectors;
 
 /**
  * The Checks tab's data (spec 0023): latest runs, open holds, the targets competitors' variables can't fill,
- * and the agents with their last poll.
+ * the agents with their last poll, and the current scores for viewers who may see them (spec 0035).
  */
 @Service
 @RequiredArgsConstructor
@@ -35,11 +36,12 @@ public class GetCheckRunsService implements GetCheckRunsUseCase {
     private final CheckSetupRepositoryPort setup;
     private final CheckRunRepositoryPort runs;
     private final ScoreHoldRepositoryPort holds;
+    private final ScoringHistoryRepositoryPort history;
     private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
-    public CheckRunsStatus status(@NonNull Integer competitionId) {
+    public CheckRunsStatus status(@NonNull Integer competitionId, boolean withScores) {
         ScoringCompetition competition = rules.competition(competitionId);
         Map<Integer, TargetHost> hosts = setup.findHosts(competitionId).stream()
             .collect(Collectors.toMap(TargetHost::getId, Function.identity()));
@@ -60,6 +62,6 @@ public class GetCheckRunsService implements GetCheckRunsUseCase {
         Instant now = Instant.now(clock);
         return new CheckRunsStatus(competition.getAgentScoringClosedAt(), competition.agentScoresRecordAt(now),
             runs.findInCompetition(competitionId), holds.findOpenInCompetition(competitionId), unfilled,
-            setup.findAgents(competitionId));
+            setup.findAgents(competitionId), withScores ? history.findCurrentInCompetition(competitionId) : null);
     }
 }

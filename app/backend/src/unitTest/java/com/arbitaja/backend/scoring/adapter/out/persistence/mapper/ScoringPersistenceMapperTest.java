@@ -1,16 +1,12 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence.mapper;
 
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCompetitionJpaEntity;
-import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCompetitorJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringCriterionJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringHistoryJpaEntity;
-import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringPersonalDataJpaEntity;
-import com.arbitaja.backend.scoring.adapter.out.persistence.entity.ScoringSchoolJpaEntity;
 import com.arbitaja.backend.scoring.adapter.out.persistence.projection.ScoringDashboardRowProjection;
 import com.arbitaja.backend.scoring.adapter.out.persistence.projection.ScoringHistoryWithCriterionProjection;
 import com.arbitaja.backend.scoring.core.domain.model.DashboardResultRow;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
-import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import org.junit.jupiter.api.Test;
@@ -66,33 +62,6 @@ class ScoringPersistenceMapperTest {
     @Test
     void scoringCompetitionToDomainHandlesNull() {
         assertNull(mapper.toDomain((ScoringCompetitionJpaEntity) null));
-    }
-
-    @Test
-    void scoringCompetitorEntityToDomainResolvesPersonalDataAndSchool() {
-        ScoringSchoolJpaEntity school = ScoringSchoolJpaEntity.builder().id(5).name("School").build();
-        ScoringPersonalDataJpaEntity personalData = ScoringPersonalDataJpaEntity.builder()
-            .id(7).fullName("Alice Full").school(school).build();
-        ScoringCompetitorJpaEntity entity = ScoringCompetitorJpaEntity.builder()
-            .id(10).alias("alias").publicDisplayNameType(3).personalData(personalData).build();
-
-        ScoringCompetitor domain = mapper.toDomain(entity);
-
-        assertEquals(10, domain.getId());
-        assertEquals("alias", domain.getAlias());
-        assertEquals("Alice Full", domain.getFullName());
-        assertEquals("School", domain.getSchoolName());
-    }
-
-    @Test
-    void scoringCompetitorEntityToDomainHandlesMissingPersonalData() {
-        ScoringCompetitorJpaEntity entity = ScoringCompetitorJpaEntity.builder()
-            .id(10).alias("alias").publicDisplayNameType(3).personalData(null).build();
-
-        ScoringCompetitor domain = mapper.toDomain(entity);
-
-        assertNull(domain.getFullName());
-        assertNull(domain.getSchoolName());
     }
 
     @Test

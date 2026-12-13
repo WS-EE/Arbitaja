@@ -1,5 +1,6 @@
 package com.arbitaja.backend.scoring.core.domain.model;
 
+import com.arbitaja.backend.scoring.core.domain.model.check.CheckRun;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -9,6 +10,7 @@ import lombok.Setter;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * Single recorded score for a competitor against a criterion. A correction (spec 0024) is a new
@@ -43,4 +45,25 @@ public class ScoringHistoryEntry {
     private Integer scoringHostId;
     /** What the check printed on standard output (spec 0023), or null. */
     private String result;
+
+    /** What the check printed on standard error (spec 0035), or null. */
+    private String resultStderr;
+
+    /** The check run the row's output came from (spec 0035): an agent score, Set points or Release; else null. */
+    private UUID checkRunId;
+
+    /** When that run started (spec 0035), or null. */
+    private Instant checkRunStartedAt;
+
+    /** Why a person recorded or corrected the score (spec 0035), or null. */
+    private String reason;
+
+    /** Copies a check run's output and identity onto this row (spec 0035). */
+    public ScoringHistoryEntry withRunOutput(CheckRun run) {
+        this.result = CheckRun.cut(run.getStdout());
+        this.resultStderr = CheckRun.cut(run.getStderr());
+        this.checkRunId = run.getRunId();
+        this.checkRunStartedAt = run.getStartedAt();
+        return this;
+    }
 }

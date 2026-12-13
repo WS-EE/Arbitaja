@@ -6,7 +6,7 @@ import { computed, ref } from 'vue';
 import { useUserStore } from '@/stores/userStore'
 
 // Import axios
-import { apiClient, ChangePasswordRequest } from '@/services/api'
+import { apiClient, ChangePasswordRequest, ensureOk } from '@/services/api'
 
 // Get props
 const props = defineProps({
@@ -51,9 +51,7 @@ const resetPassword = async(userId: number, oldPassword: string, setPassword: st
             // try reseting password
             const response = await apiClient.users.changePassword(userId, apiObject)
 
-            if (!response.success) {
-                throw new Error(response.error.message || 'Unknown error')
-            }
+            ensureOk(response)
 
             // Show alert password changed
             showAlert('Password changed successfully!', 'success')

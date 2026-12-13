@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.pam.adapter.out.persistence.mapper.PersistenceMapper;
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.PermissionJpaRepository;
 import com.arbitaja.backend.pam.core.domain.model.Permission;
@@ -52,7 +54,7 @@ public class PermissionPersistenceAdapter implements PermissionRepositoryPort {
         }
         java.util.Map<Integer, Set<String>> keys = new java.util.HashMap<>();
         for (Object[] row : permissionJpaRepository.findGlobalPermissionKeysOfUsers(userIds)) {
-            keys.computeIfAbsent(((Number) row[0]).intValue(), id -> new HashSet<>()).add((String) row[1]);
+            keys.computeIfAbsent(NativeValues.integer(row[0]), id -> new HashSet<>()).add(NativeValues.text(row[1]));
         }
         return keys;
     }

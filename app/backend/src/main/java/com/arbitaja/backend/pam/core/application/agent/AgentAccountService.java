@@ -6,7 +6,6 @@ import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
-import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.ApiKey;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeyKind;
@@ -23,6 +22,8 @@ import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositor
 import com.arbitaja.backend.pam.core.port.out.role.RoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.security.PasswordEncoderPort;
+import com.arbitaja.backend.pam.core.application.user.Usernames;
+import com.arbitaja.backend.pam.core.port.out.user.SignupUserRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.user.UserRepositoryPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     static final String USERNAME_PREFIX = "agent-";
 
     private final UserRepositoryPort userRepository;
+    private final SignupUserRepositoryPort signupUserRepository;
     private final PersonalDataRepositoryPort personalDataRepository;
     private final RoleRepositoryPort roleRepository;
     private final UserRoleRepositoryPort userRoleRepository;
@@ -82,9 +84,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             "register a scoring agent in '" + competitionName + "'", competitionId);
 
         String username = USERNAME_PREFIX + competitionId + "-" + agentName;
-        if (userRepository.existsByUsername(username)) {
-            throw DuplicateEntityException.userWithUsername(username);
-        }
+        Usernames.assertFree(userRepository, signupUserRepository, username, null);
         PersonalData personalData = personalDataRepository.save(PersonalData.builder()
             .fullName("Scoring agent " + agentName + " (" + competitionName + ")")
             // A reserved domain (RFC 2606): nothing is ever delivered, and no person's address is taken.
@@ -150,9 +150,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
         if (username.equals(oldUsername)) {
             return username;
         }
-        if (userRepository.existsByUsername(username)) {
-            throw DuplicateEntityException.userWithUsername(username);
-        }
+        Usernames.assertFree(userRepository, signupUserRepository, username, null);
         user.setUsername(username);
         PersonalData personalData = user.getPersonalData();
         if (personalData != null) {

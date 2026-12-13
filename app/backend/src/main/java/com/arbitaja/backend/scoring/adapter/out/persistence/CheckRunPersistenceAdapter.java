@@ -1,5 +1,6 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
 import com.arbitaja.backend.scoring.core.domain.model.check.CheckRun;
 import com.arbitaja.backend.scoring.core.domain.model.check.Outcome;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
@@ -9,15 +10,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.decimal;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.instant;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.integer;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.text;
-import static com.arbitaja.backend.scoring.adapter.out.persistence.NativeValues.uuid;
+import static com.arbitaja.backend.common.persistence.NativeValues.decimal;
+import static com.arbitaja.backend.common.persistence.NativeValues.instant;
+import static com.arbitaja.backend.common.persistence.NativeValues.integer;
+import static com.arbitaja.backend.common.persistence.NativeValues.text;
+import static com.arbitaja.backend.common.persistence.NativeValues.uuid;
 
 /**
  * The latest run per check and competitor (spec 0023), one upsert on the unique (check, competitor).
@@ -48,6 +52,30 @@ public class CheckRunPersistenceAdapter implements CheckRunRepositoryPort {
         return !entityManager.createNativeQuery("SELECT 1 FROM scoring_check_run WHERE run_id = :runId")
             .setParameter("runId", runId)
             .getResultList().isEmpty();
+    }
+
+    @Override
+    public List<RunStart> findRunStarts(@NonNull Integer competitionId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT r.check_id, r.competitor_id, r.started_at
+                FROM scoring_check_run r JOIN scoring_check k ON k.id = r.check_id
+                WHERE k.competition_id = :competitionId""")
+            .setParameter("competitionId", competitionId)
+            .getResultList();
+        return rows.stream().map(row -> (Object[]) row)
+            .map(row -> new RunStart(integer(row[0]), integer(row[1]), instant(row[2])))
+            .toList();
+    }
+
+    @Override
+    public Set<UUID> findExistingRunIds(@NonNull Collection<UUID> runIds) {
+        if (runIds.isEmpty()) {
+            return Set.of();
+        }
+        List<?> rows = entityManager.createNativeQuery("SELECT run_id FROM scoring_check_run WHERE run_id IN (:runIds)")
+            .setParameter("runIds", runIds)
+            .getResultList();
+        return rows.stream().map(NativeValues::uuid).collect(Collectors.toSet());
     }
 
     @Override

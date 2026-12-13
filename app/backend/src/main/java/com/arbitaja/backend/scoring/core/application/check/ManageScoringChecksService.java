@@ -5,7 +5,6 @@ import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
 import com.arbitaja.backend.scoring.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
-import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.exception.ValidationException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
@@ -30,7 +29,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Target hosts, scripts, checks and competitor variables (spec 0023). Ids from another competition are not
@@ -57,15 +55,15 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public TargetHost createHost(@NonNull Integer competitionId, @NonNull HostCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         TargetHost host = TargetHost.builder()
             .competitionId(competitionId)
-            .name(command.name())
+            .name(trim(command.name()))
             .address(trim(command.address()))
             .jumpAddress(blankToNull(command.jumpAddress()))
             .build();
         host.validate();
-        assertHostNameFree(competitionId, host.getName(), null);
+        UniqueNames.assertFree(setup.findHosts(competitionId), TargetHost::getName, TargetHost::getId, "target host", host.getName(), null);
         TargetHost saved = setup.saveHost(host);
         audit.record(ScoringAuditAction.TARGET_HOST_CREATED, competitionId, hostDetails(competition, saved));
         return saved;
@@ -74,15 +72,15 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public TargetHost updateHost(@NonNull Integer competitionId, @NonNull Integer hostId, @NonNull HostCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         TargetHost existing = host(competitionId, hostId);
         TargetHost host = existing.toBuilder()
-            .name(command.name())
+            .name(trim(command.name()))
             .address(trim(command.address()))
             .jumpAddress(blankToNull(command.jumpAddress()))
             .build();
         host.validate();
-        assertHostNameFree(competitionId, host.getName(), hostId);
+        UniqueNames.assertFree(setup.findHosts(competitionId), TargetHost::getName, TargetHost::getId, "target host", host.getName(), hostId);
         TargetHost saved = setup.saveHost(host);
         audit.record(ScoringAuditAction.TARGET_HOST_CHANGED, competitionId, hostDetails(competition, saved));
         return saved;
@@ -91,7 +89,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public void deleteHost(@NonNull Integer competitionId, @NonNull Integer hostId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         TargetHost host = host(competitionId, hostId);
         long checks = setup.countChecksOfHost(hostId);
         if (checks > 0) {
@@ -116,9 +114,9 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public CheckScript createScript(@NonNull Integer competitionId, @NonNull ScriptCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         CheckScript script = script(CheckScript.builder().competitionId(competitionId), command);
-        assertScriptNameFree(competitionId, script.getName(), null);
+        UniqueNames.assertFree(setup.findScripts(competitionId), CheckScript::getName, CheckScript::getId, "script", script.getName(), null);
         CheckScript saved = setup.saveScript(script);
         audit.record(ScoringAuditAction.CHECK_SCRIPT_CREATED, competitionId, scriptDetails(competition, saved));
         return saved;
@@ -128,10 +126,10 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Transactional
     public CheckScript updateScript(@NonNull Integer competitionId, @NonNull Integer scriptId,
                                     @NonNull ScriptCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         CheckScript existing = script(competitionId, scriptId);
         CheckScript script = script(existing.toBuilder(), command);
-        assertScriptNameFree(competitionId, script.getName(), scriptId);
+        UniqueNames.assertFree(setup.findScripts(competitionId), CheckScript::getName, CheckScript::getId, "script", script.getName(), scriptId);
         CheckScript saved = setup.saveScript(script);
         Map<String, Object> details = scriptDetails(competition, saved);
         details.put("previous_sha256", existing.getSha256());
@@ -142,7 +140,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public void deleteScript(@NonNull Integer competitionId, @NonNull Integer scriptId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         CheckScript script = script(competitionId, scriptId);
         long checks = setup.countChecksOfScript(scriptId);
         if (checks > 0) {
@@ -164,7 +162,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public ScoringCheck createCheck(@NonNull Integer competitionId, @NonNull CheckCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringCriterion criterion = checkableCriterion(competitionId, command.criterionId());
         if (setup.findCheckOfCriterion(competitionId, criterion.getId()).isPresent()) {
             throw DuplicateEntityException.checkOfCriterion(criterion.getName());
@@ -180,7 +178,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Transactional
     public ScoringCheck updateCheck(@NonNull Integer competitionId, @NonNull Integer checkId,
                                     @NonNull CheckCommand command) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringCheck existing = check(competitionId, checkId);
         if (command.criterionId() != null && !command.criterionId().equals(existing.getCriterionId())) {
             throw new ValidationException("criterion_id: a check keeps its criterion; delete it and create another");
@@ -194,7 +192,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public void deleteCheck(@NonNull Integer competitionId, @NonNull Integer checkId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         ScoringCheck check = check(competitionId, checkId);
         ScoringCriterion criterion = rules.criterion(check.getCriterionId()).orElse(null);
         String criterionName = criterion == null ? String.valueOf(check.getCriterionId()) : criterion.getName();
@@ -245,7 +243,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Transactional
     public CompetitorVariables setVariables(@NonNull Integer competitionId, @NonNull Integer competitorId,
                                             Map<String, Object> variables) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         rules.enrolledCompetitor(competitionId, competitorId);
         Map<String, String> values = CompetitorVariables.normalize(variables);
         setup.saveVariables(competitionId, competitorId, values);
@@ -262,13 +260,6 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
 
     // Helpers
 
-    private ScoringCompetition changeable(Integer competitionId) {
-        ScoringCompetition competition = rules.competition(competitionId);
-        if (competition.isArchived()) {
-            throw StateConflictException.archived(competition.getName());
-        }
-        return competition;
-    }
 
     private TargetHost host(Integer competitionId, Integer hostId) {
         return setup.findHost(competitionId, hostId)
@@ -297,21 +288,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
         return criterion;
     }
 
-    private void assertHostNameFree(Integer competitionId, String name, Integer ownId) {
-        boolean taken = setup.findHosts(competitionId).stream()
-            .anyMatch(other -> other.getName().equals(name) && !Objects.equals(other.getId(), ownId));
-        if (taken) {
-            throw DuplicateEntityException.named("target host", name);
-        }
-    }
 
-    private void assertScriptNameFree(Integer competitionId, String name, Integer ownId) {
-        boolean taken = setup.findScripts(competitionId).stream()
-            .anyMatch(other -> other.getName().equals(name) && !Objects.equals(other.getId(), ownId));
-        if (taken) {
-            throw DuplicateEntityException.named("script", name);
-        }
-    }
 
     private static CheckScript script(CheckScript.CheckScriptBuilder builder, ScriptCommand command) {
         if (command.interpreter() == null) {

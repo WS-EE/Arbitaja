@@ -21,7 +21,6 @@ import com.arbitaja.backend.pam.adapter.util.PermissionMapper;
 import com.arbitaja.backend.pam.adapter.util.DtoMapper;
 import com.arbitaja.backend.pam.adapter.util.SignupUserMapper;
 import com.arbitaja.backend.pam.adapter.util.UserMapper;
-import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
 import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
@@ -89,7 +88,7 @@ public class UserControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @RequiresPermission(APPROVE_SIGNUPS)
     public ResponseEntity<UserProfileResponse> createUser(@RequestBody @Valid SignupRequest request) {
-        log.info("Creating user: {}", request);
+        log.info("Creating user: {}", request.getUsername());
 
         return ResponseEntity.ok(profile(createUserUseCase.createUser(signupUserMapper.toSignupCommand(request))));
     }
@@ -104,7 +103,7 @@ public class UserControllerV2 {
     @SecurityRequirement(name = "basicAuth")
     @RequiresPermission(MANAGE_USERS)
     public ResponseEntity<UserProfileResponse> adminCreateUser(@RequestBody @Valid SignupRequest request) {
-        log.info("Admin creating user: {}", request);
+        log.info("Admin creating user: {}", request.getUsername());
 
         return ResponseEntity.ok(profile(createUserUseCase.createUser(signupUserMapper.toSignupCommand(request))));
     }

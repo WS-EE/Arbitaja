@@ -1,9 +1,12 @@
 package com.arbitaja.backend.scoring.core.application.check;
 
+import com.arbitaja.backend.scoring.core.application.history.ScoringAuditDetails;
+import com.arbitaja.backend.scoring.core.application.history.ScoringUsers;
 import com.arbitaja.backend.scoring.core.application.history.ScoreRecordingRules;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
-import com.arbitaja.backend.scoring.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
+import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
+import com.arbitaja.backend.scoring.core.domain.model.Reason;
 import com.arbitaja.backend.scoring.core.domain.model.ScoreHold;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
@@ -23,12 +26,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Set points and Release to agent (spec 0023, decisions/0026.*). Both need agent scoring open: from the start
@@ -52,30 +54,33 @@ public class HoldScoreService implements HoldScoreUseCase {
     @Override
     @Transactional
     public HeldScore setPoints(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId,
-                               @NonNull Double points, @NonNull String username) {
-        Integer userId = userLookup.findUserId(username).orElseThrow(AuthenticationRequiredException::new);
+                               @NonNull Double points, UUID runId, String reason, @NonNull String username) {
+        Integer userId = ScoringUsers.idOf(userLookup, username);
         Instant now = Instant.now(clock);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertAgentScoringOpen(now);
-        ScoringCriterion criterion = rules.linkedCriterion(competitionId, criterionId);
-        checkOf(competitionId, criterionId);
-        criterion.checkPoints(points);
-        rules.enrolledCompetitor(competitionId, competitorId);
+        String why = Reason.of(reason);
+        ScoreRecordingRules.PersonScore score = rules.personScore(competitionId, competitorId, criterionId, points,
+            userId, now, why);
+        ScoringCriterion criterion = score.criterion();
+        ScoringCheck check = checkOf(competitionId, criterionId);
+        // The judge decided from the run on screen: keep its output, unless a newer run has replaced it (spec 0035).
+        CheckRun shown = null;
+        if (runId != null) {
+            shown = runs.find(check.getId(), competitorId)
+                .filter(latest -> runId.equals(latest.getRunId()))
+                .orElseThrow(StateConflictException::newerRun);
+        }
 
-        ScoringHistoryEntry entry = history.save(ScoringHistoryEntry.builder()
-            .competitionId(competitionId)
-            .competitorId(competitorId)
-            .scoringCriterionId(criterionId)
-            .scoringCriterionName(criterion.getName())
-            .pointsGiven(points)
-            .createdAt(Timestamp.from(now))
-            .addedByUserId(userId)
-            .build());
+        ScoringHistoryEntry row = score.row();
+        ScoringHistoryEntry entry = history.save(shown == null ? row : row.withRunOutput(shown));
         ScoreHold hold = holds.holdIfNotHeld(competitionId, competitorId, criterionId, userId, now);
 
         Map<String, Object> details = details(competition, competitorId, criterion);
         details.put("score_id", entry.getId());
         details.put("points", points);
+        details.put("run_id", runId == null ? null : runId.toString());
+        details.put("reason", why);
         audit.record(ScoringAuditAction.SCORE_HELD, competitionId, details);
         return new HeldScore(hold, entry);
     }
@@ -84,7 +89,7 @@ public class HoldScoreService implements HoldScoreUseCase {
     @Transactional
     public ScoringHistoryEntry release(@NonNull Integer competitionId, @NonNull Integer competitorId,
                                        @NonNull Integer criterionId, @NonNull String username) {
-        Integer userId = userLookup.findUserId(username).orElseThrow(AuthenticationRequiredException::new);
+        Integer userId = ScoringUsers.idOf(userLookup, username);
         Instant now = Instant.now(clock);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertAgentScoringOpen(now);
@@ -103,7 +108,7 @@ public class HoldScoreService implements HoldScoreUseCase {
                 .map(ScoringAgent::getUserId);
             if (agentUser.isPresent()) {
                 recorded = agentScores.recordIfChanged(competitionId, competitorId, criterion, check,
-                    latest.get().getPoints(), agentUser.get(), latest.get().getStdout(), now).orElse(null);
+                    latest.get().getPoints(), agentUser.get(), latest.get(), now).orElse(null);
             }
         }
 
@@ -121,11 +126,6 @@ public class HoldScoreService implements HoldScoreUseCase {
 
     private static Map<String, Object> details(ScoringCompetition competition, Integer competitorId,
                                                ScoringCriterion criterion) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("competition_name", competition.getName());
-        details.put("competitor_id", competitorId);
-        details.put("criterion_id", criterion.getId());
-        details.put("criterion_name", criterion.getName());
-        return details;
+        return ScoringAuditDetails.ofScore(competition, competitorId, criterion.getId(), criterion.getName());
     }
 }

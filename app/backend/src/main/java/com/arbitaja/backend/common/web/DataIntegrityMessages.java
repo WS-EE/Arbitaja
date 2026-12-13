@@ -13,8 +13,15 @@ import java.util.regex.Pattern;
  */
 public final class DataIntegrityMessages {
 
+    /** A delete or key change that rows elsewhere still refer to. */
     private static final Pattern FOREIGN_KEY = Pattern.compile(
-        "(?:update or delete on|insert or update on) table \"(\\w+)\" violates foreign key constraint \"\\w+\" on table \"(\\w+)\"");
+        "update or delete on table \"(\\w+)\" violates foreign key constraint \"\\w+\" on table \"(\\w+)\"");
+    /**
+     * An insert or update that refers to a missing row. PostgreSQL names only the inserting table in the
+     * message; the missing one is in its detail: {@code Key (col)=(val) is not present in table "t"}.
+     */
+    private static final Pattern MISSING_REFERENCE = Pattern.compile(
+        "insert or update on table \"(\\w+)\" violates foreign key constraint[\\s\\S]*?is not present in table \"(\\w+)\"");
     private static final Pattern REFERENCED_FROM = Pattern.compile("is still referenced from table \"(\\w+)\"");
     private static final Pattern UNIQUE = Pattern.compile("Key \\((.+?)\\)=\\((.*?)\\) already exists");
     private static final Pattern NOT_NULL = Pattern.compile("null value in column \"(\\w+)\"");
@@ -29,9 +36,12 @@ public final class DataIntegrityMessages {
         Map.entry("personal_data", "people (competitors, users or signups)"),
         Map.entry("user", "users"),
         Map.entry("user_role", "user role assignments"),
-        Map.entry("role_permissions", "role permissions"),
-        Map.entry("role_relation", "role inheritance links"),
-        Map.entry("api_token", "API tokens"),
+        Map.entry("role", "roles"),
+        Map.entry("role_permission", "role permissions"),
+        Map.entry("role_hierarchy", "role inheritance links"),
+        Map.entry("sod_constraint", "separation-of-duties sets"),
+        Map.entry("sod_constraint_role", "separation-of-duties set members"),
+        Map.entry("permission", "permissions"),
         Map.entry("scoring_agent", "scoring agents"),
         Map.entry("scoring_check", "scoring checks"),
         Map.entry("scoring_check_run", "check runs"),
@@ -40,6 +50,7 @@ public final class DataIntegrityMessages {
         Map.entry("script", "check scripts"),
         Map.entry("api_key", "API keys"),
         Map.entry("criteria_dependency", "criteria dependencies"),
+        Map.entry("school", "schools"),
         Map.entry("signup_user", "signups")
     );
 
@@ -51,13 +62,12 @@ public final class DataIntegrityMessages {
 
         Matcher foreignKey = FOREIGN_KEY.matcher(detail);
         if (foreignKey.find()) {
-            String table = foreignKey.group(1);
-            String referencing = foreignKey.group(2);
-            if (detail.startsWith("ERROR: update or delete")) {
-                return "Cannot delete or change this " + singular(table) + " because "
-                    + readable(referencing) + " still refer to it. Remove those first.";
-            }
-            return "The " + singular(table) + " refers to " + readable(referencing) + " that do not exist.";
+            return "Cannot delete or change this " + singular(foreignKey.group(1)) + " because "
+                + readable(foreignKey.group(2)) + " still refer to it. Remove those first.";
+        }
+        Matcher missing = MISSING_REFERENCE.matcher(detail);
+        if (missing.find()) {
+            return "The " + singular(missing.group(1)) + " refers to " + readable(missing.group(2)) + " that do not exist.";
         }
         Matcher referenced = REFERENCED_FROM.matcher(detail);
         if (referenced.find()) {

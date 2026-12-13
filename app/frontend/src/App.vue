@@ -2,6 +2,7 @@
 import { RouterView } from 'vue-router'
 import customFooter from '@/components/generic/customFooter.vue'
 import globalAlert from '@/components/generic/globalAlert.vue'
+import ConfirmDialog from '@/components/generic/ConfirmDialog.vue'
 import { onMounted, ref } from 'vue'
 import { apiClient } from '@/services/api'
 import PulseSpinner from 'vue-spinner/src/PulseLoader.vue'
@@ -32,4 +33,5 @@ onMounted(async () => {
     <customFooter />
   </div>
   <globalAlert />
+  <ConfirmDialog />
 </template>

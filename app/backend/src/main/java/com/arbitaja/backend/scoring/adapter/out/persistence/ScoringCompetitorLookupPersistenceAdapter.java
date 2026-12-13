@@ -23,7 +23,7 @@ public class ScoringCompetitorLookupPersistenceAdapter implements ScoringCompeti
 
     @Override
     public Optional<ScoringCompetitor> findById(@NonNull Integer competitorId) {
-        return repository.findById(competitorId).map(mapper::toDomain);
+        return repository.findPersonById(competitorId).map(mapper::toDomain);
     }
 
     @Override

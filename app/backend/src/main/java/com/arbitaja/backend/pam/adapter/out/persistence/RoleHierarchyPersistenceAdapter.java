@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.adapter.out.persistence;
 
+import com.arbitaja.backend.common.persistence.NativeValues;
+
 import com.arbitaja.backend.pam.adapter.out.persistence.repository.RoleHierarchyJpaRepository;
 import com.arbitaja.backend.pam.core.domain.model.RoleRef;
 import com.arbitaja.backend.pam.core.port.out.role.RoleHierarchyRepositoryPort;
@@ -52,7 +54,7 @@ public class RoleHierarchyPersistenceAdapter implements RoleHierarchyRepositoryP
 
     private static List<RoleRef> toRefs(List<Object[]> rows) {
         return rows.stream()
-            .map(row -> new RoleRef(((Number) row[0]).intValue(), (String) row[1]))
+            .map(row -> new RoleRef(NativeValues.integer(row[0]), NativeValues.text(row[1])))
             .toList();
     }
 }

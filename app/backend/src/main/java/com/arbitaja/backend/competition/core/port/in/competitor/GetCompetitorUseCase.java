@@ -38,5 +38,12 @@ public interface GetCompetitorUseCase {
    */
   Set<Competitor> getAllCompetitors();
 
-  Page<Competitor> getCompetitorsPaged(String search, Pageable pageable);
+  /** @param userId only competitors linked to this user (spec 0034), or null */
+  Page<Competitor> getCompetitorsPaged(String search, Integer userId, Pageable pageable);
+
+  /** A user who may be this person (spec 0034): same email or same full name. */
+  record PossibleUser(Integer id, String username, String fullName, String email) {
+  }
+
+  java.util.List<PossibleUser> findPossibleUsers(String email, String fullName);
 }

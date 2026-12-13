@@ -8,7 +8,7 @@ import { DateTime } from "luxon";
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter();
-import { apiClient, CompetitionResponse, CompetitionUpsertRequest, CompetitorResponse, ScoringCriterionResponse, UserProfileResponse } from '@/services/api';
+import { apiClient, CompetitionResponse, CompetitionUpsertRequest, CompetitorResponse, ScoringCriterionResponse, UserProfileResponse, ensureOk } from '@/services/api';
 import { useUserStore } from '@/stores/userStore';
 
 import CriteriaTabel from './EditCriterias/CriteriaTabel.vue';
@@ -83,13 +83,11 @@ const getCriteriasByCompetition = async(competitionId?: number) => {
 
          // Get criterias based on competition id
          const response = await apiClient.scoring.criteria.byCompetition(competitionId)
-         if (!response.success) {
-             throw new Error(response.error.message || 'Unknown error');
-         }
+         ensureOk(response)
          criterias.value = response.data
 
     } catch (error) {
-        showAlert('Something went wrong while loading criterias.', 'danger')
+        showAlert('Something went wrong while loading criterias.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         isLoadingCriteria.value = false
     }
@@ -108,9 +106,7 @@ const getCompetitionById = async(id?: number) => {
 
             // If prop schools is not defined try to get them ourselves
             const response = await apiClient.competitions.details(id);
-            if (!response.success) {
-                throw new Error(response.error.message || 'Unknown error');
-            }
+            ensureOk(response)
             competition.value = response.data
             setOrganizer(competition.value.organizer)
 
@@ -143,16 +139,14 @@ const getCompetitionById = async(id?: number) => {
         // Get all users. Without VIEW_USERS (an organiser editing their competition) the organizer stays as it is.
         if (!userStore.hasPrivilege('VIEW_USERS')) return
         const response = await apiClient.users.list({ size: 500 })
-        if (!response.success) {
-            throw new Error(response.error.message || 'Unknown error');
-        }
+        ensureOk(response)
         // Anyone can be named organizer: the field grants nothing. Replace the list (not push)
         // so that Discard, which reloads, does not duplicate it.
         adminUsers.value = response.data.content
 
     } catch(error) {
         // Throw error if fail
-        showAlert('Something went wrong while loading competition.', 'danger')
+        showAlert('Something went wrong while loading competition.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         // Show content when done loading
         isLoading.value = false
@@ -171,13 +165,11 @@ const getCompetitorsByCompetition = async(competitionId?: number) => {
 
          // Get competitors based on competition id
          const response = await apiClient.competitors.byCompetition(competitionId)
-         if (!response.success) {
-             throw new Error(response.error.message || 'Unknown error');
-         }
+         ensureOk(response)
          competitors.value = response.data
     } catch(error) {
         // Throw console log error if fail
-        showAlert('No competitors found!', 'warning')
+        showAlert('Something went wrong while loading competitors.\n' + errorMessage(error), 'danger', 9000)
     } finally {
         // Show content when done loading
         isLoadingcompetitors.value = false
@@ -267,15 +259,11 @@ const saveComp = async() => {
          // Try to edit or add competition
       if (props.isEdit) {
           const response = await apiClient.competitions.update(competition.value.id, payload)
-            if (!response.success) {
-                throw new Error(response.error.message || 'Unknown error');
-            }
+            ensureOk(response)
             await assignOrganiserRole(competition.value.id, payload.organizer_id)
       } else {
           const response = await apiClient.competitions.create(payload)
-          if (!response.success) {
-              throw new Error(response.error.message || 'Unknown error');
-          }
+          ensureOk(response)
           showAlert('Competition created', 'success')
           await assignOrganiserRole(response.data.id, payload.organizer_id)
           // Continue on the new competition's edit page, so saving again updates it

@@ -1,8 +1,8 @@
 package com.arbitaja.backend.scoring.core.application.agent;
 
+import com.arbitaja.backend.scoring.core.application.history.ScoringUsers;
 import com.arbitaja.backend.scoring.core.application.history.ScoreRecordingRules;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
-import com.arbitaja.backend.scoring.core.domain.exception.AuthenticationRequiredException;
 import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.port.in.agent.CloseAgentScoringUseCase;
@@ -36,8 +36,8 @@ public class CloseAgentScoringService implements CloseAgentScoringUseCase {
     @Override
     @Transactional
     public void close(@NonNull Integer competitionId, @NonNull String username) {
-        Integer userId = userLookup.findUserId(username).orElseThrow(AuthenticationRequiredException::new);
-        ScoringCompetition competition = changeable(competitionId);
+        Integer userId = ScoringUsers.idOf(userLookup, username);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         Instant now = Instant.now(clock);
         if (competition.getAgentScoringClosedAt() != null) {
             throw StateConflictException.agentScoringAlreadyClosed(competition.getName());
@@ -52,7 +52,7 @@ public class CloseAgentScoringService implements CloseAgentScoringUseCase {
     @Override
     @Transactional
     public void reopen(@NonNull Integer competitionId) {
-        ScoringCompetition competition = changeable(competitionId);
+        ScoringCompetition competition = rules.changeableCompetition(competitionId);
         if (competition.getAgentScoringClosedAt() == null) {
             throw StateConflictException.agentScoringNotClosed(competition.getName());
         }
@@ -62,13 +62,6 @@ public class CloseAgentScoringService implements CloseAgentScoringUseCase {
         audit.record(ScoringAuditAction.AGENT_SCORING_REOPENED, competitionId, details);
     }
 
-    private ScoringCompetition changeable(Integer competitionId) {
-        ScoringCompetition competition = rules.competition(competitionId);
-        if (competition.isArchived()) {
-            throw StateConflictException.archived(competition.getName());
-        }
-        return competition;
-    }
 
     private static Map<String, Object> details(ScoringCompetition competition) {
         Map<String, Object> details = new LinkedHashMap<>();

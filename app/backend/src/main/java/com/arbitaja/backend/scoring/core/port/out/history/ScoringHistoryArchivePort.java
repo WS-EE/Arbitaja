@@ -37,5 +37,6 @@ public interface ScoringHistoryArchivePort {
 
     /** Records one delete or restore for the Score changes view, with the ids of the rows it moved. */
     void recordBatch(@NonNull UUID batchId, @NonNull Integer competitionId, @NonNull String kind,
-                     Map<String, Object> filter, Integer userId, @NonNull Instant at, @NonNull Collection<Integer> rowIds);
+                     Map<String, Object> filter, String reason, Integer userId, @NonNull Instant at,
+                     @NonNull Collection<Integer> rowIds);
 }

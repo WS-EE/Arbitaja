@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0034 (decisions/0035.*): a competitor links to a user explicitly (competitor.user_id) instead of sharing the
+    user's personal_data row. A membership keeps the competitor's own name, email and school (kept_*) when linking
+    would change what a published competition showed. Two views apply the order kept data, linked user, own data,
+    and hold the display-name rule once for every module.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="0034-01-competitor-user-link-columns" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE competitor ADD COLUMN user_id integer REFERENCES "user"(id);
+            CREATE INDEX competitor_user_idx ON competitor (user_id);
+            ALTER TABLE competitor_competition
+              ADD COLUMN kept_full_name text,
+              ADD COLUMN kept_email text,
+              ADD COLUMN kept_school_id integer REFERENCES school(id),
+              ADD COLUMN kept_at timestamptz;
+        </sql>
+    </changeSet>
+
+    <!--
+        Every competitor that shares a user's personal data becomes linked to that user and gets its own copy of the
+        row. The data is the same, so nothing is kept for its memberships.
+    -->
+    <changeSet id="0034-02-link-competitors-sharing-a-users-data" author="andreas.vannas">
+        <sql splitStatements="false">
+            UPDATE competitor c SET user_id = u.id
+            FROM "user" u
+            WHERE u.personal_data_id = c.personal_data_id AND c.user_id IS NULL;
+
+            DO $$
+            DECLARE
+                r record;
+                copy_id integer;
+            BEGIN
+                FOR r IN
+                    SELECT c.id AS competitor_id, pd.full_name, pd.email, pd.school_id, pd.created_at
+                    FROM competitor c
+                    JOIN personal_data pd ON pd.id = c.personal_data_id
+                    WHERE EXISTS (SELECT 1 FROM "user" u WHERE u.personal_data_id = pd.id)
+                    ORDER BY c.id
+                LOOP
+                    INSERT INTO personal_data (full_name, email, school_id, created_at)
+                    VALUES (r.full_name, r.email, r.school_id, COALESCE(r.created_at, now()))
+                    RETURNING id INTO copy_id;
+                    UPDATE competitor SET personal_data_id = copy_id WHERE id = r.competitor_id;
+                END LOOP;
+            END $$;
+        </sql>
+    </changeSet>
+
+    <!--
+        competitor_person: a competitor's current data (the linked user's, else its own), for lists.
+        competition_competitor_person: the data a competition shows (its kept data, else the linked user's, else the
+        competitor's own). display_name follows public_display_name_type: 1 full name, 2 school name, else the alias.
+    -->
+    <changeSet id="0034-03-competitor-person-views" author="andreas.vannas">
+        <sql splitStatements="false">
+            CREATE VIEW competitor_person AS
+            SELECT c.id AS competitor_id,
+                   c.user_id,
+                   c.personal_data_id,
+                   c.alias,
+                   c.public_display_name_type,
+                   p.full_name,
+                   p.email,
+                   p.school_id,
+                   s.name AS school_name,
+                   CASE c.public_display_name_type WHEN 1 THEN p.full_name WHEN 2 THEN s.name ELSE c.alias END
+                       AS display_name
+            FROM competitor c
+            LEFT JOIN personal_data own ON own.id = c.personal_data_id
+            LEFT JOIN "user" u ON u.id = c.user_id
+            LEFT JOIN personal_data upd ON upd.id = u.personal_data_id
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN upd.id IS NOT NULL THEN upd.full_name ELSE own.full_name END AS full_name,
+                       CASE WHEN upd.id IS NOT NULL THEN upd.email ELSE own.email END AS email,
+                       CASE WHEN upd.id IS NOT NULL THEN upd.school_id ELSE own.school_id END AS school_id
+            ) p
+            LEFT JOIN school s ON s.id = p.school_id;
+
+            CREATE VIEW competition_competitor_person AS
+            SELECT cc.id AS membership_id,
+                   cc.competition_id,
+                   c.id AS competitor_id,
+                   c.user_id,
+                   c.alias,
+                   c.public_display_name_type,
+                   p.full_name,
+                   p.email,
+                   p.school_id,
+                   s.name AS school_name,
+                   CASE c.public_display_name_type WHEN 1 THEN p.full_name WHEN 2 THEN s.name ELSE c.alias END
+                       AS display_name,
+                   cc.kept_at IS NOT NULL AS is_kept
+            FROM competitor_competition cc
+            JOIN competitor c ON c.id = cc.competitor_id
+            LEFT JOIN personal_data own ON own.id = c.personal_data_id
+            LEFT JOIN "user" u ON u.id = c.user_id
+            LEFT JOIN personal_data upd ON upd.id = u.personal_data_id
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN cc.kept_at IS NOT NULL THEN cc.kept_full_name
+                            WHEN upd.id IS NOT NULL THEN upd.full_name ELSE own.full_name END AS full_name,
+                       CASE WHEN cc.kept_at IS NOT NULL THEN cc.kept_email
+                            WHEN upd.id IS NOT NULL THEN upd.email ELSE own.email END AS email,
+                       CASE WHEN cc.kept_at IS NOT NULL THEN cc.kept_school_id
+                            WHEN upd.id IS NOT NULL THEN upd.school_id ELSE own.school_id END AS school_id
+            ) p
+            LEFT JOIN school s ON s.id = p.school_id;
+        </sql>
+    </changeSet>
+
+    <changeSet id="0034-04-no-personal-data-shared-with-a-user" author="andreas.vannas">
+        <preConditions onFail="HALT"
+                       onFailMessage="A competitor still shares a user's personal data after 0034-02; nothing after it ran.">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM competitor c JOIN "user" u ON u.personal_data_id = c.personal_data_id
+            </sqlCheck>
+        </preConditions>
+        <sql>SELECT 1</sql>
+    </changeSet>
+</databaseChangeLog>

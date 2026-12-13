@@ -1,10 +1,12 @@
 package com.arbitaja.backend.scoring.adapter.in.web.check.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The Checks tab (spec 0023). Run output comes from competitors' machines: show it as plain text only
@@ -17,13 +19,27 @@ public record CheckRunsResponse(
     @NotNull List<CheckRunEntry> runs,
     @NotNull List<ScoreHoldEntry> holds,
     @NotNull List<UnfilledTarget> unfilled,
-    @NotNull List<AgentStatus> agents
+    @NotNull List<AgentStatus> agents,
+    @Schema(description = "The current scores, only for viewers with VIEW_SCORING_HISTORY in the competition; else null")
+    List<RecordedScore> scores
 ) {
+    /** The score that counts for a competitor and criterion (spec 0035), which may differ from the run's points. */
+    public record RecordedScore(
+        @NotNull @JsonProperty("competitor_id") Integer competitorId,
+        @NotNull @JsonProperty("criterion_id") Integer criterionId,
+        @NotNull Double points,
+        @JsonProperty("recorded_by") String recordedBy,
+        @NotNull @JsonProperty("score_id") Integer scoreId,
+        @NotNull @JsonProperty("recorded_at") Instant recordedAt
+    ) {
+    }
+
     public record CheckRunEntry(
         @NotNull @JsonProperty("check_id") Integer checkId,
         @NotNull @JsonProperty("criterion_id") Integer criterionId,
         @NotNull @JsonProperty("competitor_id") Integer competitorId,
         @JsonProperty("agent_id") Integer agentId,
+        @NotNull @JsonProperty("run_id") UUID runId,
         @NotNull String outcome,
         Double points,
         String stdout,

@@ -12,8 +12,12 @@ import java.time.Instant;
  * @param criterionLinked    false when the criterion is no longer linked to the competition
  * @param current            the row that counts for its competitor and criterion
  * @param replacedById       the correction that replaced this row, or null
+ * @param reason             why a person recorded or corrected it (spec 0035), or null
+ * @param deletionReason     why it was deleted, for a deleted row (spec 0035), or null
+ * @param outputScoreId      the row whose check output this row shows: itself, the nearest row up its correction
+ *                           chain that has output, or null when none has (spec 0035)
  */
-@Builder
+@Builder(toBuilder = true)
 public record ScoringHistoryRow(
     Integer id,
     Instant scoreTime,
@@ -34,6 +38,9 @@ public record ScoringHistoryRow(
     boolean deleted,
     Instant deletedAt,
     String deletedBy,
-    Integer scoringCheckId
+    Integer scoringCheckId,
+    String reason,
+    String deletionReason,
+    Integer outputScoreId
 ) {
 }

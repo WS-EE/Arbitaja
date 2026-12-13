@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { confirm } from '@/composables/useConfirm'
+import OneTimeSecret from '@/components/generic/OneTimeSecret.vue'
+import { useCopyText } from '@/composables/useCopyText'
+import { formatDateTime } from '@/utils/format'
 import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, onMounted, ref } from 'vue'
-import { DateTime } from 'luxon'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { apiClient } from '@/services/api'
 import type { CompetitionResponse, CompetitorVariablesResponse, ScoringAgentResponse } from '@/services/api'
@@ -52,8 +55,6 @@ const load = async () => {
 }
 onMounted(load)
 
-const formatTime = (iso?: string) =>
-    iso ? DateTime.fromISO(iso, { zone: 'utc' }).toLocal().toFormat('dd/MM/yyyy HH:mm') : '—'
 const addresses = (text: string) => text.split(/[\s,]+/).map(a => a.trim()).filter(a => a)
 const ended = computed(() => !!props.competition.end_time && new Date(props.competition.end_time).getTime() <= Date.now())
 const defaultAgent = computed(() => agents.value.find(a => a.is_default))
@@ -121,7 +122,7 @@ const toggleEnabled = async (agent: ScoringAgentResponse) => {
 }
 
 const renew = async (agent: ScoringAgentResponse) => {
-    if (!confirm(`Give ${agent.name} a new key? The old key stops working once the agent uses the new one.`)) return
+    if (!(await confirm({ title: 'New agent key', message: `Give ${agent.name} a new key? The old key stops working once the agent uses the new one.`, confirmLabel: 'New key', variant: 'warning' }))) return
     const response = await apiClient.scoring.agents.renewKey(props.competitionId, agent.id)
     if (!response.success) {
         showAlert("Couldn't renew the key.\n" + response.error.message, 'danger', 9000)
@@ -133,7 +134,7 @@ const renew = async (agent: ScoringAgentResponse) => {
 }
 
 const remove = async (agent: ScoringAgentResponse) => {
-    if (!confirm(`Delete the agent ${agent.name} with its account and keys?`)) return
+    if (!(await confirm({ title: 'Delete the agent', message: `Delete the agent ${agent.name} with its account and keys?`, confirmLabel: 'Delete', variant: 'danger' }))) return
     const response = await apiClient.scoring.agents.remove(props.competitionId, agent.id)
     if (!response.success) {
         showAlert("Couldn't delete the agent.\n" + response.error.message, 'danger', 9000)
@@ -195,17 +196,10 @@ const downloadConfig = () => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-const copy = async (text: string, what: string) => {
-    try {
-        await navigator.clipboard.writeText(text)
-        showAlert(`${what} copied.`, 'success')
-    } catch {
-        showAlert(`Copying failed; select the ${what.toLowerCase()} and copy it by hand.`, 'warning', 6000)
-    }
-}
+const copy = useCopyText()
 
 const close = async () => {
-    if (!confirm('Close agent scoring? Agents stop at their next poll and their outcomes are refused. You can reopen it.')) return
+    if (!(await confirm({ title: 'Close agent scoring', message: 'Close agent scoring? Agents stop at their next poll and their outcomes are refused. You can reopen it.', confirmLabel: 'Close', variant: 'warning' }))) return
     const response = await apiClient.scoring.agents.closeScoring(props.competitionId)
     if (!response.success) {
         showAlert("Couldn't close agent scoring.\n" + response.error.message, 'danger', 9000)
@@ -239,15 +233,8 @@ const reopen = async () => {
                 The end time has passed and agent scoring is still open. Close it once the final marking is done.
             </div>
 
-            <div v-if="shownKey" class="alert alert-warning">
-                <div class="fw-semibold">Copy the key of {{ shownKeyAgent }} now: it won't be shown again.</div>
-                <div class="input-group mt-2">
-                    <input class="form-control font-monospace" :value="shownKey" readonly
-                           @focus="($event.target as HTMLInputElement).select()" />
-                    <button class="btn btn-outline-dark" @click="copy(shownKey, 'Key')"><i class="bi bi-clipboard"></i> Copy</button>
-                </div>
-                <button class="btn btn-sm btn-link px-0 mt-1" @click="shownKey = ''">I have saved it</button>
-            </div>
+            <OneTimeSecret v-if="shownKey" :secret="shownKey" :label="`the key of ${shownKeyAgent}`"
+                           @dismissed="shownKey = ''" />
 
             <DataTable v-if="agents.length">
                 <thead>
@@ -264,7 +251,7 @@ const reopen = async () => {
                                 addresses: {{ agent.allowed_addresses.join(', ') || 'any' }}
                             </div>
                         </td>
-                        <td>{{ formatTime(agent.last_seen_at) }}</td>
+                        <td>{{ formatDateTime(agent.last_seen_at) }}</td>
                         <td>{{ agent.agent_version ?? '—' }}</td>
                         <td class="small">
                             <template v-if="agent.is_default">the competition<template v-if="agent.competitor_ids.length">, </template></template>
@@ -273,7 +260,7 @@ const reopen = async () => {
                         </td>
                         <td class="small">
                             <div v-for="key in agent.keys.filter(k => !k.revoked_at)" :key="key.id">
-                                <code>{{ key.key_prefix }}…</code> until {{ formatTime(key.expires_at) }}
+                                <code>{{ key.key_prefix }}…</code> until {{ formatDateTime(key.expires_at) }}
                             </div>
                         </td>
                         <td class="text-end text-nowrap">
