@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, ref } from 'vue'
+import { useLocalStorage } from '@vueuse/core'
+import PaginationControls from '@/components/generic/PaginationControls.vue'
+import { useClientPaging } from '@/composables/useClientPaging'
 import type { CompetitorDashboardResponse } from '@/services/api'
 import { formatScore } from './formatScore'
 import competitorCriteriaResults from './competitorCriteriaResults.vue'
@@ -17,6 +21,13 @@ const sortedCompetitors = computed(() =>
     [...props.results].sort((a, b) => (b.total_score ?? 0) - (a.total_score ?? 0))
 )
 
+// Paged in the browser in rank order (spec 0014). Show all lists everyone; the choice is kept in this browser
+// and also applies in full screen (the same component).
+const showAll = useLocalStorage('arbitaja.results.showAll', false)
+const paging = useClientPaging(sortedCompetitors)
+const shownCompetitors = computed(() => (showAll.value ? sortedCompetitors.value : paging.pageItems.value))
+const rankOffset = computed(() => (showAll.value ? 0 : paging.page.value * paging.pageSize.value))
+
 const columnCount = computed(() => (props.showDetails ? 4 : 3))
 
 const openRows = ref(new Set<number>())
@@ -29,7 +40,11 @@ const isOpen = (competitorId: number) => props.showDetails && openRows.value.has
 </script>
 
 <template>
-    <table class="table mt-3">
+    <div class="form-check form-switch mt-3 mb-1">
+        <input id="resultsShowAll" v-model="showAll" class="form-check-input" type="checkbox" role="switch" />
+        <label class="form-check-label" for="resultsShowAll">Show all</label>
+    </div>
+    <DataTable>
         <thead>
             <tr>
                 <th scope="col">#</th>
@@ -39,9 +54,9 @@ const isOpen = (competitorId: number) => props.showDetails && openRows.value.has
             </tr>
         </thead>
         <tbody>
-            <template v-for="(competitor, index) in sortedCompetitors" :key="competitor.competitor_id">
+            <template v-for="(competitor, index) in shownCompetitors" :key="competitor.competitor_id">
                 <tr :class="{ 'table-active': isOpen(competitor.competitor_id) }">
-                    <th scope="row">{{ index + 1 }}</th>
+                    <th scope="row">{{ rankOffset + index + 1 }}</th>
                     <td>{{ competitor.name }}</td>
                     <td>{{ formatScore(competitor.total_score) }}</td>
                     <td v-if="showDetails" class="text-end">
@@ -72,5 +87,8 @@ const isOpen = (competitorId: number) => props.showDetails && openRows.value.has
                 <td :colspan="columnCount" class="text-muted text-center">No results yet</td>
             </tr>
         </tbody>
-    </table>
+    </DataTable>
+    <PaginationControls v-if="!showAll" :page="paging.page.value" :total-pages="paging.totalPages.value"
+                        :total-elements="paging.totalElements.value" :page-size="paging.pageSize.value"
+                        @go-to-page="paging.goToPage" @update:page-size="paging.pageSize.value = $event" />
 </template>

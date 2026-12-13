@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
 import { computed, ref, watch } from 'vue'
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue'
 import { apiClient, type CriterionResultResponse } from '@/services/api'
@@ -41,7 +42,7 @@ watch(() => props.refreshKey, load, { immediate: true })
     <div v-if="isLoading" class="py-2"><PulseLoader size="8px" /></div>
     <p v-else-if="error" class="text-danger small mb-0">Couldn't load the points per criterion: {{ error }}</p>
     <p v-else-if="!criteria.length" class="text-muted small mb-0">No criteria in this competition.</p>
-    <table v-else class="table table-sm mb-0">
+    <DataTable v-else small class="mb-0">
         <thead>
             <tr>
                 <th scope="col">Criterion</th>
@@ -58,5 +59,5 @@ watch(() => props.refreshKey, load, { immediate: true })
                 <td v-if="showRecordedBy" class="text-muted">{{ criterion.recorded_by ?? '' }}</td>
             </tr>
         </tbody>
-    </table>
+    </DataTable>
 </template>

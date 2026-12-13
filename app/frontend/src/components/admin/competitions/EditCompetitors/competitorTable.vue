@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import DataTable from '@/components/generic/table/DataTable.vue'
+import PaginationControls from '@/components/generic/PaginationControls.vue'
+import { useClientPaging } from '@/composables/useClientPaging'
+import { computed } from 'vue'
 
 import { CompetitorResponse } from '@/services/api';
 
@@ -17,6 +21,9 @@ const props = defineProps({
         default: false
     }
 })
+
+// Paged in the browser (spec 0014): the competitors endpoint returns the whole list.
+const paging = useClientPaging(computed(() => props.competitors))
 
 // Define emits
 const emit = defineEmits(['tableChanged'])
@@ -38,7 +45,7 @@ const onEditCompetitor = () => {
 </script>
 
 <template>
-    <table class="table table-striped mt-3">
+    <DataTable class="mt-3">
         <thead>
             <tr>
                 <th scope="col">ID</th>
@@ -46,17 +53,17 @@ const onEditCompetitor = () => {
                 <th scope="col">Full Name</th>
                 <th scope="col" class="d-none d-lg-table-cell">E-Mail</th>
                 <th scope="col" class="d-none d-md-table-cell">School</th>
-                <th v-if="addActions" scope="col">Actions</th>
+                <th v-if="addActions" scope="col"></th>
             </tr>
         </thead>
         <tbody>
-            <tr v-for="competitor in competitors" :key="competitor.id">
+            <tr v-for="competitor in paging.pageItems.value" :key="competitor.id">
                 <th scope="row">{{ competitor.id }}</th>
                 <td>{{ competitor.alias }}</td>
                 <td>{{ competitor.personal_data?.full_name }}</td>
                 <td class="d-none d-lg-table-cell">{{ competitor.personal_data?.email }}</td>
                 <td class="d-none d-md-table-cell">{{ competitor.personal_data?.school?.name }}</td>
-                <td v-if="addActions">
+                <td v-if="addActions" class="text-end text-nowrap">
                     <addEditCompetitor
                         addButtonDivClass="btn btn-dark bi bi-pencil me-1"
                         buttonName=""
@@ -77,6 +84,10 @@ const onEditCompetitor = () => {
                     />
                 </td>
             </tr>
+            <tr v-if="!competitors.length"><td :colspan="addActions ? 6 : 5" class="text-center text-muted">No competitors.</td></tr>
         </tbody>
-    </table>
+    </DataTable>
+    <PaginationControls :page="paging.page.value" :total-pages="paging.totalPages.value"
+                        :total-elements="paging.totalElements.value" :page-size="paging.pageSize.value"
+                        @go-to-page="paging.goToPage" @update:page-size="paging.pageSize.value = $event" />
 </template>
