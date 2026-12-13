@@ -138,6 +138,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/scoring/competition/{competitionId}/target-hosts/{hostId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a target host */
+        put: operations["updateHost"];
+        post?: never;
+        /**
+         * Delete a target host
+         * @description 409 while a check or a recorded score refers to it.
+         */
+        delete: operations["deleteHost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/scripts/{scriptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a script
+         * @description Agents pick up the change at their next poll.
+         */
+        put: operations["updateScript"];
+        post?: never;
+        /**
+         * Delete a script
+         * @description 409 while a check uses it.
+         */
+        delete: operations["deleteScript"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/competitor/{competitorId}/criteria/{criterionId}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set points for a checked criterion
+         * @description Records the points as the logged-in user and holds the criterion for the competitor, so the agent's outcomes record nothing there until released. From the start time until agent scoring is closed; 409 once closed or while the scores are published.
+         */
+        put: operations["setPoints"];
+        post?: never;
+        /**
+         * Release a checked criterion to the agent
+         * @description Ends the hold. When the latest run's points differ from the current score they are recorded at once, as the agent. 404 when nothing is held; 409 once closed or while the scores are published.
+         */
+        delete: operations["release"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/competitor-variables/{competitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a competitor's variables
+         * @description Replaces them: a flat object of strings and numbers, names [a-z][a-z0-9_]*.
+         */
+        put: operations["setVariables"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/competitor-agents/{competitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a competitor's own agent
+         * @description The agent runs the competitor's checks that name no agent; a check that names an agent still runs there. agent_id null returns the competitor to the default agent (the first one registered).
+         */
+        put: operations["setCompetitorAgent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/checks/{checkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a check
+         * @description Its criterion can't change.
+         */
+        put: operations["updateCheck"];
+        post?: never;
+        /**
+         * Delete a check
+         * @description Removes it with its runs. 409 once it recorded scores.
+         */
+        delete: operations["deleteCheck"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/agents/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a scoring agent
+         * @description Omitted fields keep their value. A new name renames the agent's account too (agent-<competition id>-<name>); its key keeps working. Disabling stops it at once. competitor_ids, when given, replaces the competitors whose default agent it is.
+         */
+        put: operations["update_2"];
+        post?: never;
+        /**
+         * Delete a scoring agent
+         * @description Removes the agent with its account and keys. 409 while it runs checks or once it recorded scores: disable it instead.
+         */
+        delete: operations["delete_2"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/agents/{agentId}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make a scoring agent the competition's default
+         * @description The default agent runs the checks set to the competition's default agent, and the checks set to the competitor's default agent for competitors without one.
+         */
+        put: operations["makeDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/schools/{id}": {
         parameters: {
             query?: never;
@@ -246,6 +423,10 @@ export interface paths {
         get: operations["getCompetitionById"];
         put: operations["updateCompetition"];
         post?: never;
+        /**
+         * Delete a competition
+         * @description Without scores it is removed at once. With scores it must be archived, needs DELETE_SCORING_RESULTS as well, and is only marked deleted until the purge.
+         */
         delete: operations["deleteCompetition"];
         options?: never;
         head?: never;
@@ -434,6 +615,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/scoring/history/competition/{competitionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the score history
+         * @description Every recorded score of the competition, newest first, 50 a page. Replaced and deleted rows only with replaced=true and deleted=true; batch_id lists the rows of one delete or restore.
+         */
+        get: operations["listHistory"];
+        put?: never;
+        /**
+         * Add a score in the app
+         * @description The Add score form: records a score as the logged-in user at the server's time, by the rules of POST /v2/scoring/history (running competition, linked criterion, enrolled competitor, 0 up to the total).
+         */
+        post: operations["addScore"];
+        /**
+         * Delete all scores matching the filters
+         * @description Deletes every row that counts and matches the filters, with their chains. 409 if the number of matching rows isn't expected_count.
+         */
+        delete: operations["deleteMatching"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/history/competition/{competitionId}/{scoreId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct a score
+         * @description Adds a correction row with the same score time that replaces the row; the old row stays. 409 if the row is already replaced or the scores are published.
+         */
+        post: operations["correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/history/competition/{competitionId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore deleted scores
+         * @description Puts deleted rows back with their original ids, times and correction chains.
+         */
+        post: operations["restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/scoring/criteria": {
         parameters: {
             query?: never;
@@ -461,6 +710,170 @@ export interface paths {
         put?: never;
         post: operations["linkToCompetition"];
         delete: operations["unlinkFromCompetition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/target-hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the competition's target hosts */
+        get: operations["listHosts"];
+        put?: never;
+        /**
+         * Create a target host
+         * @description An address and an optional jump host address, both with placeholders such as {{team}}.
+         */
+        post: operations["createHost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the competition's scripts */
+        get: operations["listScripts"];
+        put?: never;
+        /**
+         * Create a script
+         * @description The audit log keeps its SHA-256.
+         */
+        post: operations["createScript"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the competition's checks */
+        get: operations["listChecks"];
+        put?: never;
+        /**
+         * Create a check
+         * @description One per criterion, for a criterion linked to the competition and not manual. A regex or wildcard that RE2 can't compile gets 400.
+         */
+        post: operations["createCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the competition's scoring agents
+         * @description With their keys, without secrets.
+         */
+        get: operations["list_1"];
+        put?: never;
+        /**
+         * Register a scoring agent
+         * @description Creates the agent's script account (agent-<competition id>-<name>), its scorer role in the competition and an agent key, which is shown this once. The key expires 7 days after the end time, within the maximum key lifetime.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/agents/{agentId}/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew a scoring agent's key
+         * @description A new key, shown this once. The older keys stop working once the agent uses the new one.
+         */
+        post: operations["renewKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/agent-scoring/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen agent scoring */
+        post: operations["reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/agent-scoring/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close agent scoring
+         * @description At the end time or later: agents stop at their next poll, their outcomes are refused, and setting points and releasing get 409. Can be reopened.
+         */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/agent/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report check outcomes
+         * @description At most 100 outcomes. Each gets its own status: recorded, unchanged, held or refused (with a message); a refused outcome doesn't stop the rest of the batch.
+         */
+        post: operations["outcomes"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -525,6 +938,66 @@ export interface paths {
         get: operations["getAllCompetitions"];
         put?: never;
         post: operations["createCompetition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competition/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unarchive a competition
+         * @description Makes an archived competition changeable again.
+         */
+        post: operations["unarchiveCompetition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competition/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted competition
+         * @description Brings it back archived, with everything it had.
+         */
+        post: operations["restoreCompetition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competition/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a competition
+         * @description Makes an ended competition with published scores read-only.
+         */
+        post: operations["archiveCompetition"];
         delete?: never;
         options?: never;
         head?: never;
@@ -647,6 +1120,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/scoring/history/competition/{competitionId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarize scores matching the filters
+         * @description What Delete all matching would remove: the count, competitors, criteria, first and last score time.
+         */
+        get: operations["summarize"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/history/competition/{competitionId}/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Competitors and criteria for the history filters
+         * @description Everyone enrolled or scored and every criterion linked or scored, with removed and unlinked ones marked.
+         */
+        get: operations["filterOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/history/competition/{competitionId}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List score changes
+         * @description Corrections, deletes and restores of the competition's scores, newest first. person is a username.
+         */
+        get: operations["listChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/scoring/dashboard/competition/{competitionId}/history": {
         parameters: {
             query?: never;
@@ -703,6 +1236,66 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getByCompetition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/competitor-variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List competitors' variables
+         * @description Every enrolled competitor, with their variables and the target hosts and checks they can't fill.
+         */
+        get: operations["listVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/check-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The latest run of each check per competitor
+         * @description With the open holds, the targets competitors' variables can't fill, and the agents' last poll. Run output is untrusted: show it as plain text.
+         */
+        get: operations["status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/agent/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the agent's assignment
+         * @description The competition's times and state, the server time, the agent's checks with their scripts, and per competitor the filled-in addresses and expected outputs. Send the last revision in If-None-Match to get 304 while nothing changed.
+         */
+        get: operations["assignment"];
         put?: never;
         post?: never;
         delete?: never;
@@ -859,6 +1452,26 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getCompetitorsByCompetitionId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/competition/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List deleted competitions
+         * @description Deleted competitions, newest deletion first, with their score counts and purge dates.
+         */
+        get: operations["getDeletedCompetitions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1032,6 +1645,26 @@ export interface paths {
          * @description Decline/reject a pending signup request
          */
         delete: operations["declineSignup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/history/competition/{competitionId}/{scoreId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a score
+         * @description Moves the row and its whole correction chain to the archive until the purge, and returns them with the row that counts now.
+         */
+        delete: operations["deleteOne"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1449,7 +2082,7 @@ export interface components {
              */
             assignable_scope: "global" | "competition" | "any";
             /** @description Permission keys granted directly to the role */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
         };
         SchoolResponse: {
             /** Format: int32 */
@@ -1478,7 +2111,7 @@ export interface components {
             /** @description false: the user can't log in with a password (script accounts); personal API keys still work */
             login_enabled: boolean;
             /** @description The permission keys the user holds globally: their global roles' keys and those of every role below them in the hierarchy (competition roles don't count). Keys per competition, and those of the session's active roles: GET /v2/user/me/session */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
             /** @description Personal data of the user */
             personal_data: components["schemas"]["PersonalDataResponse"];
         };
@@ -1676,10 +2309,10 @@ export interface components {
             username: string;
             assignments: components["schemas"]["RoleAssignmentResponse"][];
             /** @description Effective permission keys in the global scope */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
             /** @description Effective permission keys per competition id, for every competition where they differ from the global ones; use the global keys for any other competition */
             competition_permissions: {
-                [key: string]: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS")[];
+                [key: string]: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
             };
             /** @description Your roles from dynamic separation-of-duties sets: switch them on with PUT active-roles. Every other role is always active. */
             switchable_roles: components["schemas"]["RoleRefResponse"][];
@@ -1728,15 +2361,9 @@ export interface components {
             is_manual?: boolean;
             /** Format: double */
             total_points: number;
-            is_generalized?: boolean;
             expected_result?: string;
-            is_template?: boolean;
             /** Format: int32 */
             visibility_level?: number;
-            /** Format: int32 */
-            scoring_host_id?: number;
-            /** Format: int32 */
-            criteria_template_id?: number;
             /** Format: int32 */
             competition_id?: number;
         };
@@ -1748,15 +2375,158 @@ export interface components {
             is_manual?: boolean;
             /** Format: double */
             total_points: number;
-            is_generalized?: boolean;
             expected_result?: string;
-            is_template?: boolean;
             /** Format: int32 */
             visibility_level?: number;
+        };
+        TargetHostRequest: {
+            name?: string;
+            address?: string;
+            jump_address?: string;
+        };
+        TargetHostResponse: {
             /** Format: int32 */
-            scoring_host_id?: number;
+            id: number;
+            name: string;
+            address: string;
+            jump_address?: string;
+        };
+        CheckScriptRequest: {
+            name?: string;
+            interpreter?: string;
+            body?: string;
+        };
+        CheckScriptResponse: {
             /** Format: int32 */
-            criteria_template_id?: number;
+            id: number;
+            name: string;
+            interpreter: string;
+            body: string;
+            sha256: string;
+        };
+        SetPointsRequest: {
+            /** Format: double */
+            points: number;
+        };
+        HeldScoreResponse: {
+            score: components["schemas"]["ScoringHistoryEntryResponse"];
+            held_by?: string;
+            /** Format: date-time */
+            held_at: string;
+        };
+        ScoringHistoryEntryResponse: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            competition_id: number;
+            /** Format: int32 */
+            competitor_id: number;
+            /** Format: int32 */
+            criteria_id: number;
+            criteria_name: string;
+            /** Format: double */
+            points_given: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CompetitorVariablesRequest: {
+            variables?: {
+                [key: string]: unknown;
+            };
+        };
+        CompetitorVariablesResponse: {
+            /** Format: int32 */
+            competitor_id: number;
+            display_name?: string;
+            variables: {
+                [key: string]: string;
+            };
+            unfilled: string[];
+            /** Format: int32 */
+            agent_id?: number;
+        };
+        CompetitorAgentRequest: {
+            /** Format: int32 */
+            agent_id?: number;
+        };
+        ScoringCheckRequest: {
+            /** Format: int32 */
+            criterion_id?: number;
+            agent_mode?: string;
+            /** Format: int32 */
+            agent_id?: number;
+            /** Format: int32 */
+            script_id?: number;
+            /** Format: int32 */
+            target_host_id?: number;
+            transport?: string;
+            match_rule?: string;
+            expected_output?: string;
+            /** Format: int32 */
+            timeout_seconds?: number;
+            args?: string;
+        };
+        ScoringCheckResponse: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            criterion_id: number;
+            agent_mode: string;
+            /** Format: int32 */
+            agent_id?: number;
+            /** Format: int32 */
+            script_id: number;
+            /** Format: int32 */
+            target_host_id?: number;
+            transport: string;
+            match_rule: string;
+            expected_output?: string;
+            /** Format: int32 */
+            timeout_seconds: number;
+            args?: string;
+        };
+        ScoringAgentRequest: {
+            name?: string;
+            enabled?: boolean;
+            allowed_addresses?: string[];
+            /** Format: int32 */
+            round_interval_seconds?: number;
+            /** Format: int32 */
+            concurrency?: number;
+            competitor_ids?: number[];
+        };
+        AgentKeyResponse: {
+            /** Format: int32 */
+            id: number;
+            key_prefix: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            last_used_at?: string;
+            /** Format: date-time */
+            revoked_at?: string;
+        };
+        ScoringAgentResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            username: string;
+            enabled: boolean;
+            allowed_addresses: string[];
+            /** Format: int32 */
+            round_interval_seconds: number;
+            /** Format: int32 */
+            concurrency: number;
+            /** Format: date-time */
+            last_seen_at?: string;
+            agent_version?: string;
+            /** Format: date-time */
+            created_at?: string;
+            keys: components["schemas"]["AgentKeyResponse"][];
+            is_default: boolean;
+            competitor_ids: number[];
         };
         SchoolUpsertRequest: {
             name: string;
@@ -1843,6 +2613,9 @@ export interface components {
             publish_scores?: boolean;
             organizer?: components["schemas"]["OrganizerResponse"];
             competitors?: components["schemas"]["CompetitionCompetitorResponse"][];
+            /** Format: date-time */
+            archived_at?: string;
+            archived_by?: string;
         };
         OrganizerResponse: {
             /** Format: int32 */
@@ -2094,20 +2867,59 @@ export interface components {
             /** Format: double */
             points: number;
         };
-        ScoringHistoryEntryResponse: {
-            /** Format: int32 */
-            id: number;
-            /** Format: int32 */
-            competition_id: number;
+        AddScoreInAppRequest: {
             /** Format: int32 */
             competitor_id: number;
             /** Format: int32 */
             criteria_id: number;
-            criteria_name: string;
             /** Format: double */
-            points_given: number;
+            points: number;
+        };
+        CorrectScoreRequest: {
+            /** Format: double */
+            points: number;
+        };
+        RestoreScoresRequest: {
+            ids: number[];
+        };
+        NewAgentKeyResponse: {
+            /** Format: int32 */
+            id: number;
+            key_prefix: string;
+            key: string;
             /** Format: date-time */
-            created_at: string;
+            expires_at: string;
+        };
+        RegisteredAgentResponse: {
+            agent: components["schemas"]["ScoringAgentResponse"];
+            key: components["schemas"]["NewAgentKeyResponse"];
+        };
+        CheckOutcomeRequest: {
+            /** Format: uuid */
+            run_id: string;
+            /** Format: int32 */
+            check_id: number;
+            /** Format: int32 */
+            competitor_id: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: int32 */
+            duration_ms?: number;
+            outcome: string;
+            stdout?: string;
+            stderr?: string;
+        };
+        ReportOutcomesRequest: {
+            outcomes: components["schemas"]["CheckOutcomeRequest"][];
+        };
+        OutcomeResult: {
+            /** Format: uuid */
+            run_id?: string;
+            status: string;
+            message?: string;
+        };
+        OutcomeResultsResponse: {
+            results: components["schemas"]["OutcomeResult"][];
         };
         Pageable: {
             /** Format: int32 */
@@ -2161,6 +2973,113 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        PagedResponseScoringHistoryRowResponse: {
+            content?: components["schemas"]["ScoringHistoryRowResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        ScoringHistoryRowResponse: {
+            /** Format: int32 */
+            id: number;
+            /** Format: date-time */
+            score_time: string;
+            /** Format: int32 */
+            competitor_id: number;
+            competitor_name?: string;
+            competitor_enrolled: boolean;
+            /** Format: int32 */
+            criteria_id: number;
+            criteria_name?: string;
+            criteria_linked: boolean;
+            /** Format: double */
+            points: number;
+            /** Format: double */
+            total_points?: number;
+            recorded_by?: string;
+            current: boolean;
+            /** Format: int32 */
+            replaces_id?: number;
+            /** Format: int32 */
+            replaced_by_id?: number;
+            /** Format: date-time */
+            corrected_at?: string;
+            outside_competition_time: boolean;
+            deleted: boolean;
+            /** Format: date-time */
+            deleted_at?: string;
+            deleted_by?: string;
+            /** Format: int32 */
+            scoring_check_id?: number;
+        };
+        HistoryRefResponse: {
+            /** Format: int32 */
+            id: number;
+            name?: string;
+            active: boolean;
+            /** Format: double */
+            total_points?: number;
+        };
+        HistorySummaryResponse: {
+            /** Format: int64 */
+            count: number;
+            competitors: components["schemas"]["HistoryRefResponse"][];
+            criteria: components["schemas"]["HistoryRefResponse"][];
+            /** Format: date-time */
+            first?: string;
+            /** Format: date-time */
+            last?: string;
+        };
+        HistoryFilterOptionsResponse: {
+            competitors: components["schemas"]["HistoryRefResponse"][];
+            criteria: components["schemas"]["HistoryRefResponse"][];
+        };
+        PagedResponseScoreChangeResponse: {
+            content?: components["schemas"]["ScoreChangeResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        ScoreChangeResponse: {
+            kind: string;
+            /** Format: date-time */
+            at?: string;
+            by?: string;
+            /** Format: int32 */
+            score_id?: number;
+            /** Format: int32 */
+            replaces_id?: number;
+            /** Format: date-time */
+            score_time?: string;
+            /** Format: int32 */
+            competitor_id?: number;
+            competitor_name?: string;
+            /** Format: int32 */
+            criteria_id?: number;
+            criteria_name?: string;
+            /** Format: double */
+            old_points?: number;
+            /** Format: double */
+            new_points?: number;
+            original_recorded_by?: string;
+            /** Format: uuid */
+            batch_id?: string;
+            filter?: {
+                [key: string]: unknown;
+            };
+            /** Format: int32 */
+            row_count?: number;
+        };
         CompetitorDashboardResponse: {
             /** Format: int32 */
             competitor_id: number;
@@ -2212,6 +3131,125 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        AgentStatus: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            enabled: boolean;
+            /** Format: date-time */
+            last_seen_at?: string;
+            agent_version?: string;
+        };
+        CheckRunEntry: {
+            /** Format: int32 */
+            check_id: number;
+            /** Format: int32 */
+            criterion_id: number;
+            /** Format: int32 */
+            competitor_id: number;
+            /** Format: int32 */
+            agent_id?: number;
+            outcome: string;
+            /** Format: double */
+            points?: number;
+            stdout?: string;
+            stderr?: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            received_at?: string;
+            /** Format: int32 */
+            duration_ms?: number;
+        };
+        CheckRunsResponse: {
+            /** Format: date-time */
+            agent_scoring_closed_at?: string;
+            agent_scores_record: boolean;
+            runs: components["schemas"]["CheckRunEntry"][];
+            holds: components["schemas"]["ScoreHoldEntry"][];
+            unfilled: components["schemas"]["UnfilledTarget"][];
+            agents: components["schemas"]["AgentStatus"][];
+        };
+        ScoreHoldEntry: {
+            /** Format: int32 */
+            competitor_id: number;
+            /** Format: int32 */
+            criterion_id: number;
+            held_by?: string;
+            /** Format: date-time */
+            held_at: string;
+        };
+        UnfilledTarget: {
+            /** Format: int32 */
+            check_id: number;
+            /** Format: int32 */
+            competitor_id: number;
+            missing_variables: string[];
+        };
+        AgentAssignmentResponse: {
+            revision: string;
+            /** Format: date-time */
+            server_time: string;
+            competition: components["schemas"]["AssignmentCompetition"];
+            agent: components["schemas"]["AssignmentAgent"];
+            scripts: components["schemas"]["AssignmentScript"][];
+            checks: components["schemas"]["AssignmentCheck"][];
+        };
+        AssignmentAgent: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** Format: int32 */
+            round_interval_seconds: number;
+            /** Format: int32 */
+            concurrency: number;
+        };
+        AssignmentCheck: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            criterion_id: number;
+            /** Format: int32 */
+            script_id: number;
+            target_host?: string;
+            transport: string;
+            match_rule: string;
+            /** Format: int32 */
+            timeout_seconds: number;
+            args?: string;
+            targets: components["schemas"]["AssignmentTarget"][];
+        };
+        AssignmentCompetition: {
+            /** Format: int32 */
+            id: number;
+            /** Format: date-time */
+            start_time?: string;
+            /** Format: date-time */
+            end_time?: string;
+            /** Format: date-time */
+            agent_scoring_closed_at?: string;
+            scores_published: boolean;
+            scoring_open: boolean;
+        };
+        AssignmentScript: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            interpreter: string;
+            body: string;
+            sha256: string;
+        };
+        AssignmentTarget: {
+            /** Format: int32 */
+            competitor_id: number;
+            variables: {
+                [key: string]: string;
+            };
+            address?: string;
+            jump_address?: string;
+            expected_output?: string;
+            pattern?: string;
+        };
         PagedResponseSchoolResponse: {
             content?: components["schemas"]["SchoolResponse"][];
             /** Format: int32 */
@@ -2256,6 +3294,29 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        DeletedCompetitionResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** Format: date-time */
+            deleted_at: string;
+            deleted_by?: string;
+            /** Format: int64 */
+            score_count?: number;
+            /** Format: date-time */
+            purge_date: string;
+        };
+        PagedResponseDeletedCompetitionResponse: {
+            content?: components["schemas"]["DeletedCompetitionResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
         /** @description One entry of the audit trail. The ids may refer to rows deleted since; details keeps their names. */
         AuditEventResponse: {
             /** Format: int64 */
@@ -2265,7 +3326,7 @@ export interface components {
             /** Format: int32 */
             actor_user_id?: number;
             /** @enum {string} */
-            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER";
+            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED";
             /** Format: int32 */
             target_user_id?: number;
             /** Format: int32 */
@@ -2310,6 +3371,18 @@ export interface components {
             expiry_warning_days: number;
             /** Format: int32 */
             max_active_per_user: number;
+        };
+        DeletedScoresResponse: {
+            /** Format: uuid */
+            batch_id?: string;
+            /** Format: int32 */
+            matched: number;
+            removed: components["schemas"]["ScoringHistoryEntryResponse"][];
+            now_current?: components["schemas"]["ScoringHistoryEntryResponse"];
+        };
+        ReleasedScoreResponse: {
+            released: boolean;
+            recorded?: components["schemas"]["ScoringHistoryEntryResponse"];
         };
     };
     responses: never;
@@ -2748,6 +3821,335 @@ export interface operations {
             header?: never;
             path: {
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    updateHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                hostId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetHostRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TargetHostResponse"];
+                };
+            };
+        };
+    };
+    deleteHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                hostId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    updateScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                scriptId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckScriptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CheckScriptResponse"];
+                };
+            };
+        };
+    };
+    deleteScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                scriptId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    setPoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                competitorId: number;
+                criterionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPointsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HeldScoreResponse"];
+                };
+            };
+        };
+    };
+    release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                competitorId: number;
+                criterionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReleasedScoreResponse"];
+                };
+            };
+        };
+    };
+    setVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                competitorId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitorVariablesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitorVariablesResponse"];
+                };
+            };
+        };
+    };
+    setCompetitorAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                competitorId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitorAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    updateCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                checkId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoringCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringCheckResponse"];
+                };
+            };
+        };
+    };
+    deleteCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                checkId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    update_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                agentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoringAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringAgentResponse"];
+                };
+            };
+        };
+    };
+    delete_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                agentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    makeDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                agentId: number;
             };
             cookie?: never;
         };
@@ -3455,6 +4857,144 @@ export interface operations {
             };
         };
     };
+    listHistory: {
+        parameters: {
+            query: {
+                competitor_id?: number;
+                criteria_id?: number;
+                from?: string;
+                to?: string;
+                replaced?: boolean;
+                deleted?: boolean;
+                batch_id?: string;
+                pageable: components["schemas"]["Pageable"];
+            };
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedResponseScoringHistoryRowResponse"];
+                };
+            };
+        };
+    };
+    addScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddScoreInAppRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringHistoryEntryResponse"];
+                };
+            };
+        };
+    };
+    deleteMatching: {
+        parameters: {
+            query: {
+                expected_count: number;
+                competitor_id?: number;
+                criteria_id?: number;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeletedScoresResponse"];
+                };
+            };
+        };
+    };
+    correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                scoreId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectScoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringHistoryEntryResponse"];
+                };
+            };
+        };
+    };
+    restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreScoresRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringHistoryEntryResponse"][];
+                };
+            };
+        };
+    };
     getAll: {
         parameters: {
             query: {
@@ -3544,6 +5084,292 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    listHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TargetHostResponse"][];
+                };
+            };
+        };
+    };
+    createHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetHostRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TargetHostResponse"];
+                };
+            };
+        };
+    };
+    listScripts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CheckScriptResponse"][];
+                };
+            };
+        };
+    };
+    createScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckScriptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CheckScriptResponse"];
+                };
+            };
+        };
+    };
+    listChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringCheckResponse"][];
+                };
+            };
+        };
+    };
+    createCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoringCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringCheckResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScoringAgentResponse"][];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoringAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RegisteredAgentResponse"];
+                };
+            };
+        };
+    };
+    renewKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                agentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NewAgentKeyResponse"];
+                };
+            };
+        };
+    };
+    reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    outcomes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The agent key (arb_...) */
+                "X-API-KEY": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportOutcomesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OutcomeResultsResponse"];
                 };
             };
         };
@@ -3711,6 +5537,72 @@ export interface operations {
                 "application/json": components["schemas"]["CompetitionUpsertRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitionResponse"];
+                };
+            };
+        };
+    };
+    unarchiveCompetition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitionResponse"];
+                };
+            };
+        };
+    };
+    restoreCompetition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitionResponse"];
+                };
+            };
+        };
+    };
+    archiveCompetition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -3906,6 +5798,82 @@ export interface operations {
             };
         };
     };
+    summarize: {
+        parameters: {
+            query?: {
+                competitor_id?: number;
+                criteria_id?: number;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HistorySummaryResponse"];
+                };
+            };
+        };
+    };
+    filterOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HistoryFilterOptionsResponse"];
+                };
+            };
+        };
+    };
+    listChanges: {
+        parameters: {
+            query: {
+                competitor_id?: number;
+                criteria_id?: number;
+                person?: string;
+                pageable: components["schemas"]["Pageable"];
+            };
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedResponseScoreChangeResponse"];
+                };
+            };
+        };
+    };
     getDashboard: {
         parameters: {
             query?: never;
@@ -3991,6 +5959,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ScoringCriterionResponse"][];
+                };
+            };
+        };
+    };
+    listVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompetitorVariablesResponse"][];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CheckRunsResponse"];
+                };
+            };
+        };
+    };
+    assignment: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-None-Match"?: string;
+                /** @description The agent key (arb_...) */
+                "X-API-KEY": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentAssignmentResponse"];
                 };
             };
         };
@@ -4211,6 +6247,28 @@ export interface operations {
             };
         };
     };
+    getDeletedCompetitions: {
+        parameters: {
+            query: {
+                pageable: components["schemas"]["Pageable"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedResponseDeletedCompetitionResponse"];
+                };
+            };
+        };
+    };
     getCompetitionsByCompetitorId: {
         parameters: {
             query?: never;
@@ -4258,7 +6316,7 @@ export interface operations {
     getAuditEvents: {
         parameters: {
             query: {
-                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER";
+                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED";
                 actor_user_id?: number;
                 target_user_id?: number;
                 role_id?: number;
@@ -4416,6 +6474,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntityNotFoundException"];
+                };
+            };
+        };
+    };
+    deleteOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+                scoreId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeletedScoresResponse"];
                 };
             };
         };
