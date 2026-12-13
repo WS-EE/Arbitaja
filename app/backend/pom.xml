@@ -58,6 +58,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
+        <!-- RE2 syntax, as the Go agent's regexp: a check's regex is refused at save time if the agent can't run it (spec 0023) -->
+        <dependency>
+            <groupId>com.google.re2j</groupId>
+            <artifactId>re2j</artifactId>
+            <version>1.8</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
