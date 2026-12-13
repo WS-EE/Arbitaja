@@ -1,6 +1,6 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `addEditCompetition.vue` (the organiser option), `components/generic/competitions/competitionShow.vue` (with `competitionScoreHistory.vue`, `checks/*`, `competitionLifecycleActions.vue`), `competitionChartResults.vue`, `adminCompetitionsView.vue`, `views/competitionAdmin/*`, `ManageCompetitionService` (archive, delete, restore), `CloseAgentScoringService` · Checked against code: 2026-12-13
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `GetCompetitionService.getScoresOutsideTimes`, `addEditCompetition.vue` (the organiser option, the scores-outside confirmation), `components/generic/competitions/competitionShow.vue` (with `competitionScoreHistory.vue`, `checks/*`, `competitionLifecycleActions.vue`), `competitionChartResults.vue`, `adminCompetitionsView.vue`, `views/competitionAdmin/*`, `ManageCompetitionService` (archive, delete, restore), `CloseAgentScoringService` · Checked against code: 2026-12-13
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
@@ -39,10 +39,17 @@ Choose **Admin → Competitions → new** and fill in:
 | Name | shown everywhere |
 | Start Time, End Time | the competition is **running** from start to end, both included. Points can only be recorded while it is running. Both are required, and the end must be after the start. |
 | Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time, until the scores are published. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. It must be between the start and the end time (equal to the end means nothing is hidden). The form requires it; through the API it may be left empty, and the public chart then runs to the end time. |
-
-The server checks these times on every save, also when an organiser edits a competition through the API, and refuses bad ones with `400` ([../troubleshooting.md](../troubleshooting.md)). A competition saved with bad times before this check keeps working until someone saves it again.
 | Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results, and everyone's chart runs to the end time: publishing lifts the show-time freeze. Turn it on after the ceremony. Admins can always see everything. |
 | Organizer | the user responsible for the competition, shown as its contact. The name alone grants no rights. Tick **Make this person the organiser** (shown with `ASSIGN_ROLES`) to also give them the `organiser` role in this competition when you save. |
+
+The server checks these times on every save, also when an organiser edits a competition through the API, and refuses bad ones with `400` ([../troubleshooting.md](../troubleshooting.md)). A competition saved with bad times before this check keeps working until someone saves it again.
+
+**Moving the times of a competition that already has scores.** When you change the start or end time and save, the form first asks the server how many recorded scores would fall outside the new times. If any would, it says how many, with the first one before the new start and the last one after the new end, and asks you to confirm with **Save anyway**; **Cancel** keeps the form open. The change itself is always accepted, and nothing is deleted or moved:
+
+- **Scores before the new start** still count in every total, but the chart starts at the start time, so the lines start above zero with no point that explains them.
+- **Scores after the new end** stop counting: the chart, the totals and the per-criterion results all stop at the end time. With automatic checks they count until agent scoring is closed, as before ([decision 0028](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md)). Move the end back and they count again.
+
+The score history marks such scores **Outside competition time**. Only current scores are counted (a corrected score counts once), not deleted ones. Through the API, `GET /v2/competition/{id}/scores-outside?start_time=…&end_time=…` (`MANAGE_COMPETITIONS` in the competition) gives the same counts with the times, and the response of `PUT /v2/competition/{id}` carries `scores_before_start` and `scores_after_end`.
 
 Saving a new competition opens its **competition admin page** (`/competition-admin/<id>`); later, **Edit** on its row in **Admin → Competitions** opens it. Its tabs:
 

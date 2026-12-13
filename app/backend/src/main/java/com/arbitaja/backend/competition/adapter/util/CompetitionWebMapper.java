@@ -3,8 +3,10 @@ package com.arbitaja.backend.competition.adapter.util;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.request.CompetitionUpsertRequest;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.CompetitionResponse;
 import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.DeletedCompetitionResponse;
+import com.arbitaja.backend.competition.adapter.in.web.competition.dto.response.ScoresOutsideTimesResponse;
 import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
+import com.arbitaja.backend.competition.core.domain.model.ScoresOutsideTimes;
 import com.arbitaja.backend.competition.core.port.in.competition.ManageCompetitionUseCase;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +39,11 @@ public class CompetitionWebMapper {
     }
 
     public CompetitionResponse toResponse(Competition competition, Viewer viewer) {
+        return toResponse(competition, viewer, null);
+    }
+
+    /** With the counts of scores outside the competition's times, for the update response (spec 0027). */
+    public CompetitionResponse toResponse(Competition competition, Viewer viewer, ScoresOutsideTimes outside) {
         CompetitionResponse.OrganizerResponse organizer = null;
         if (competition.getOrganizer() != null) {
             organizer = new CompetitionResponse.OrganizerResponse(
@@ -64,8 +71,15 @@ public class CompetitionWebMapper {
             organizer,
             competitors,
             competition.getArchivedAt(),
-            viewer.seesOrganizerUsername() ? competition.getArchivedByUsername() : null
+            viewer.seesOrganizerUsername() ? competition.getArchivedByUsername() : null,
+            outside == null ? null : outside.beforeStart(),
+            outside == null ? null : outside.afterEnd()
         );
+    }
+
+    public ScoresOutsideTimesResponse toResponse(ScoresOutsideTimes outside) {
+        return new ScoresOutsideTimesResponse(outside.beforeStart(), outside.firstBeforeStart(), outside.afterEnd(),
+            outside.lastAfterEnd());
     }
 
     public DeletedCompetitionResponse toDeletedResponse(DeletedCompetition deleted) {

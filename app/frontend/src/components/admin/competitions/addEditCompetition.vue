@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
+import { confirm } from '@/composables/useConfirm'
+import { formatDateTime } from '@/utils/format'
 // Import modules
 import { ref, onMounted, computed  } from 'vue';
 import { useRoute, RouterLink } from 'vue-router';
@@ -39,6 +41,9 @@ const competitors = ref<CompetitorResponse[]>([]);
 const start_time = ref<string | null>('');
 const end_time = ref<string | null>('');
 const score_showtime = ref<string | null>('');
+// The saved times as the server sent them, to tell whether the form moved them (spec 0027).
+const savedStart = ref<string | null>(null);
+const savedEnd = ref<string | null>(null);
 const criterias = ref<ScoringCriterionResponse[]>([]);
 const adminUsers = ref<UserProfileResponse[]>([])
 
@@ -109,6 +114,8 @@ const getCompetitionById = async(id?: number) => {
             ensureOk(response)
             competition.value = response.data
             setOrganizer(competition.value.organizer)
+            savedStart.value = competition.value.start_time ?? null
+            savedEnd.value = competition.value.end_time ?? null
 
             const formatUtcToLocal = (isoString?: string | null) => {
                 if (!isoString) {
@@ -209,6 +216,42 @@ const selectedOrganizerName = computed(() => {
   return match?.personal_data?.full_name ?? competition.value?.organizer?.full_name ?? 'Select organizer'
 })
 
+const sameTime = (a: string | null, b: string) =>
+    a !== null && DateTime.fromISO(a, { zone: 'utc' }).toMillis() === DateTime.fromISO(b, { zone: 'utc' }).toMillis()
+
+const scoresCount = (n: number) => n === 1 ? '1 score was' : `${n} scores were`
+
+/**
+ * Spec 0027: when the start or end time moved, asks the server how many recorded scores would fall outside the
+ * new times, and has the admin confirm if any would. True when saving may go on.
+ */
+const confirmScoresOutside = async (id: number, start: string, end: string): Promise<boolean> => {
+    if (sameTime(savedStart.value, start) && sameTime(savedEnd.value, end)) return true
+    const response = await apiClient.competitions.scoresOutside(id, start, end)
+    ensureOk(response)
+    const outside = response.data
+    if (outside.scores_before_start === 0 && outside.scores_after_end === 0) return true
+
+    const counts: string[] = []
+    const effects: string[] = []
+    if (outside.scores_before_start > 0) {
+        counts.push(`${scoresCount(outside.scores_before_start)} recorded before the new start (first at ${formatDateTime(outside.first_before_start)})`)
+        effects.push('Scores before the start still count but aren\'t drawn on the chart.')
+    }
+    if (outside.scores_after_end > 0) {
+        // "12 scores were recorded before the new start (…) and 91 after the new end (…)"
+        const lead = counts.length ? `${outside.scores_after_end}` : `${scoresCount(outside.scores_after_end)} recorded`
+        counts.push(`${lead} after the new end (last at ${formatDateTime(outside.last_after_end)})`)
+        effects.push('Scores after the end stop counting.')
+    }
+    return confirm({
+        title: 'Scores outside the new times',
+        message: `${counts.join(' and ')}.\n${effects.join(' ')}\nSave anyway?`,
+        confirmLabel: 'Save anyway',
+        variant: 'warning',
+    })
+}
+
 // Add/Save function
 const saveComp = async() => {
     try {
@@ -258,8 +301,11 @@ const saveComp = async() => {
 
          // Try to edit or add competition
       if (props.isEdit) {
+          if (!(await confirmScoresOutside(competition.value.id, utcStart, utcEnd))) return
           const response = await apiClient.competitions.update(competition.value.id, payload)
             ensureOk(response)
+            savedStart.value = response.data.start_time ?? null
+            savedEnd.value = response.data.end_time ?? null
             await assignOrganiserRole(competition.value.id, payload.organizer_id)
       } else {
           const response = await apiClient.competitions.create(payload)

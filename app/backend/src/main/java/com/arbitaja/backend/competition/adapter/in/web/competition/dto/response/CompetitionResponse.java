@@ -1,5 +1,6 @@
 package com.arbitaja.backend.competition.adapter.in.web.competition.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -28,7 +29,15 @@ public record CompetitionResponse(
     Instant archivedAt,
     /** Who archived it; filled only for viewers with VIEW_USERS, like the organizer's username. */
     @JsonProperty("archived_by")
-    String archivedBy
+    String archivedBy,
+    /** Only in the response of {@code PUT /v2/competition/{id}} (spec 0027): current scores before the start. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("scores_before_start")
+    Long scoresBeforeStart,
+    /** Only in the response of {@code PUT /v2/competition/{id}} (spec 0027): current scores after the end. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("scores_after_end")
+    Long scoresAfterEnd
 ) {
     /** {@code username} is filled only for viewers with VIEW_USERS (spec 0015). */
     public record OrganizerResponse(

@@ -2,10 +2,13 @@ package com.arbitaja.backend.competition.core.application.competition;
 
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
+import com.arbitaja.backend.competition.core.domain.exception.ValidationException;
 import com.arbitaja.backend.competition.core.domain.model.CompetitionCompetitor;
+import com.arbitaja.backend.competition.core.domain.model.ScoresOutsideTimes;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
+import com.arbitaja.backend.competition.core.port.out.competition.CompetitionScoreTimesPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -13,12 +16,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -35,8 +40,44 @@ class GetCompetitionServiceTest {
     @Mock
     private CompetitionMembershipPort competitionMembershipPort;
 
+    @Mock
+    private CompetitionScoreTimesPort scoreTimes;
+
     @InjectMocks
     private GetCompetitionService service;
+
+    private static final Instant START = Instant.parse("2026-04-06T09:00:00Z");
+    private static final Instant END = Instant.parse("2026-04-06T18:00:00Z");
+
+    /** Spec 0027: the counts come from the port for the asked times, not the stored ones. */
+    @Test
+    void scoresOutsideTimesAreCountedForTheAskedTimes() {
+        ScoresOutsideTimes outside = new ScoresOutsideTimes(12, Instant.parse("2026-04-06T07:27:00Z"),
+            91, Instant.parse("2026-04-06T19:42:00Z"));
+        when(competitionRepository.findById(5)).thenReturn(Optional.of(Competition.builder().id(5).build()));
+        when(scoreTimes.findScoresOutside(5, START, END)).thenReturn(outside);
+
+        assertEquals(outside, service.getScoresOutsideTimes(5, START, END));
+    }
+
+    @Test
+    void scoresOutsideTimesRefuseBadTimesWithTheFormMessages() {
+        when(competitionRepository.findById(5)).thenReturn(Optional.of(Competition.builder().id(5).build()));
+
+        assertEquals("The end time must be after the start time",
+            assertThrows(ValidationException.class, () -> service.getScoresOutsideTimes(5, END, START)).getMessage());
+        assertEquals("Start and end time are required",
+            assertThrows(ValidationException.class, () -> service.getScoresOutsideTimes(5, null, END)).getMessage());
+        verify(scoreTimes, never()).findScoresOutside(any(), any(), any());
+    }
+
+    @Test
+    void scoresOutsideTimesOfAMissingCompetitionIs404() {
+        when(competitionRepository.findById(404)).thenReturn(Optional.empty());
+
+        assertThrows(EntityNotFoundException.class, () -> service.getScoresOutsideTimes(404, START, END));
+        verify(scoreTimes, never()).findScoresOutside(any(), any(), any());
+    }
 
     @Test
     void getCompetitionByIdReturnsCompetitionWithCompetitors() {

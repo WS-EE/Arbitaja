@@ -134,6 +134,7 @@ export type ScoreChangeResponse = components['schemas']['ScoreChangeResponse'];
 export type ScoreOutputResponse = components['schemas']['ScoreOutputResponse'];
 export type DeletedScoresResponse = components['schemas']['DeletedScoresResponse'];
 export type DeletedCompetitionResponse = components['schemas']['DeletedCompetitionResponse'];
+export type ScoresOutsideTimesResponse = components['schemas']['ScoresOutsideTimesResponse'];
 /** The history table's filters; the same filters select what Delete all matching deletes. */
 export type HistoryFilter = {
   competitor_id?: number;
@@ -238,6 +239,8 @@ export const apiClient = {
     details: (id: number): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.get(`/v2/competition/${id}`)),
     create: (payload: CompetitionUpsertRequest): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.post('/v2/competition', payload)),
     update: (id: number, payload: CompetitionUpsertRequest): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.put(`/v2/competition/${id}`, payload)),
+    // Spec 0027: how many recorded scores new times would leave outside, asked before saving them.
+    scoresOutside: (id: number, startTime: string, endTime: string): Promise<ApiResponse<ScoresOutsideTimesResponse>> => unwrap(api.get(`/v2/competition/${id}/scores-outside?start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`)),
     remove: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/competition/${id}`)),
     addCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/competition/${competitionId}/competitors/${competitorId}`)),
     removeCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/competition/${competitionId}/competitors/${competitorId}`)),
