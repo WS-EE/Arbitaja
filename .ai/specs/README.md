@@ -60,7 +60,7 @@ Keep this list in step with the files.
 | 0011 | Show criterion points per competitor (issue #34) | done |
 | 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
 | 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
-| 0014 | Page the tables that still list everything (issue #37) | in-progress |
+| 0014 | Page the tables that still list everything (issue #37) | done |
 | 0015 | Public competition endpoints stop exposing personal data | done |
 | 0016 | Editing another user's account follows the escalation rule | done |
 | 0017 | Scores only for linked criteria, and the chart and table agree | done |
