@@ -20,6 +20,7 @@ Area rules in `.ai/rules/`:
 - `backend-testing.md` — test source sets, how to run each kind, coverage and mutation testing
 - `frontend.md` — Vue 3 + TypeScript app, typed API client, auth store, routing
 - `database.md` — Liquibase changelogs, seed data, data model
+- `agent.md` — the Go scoring agent in `app/agent/`: layout, quoting and credential rules, tests
 - `deployment.md` — Docker Compose profiles, nginx routing, environment variables
 - `documentation.md` — always loaded: how to use and maintain the docs, specs and decision records
 
@@ -34,7 +35,7 @@ Skills in `.ai/skills/`: `markdown-standards`, `mermaid-diagrams`, `tasklist-man
 
 ## Project
 
-Arbitaja is a scoring/marking system for the Estonian national vocational competition (WorldSkills Estonia). Admins create competitions, assign competitors and scoring criteria, and points are recorded per criterion as **scoring history**, through `POST /v2/scoring/history` with a personal API key (created on the user's profile), from external automation (curl/Ansible) or by hand. There is no score entry screen yet. Results are shown as score-over-time charts and per-criterion tables. Who sees what, and when (`score_showtime`, `publish_scores`), is in `docs/admin/running-a-competition.md`.
+Arbitaja is a scoring/marking system for the Estonian national vocational competition (WorldSkills Estonia). Admins create competitions, assign competitors and scoring criteria, and points are recorded per criterion as **scoring history**: through `POST /v2/scoring/history` with a personal API key (created on the user's profile) from external automation (curl/Ansible), with the **Add score** form on the competition page, or by a **scoring agent** that runs checks in the competition network (`app/agent/`, spec 0023). Scores can be corrected (append-only) and deleted within a lifecycle that ends with archiving, deleting and a purge (spec 0024). Results are shown as score-over-time charts and per-criterion tables. Who sees what, and when (`score_showtime`, `publish_scores`), is in `docs/admin/running-a-competition.md`.
 
 The backend (`com.arbitaja.backend`) is built as **hexagonal (ports & adapters)** modules. New backend code follows the same layout; see `.ai/rules/backend-hexagonal.md`.
 
@@ -53,6 +54,7 @@ app/
     src/{unitTest,integrationTest,e2eTest,architectureTest}/java
     dev.env                    env values for running the backend outside Docker
   frontend/                    Vue 3 + Vite + TypeScript, Pinia, Bootstrap
+  agent/                       the scoring agent: Go, one static binary, its own Dockerfile (not in the compose stack)
   docker-build/                Dockerfiles (dev/, prod/), nginx configs, postgres image
   docker-compose.yaml          profiles: dev, prod
   .env-example                 copy to app/.env
@@ -60,6 +62,7 @@ docs/                          shared reference for people and agents; index and
   admin/                       running a competition, users/roles/permissions, deleting things
   judge/                       recording and checking points
   app/add_history.md           recording points from external tools (POST /api/v2/scoring/history), a public contract
+  app/scoring-agents.md        the scoring agent API (/api/v2/scoring/agent/...), a public contract
   operations/                  configuration (.env), deployment, maintenance
   database/                    ERD (database-erd.dbml) + README
   security.md, troubleshooting.md, contributing.md
@@ -67,7 +70,7 @@ docs/                          shared reference for people and agents; index and
 
 ## Backend in one paragraph
 
-Three modules (`pam`: users, signups, roles, permissions; `competition`: competitions, competitors, schools; `scoring`: criteria, score history, dashboards) each have `core/` (domain, ports, application services) and `adapter/` (web in, persistence and security out). ArchUnit tests enforce the layering. Every endpoint is under `/v2/...`, apart from `/login-user`, `/logout` and `/health`.
+Three modules (`pam`: users, signups, roles, permissions, audit, API keys; `competition`: competitions, competitors, schools, archiving and the purge; `scoring`: criteria, score history, dashboards, checks, agents and holds) each have `core/` (domain, ports, application services) and `adapter/` (web in, persistence and security out). ArchUnit tests enforce the layering. Every endpoint is under `/v2/...`, apart from `/login-user`, `/logout` and `/health`.
 
 ## Common commands
 
@@ -102,6 +105,13 @@ npm run generate:api     # regenerate src/services/api-types.d.ts from a running
 
 There is no linter or frontend test suite.
 
+Agent (from `app/agent`; Go runs in a container, see `.ai/rules/agent.md`):
+
+```bash
+docker run --rm -u 1000:1000 -e GOCACHE=/tmp/gocache -v "$PWD:/src" -w /src golang:1-bookworm go test -race ./...
+docker build -t arbitaja-agent .
+```
+
 Dev URLs: app `http://localhost:3000/`, API `http://localhost:3000/api/...`, Swagger UI `http://localhost:3000/swagger`, OpenAPI JSON `http://localhost:3000/api-docs`.
 
 ## How the pieces connect
@@ -131,6 +141,7 @@ The `quality-check` skill runs these. Run the ones that match what changed:
 | backend Java | unit and architecture tests | `cd app/backend && ./mvnw test` |
 | backend Java (controllers, persistence) | integration and end-to-end tests (E2E need PostgreSQL) | `cd app/backend && ./mvnw verify` |
 | frontend | type-check and build | `cd app/frontend && npm run build` |
+| agent (Go) | vet, tests with the race detector, image build | see `.ai/rules/agent.md` |
 | any Markdown | markdownlint (`markdown-standards` skill) | `docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2` |
 | a Mermaid diagram | render it (`mermaid-diagrams` skill) | `docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/<file>.md -o /tmp/check.md` |
 | a running feature | try it in the dev stack | `cd app && docker compose --profile dev up -d`, then `http://localhost:3000/` |

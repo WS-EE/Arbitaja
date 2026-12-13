@@ -117,7 +117,7 @@ Check these in addition to the general review. Each line names its source.
 
 - Layering follows the ArchUnit rules: controllers call only `port.in`, and modules don't import each other's entities (`rules/backend-hexagonal.md`, `decisions/0002.*`).
 - A new or changed endpoint has the right `@Requires…Permission` key, and `docs/admin/users-roles-permissions.md` is updated. A new public path is in `app.public-apis` and `docs/security.md`.
-- A delete checks dependants and throws `EntityInUseException` (409). It never cascades scoring history (`decisions/0003.*`, `docs/admin/deleting-things.md`).
+- A delete checks dependants and throws `EntityInUseException` (409). It never cascades scoring history: scores go only through the lifecycle of `decisions/0024.*` and `0027.*` (`docs/admin/deleting-things.md`).
 - Changes to `POST /v2/scoring/history` keep the contract in `docs/app/add_history.md`, which outside scripts depend on.
 - DTO class names and `@Operation` annotations stay stable, because the frontend types are generated from them.
 - Schema changes are new Liquibase changesets, never edits to applied ones. JPA entities are updated in every module that maps the table, and so is the ERD (`rules/database.md`).

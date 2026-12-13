@@ -36,6 +36,7 @@ The variables are listed in `docs/operations/configuration.md`. Pitfalls when ch
   - `/api/` → `backend-dev:8080/` (prefix stripped)
   - `/swagger` → backend Swagger UI
   - `/api-docs` → backend OpenAPI JSON
+  - nginx resolves `backend-dev` once, at start. Under Podman a restarted `dev_backend` can get a new IP, and the proxy then answers 502 (`Host is unreachable` in its log) until `docker exec dev_proxy nginx -s reload`.
 - `db`: shared with prod.
 
 ### prod profile

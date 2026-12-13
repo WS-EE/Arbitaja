@@ -41,6 +41,9 @@ A rule that needs a reference fact links to the `docs/` page instead of copying 
 | `PermissionCode`, a `@Requires*Permission` annotation, seeded roles, the admin route guard | `docs/admin/users-roles-permissions.md` |
 | competition fields, `score_showtime` or `publish_scores` handling, the dashboard, admin competition screens | `docs/admin/running-a-competition.md`, `docs/judge/recording-points.md` |
 | `POST /v2/scoring/history` (controller, DTOs, `ApiKeyAuthenticationFilter`, `RecordScoringHistoryService`), or the API key endpoints and settings. Outside scripts depend on them. | `docs/app/add_history.md`, `docs/security.md` |
+| the agent API (`AgentApiControllerV2`, its DTOs, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, agent keys), checks, holds, closing agent scoring. Agents depend on them. | `docs/app/scoring-agents.md`, `docs/security.md`, `docs/judge/recording-points.md` |
+| `app/agent/**` (the Go agent, its configuration, its image), `.github/workflows/agent-release.yml` (its released binaries) | `docs/operations/scoring-agent.md`, `docs/app/scoring-agents.md` |
+| score history, corrections, deleting scores, archiving, deleted competitions, the purge | `docs/admin/running-a-competition.md`, `docs/admin/deleting-things.md`, `docs/judge/recording-points.md`, `docs/operations/maintenance.md` |
 | `app.public-apis`, `SecurityConfig`, the permission aspects, cookies, CORS | `docs/security.md` |
 | `.env-example`, `application.yaml`, `dev.env` | `docs/operations/configuration.md` |
 | `docker-compose.yaml`, `docker-build/**`, `/health` | `docs/operations/deployment.md`, `docs/operations/maintenance.md` |
