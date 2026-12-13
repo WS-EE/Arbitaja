@@ -69,8 +69,8 @@ Keep this list in step with the files.
 | 0020 | Conflict of interest follows the person, not a database row | done |
 | 0021 | Production proxy, cookies and headers | done |
 | 0022 | E2E tests make their own data instead of taking "the first" row | done |
-| 0023 | Scoring agents check competitors' work and record points | in-progress |
-| 0024 | Score history, archiving, and deleting competitions with scores | in-progress |
+| 0023 | Scoring agents check competitors' work and record points | done |
+| 0024 | Score history, archiving, and deleting competitions with scores | done |
 | 0025 | Update every dependency to its latest version | done |
 | 0026 | Per-criterion results use the same cutoff as the chart | done |
 | 0027 | Editing competition times leaves scores outside them | ready |
