@@ -76,4 +76,4 @@ Keep this list in step with the files.
 | 0027 | Editing competition times leaves scores outside them | ready |
 | 0028 | Chart colours stay distinct with many competitors | done |
 | 0029 | View, edit and delete a competition's score history (merged into 0024) | dropped |
-| 0030 | Agent routing, editable agents and competition admin screens | in-progress |
+| 0030 | Agent routing, editable agents and competition admin screens | done |
