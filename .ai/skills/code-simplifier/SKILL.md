@@ -1,6 +1,6 @@
 ---
 name: code-simplifier
-description: Simplify and deslop recently modified code while preserving exact behavior. Use when cleaning up AI-generated code, simplifying recent changes, applying review fixes, or when the user mentions code-simplifier, deslop, AI slop, cleanup, simplify, or make code cleaner.
+description: Simplify and deslop recently changed code without changing behaviour. Use for cleanup, simplify, deslop or AI-slop requests.
 ---
 
 # Code Simplifier

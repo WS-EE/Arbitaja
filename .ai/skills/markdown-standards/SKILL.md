@@ -1,6 +1,6 @@
 ---
 name: markdown-standards
-description: Markdown formatting standards for documentation, rule, spec, decision and skill files. Use when creating, editing, or reviewing Markdown files (.md), or when the user asks about markdown formatting best practices.
+description: Markdown formatting standards for docs, rules, specs, decisions and skills. Use when writing or reviewing .md files.
 ---
 
 # Markdown Documentation Standards

@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Perform structured code reviews and apply clear review findings against project rules and best practices. Use when reviewing code, checking changes before merge, auditing code quality, fixing review findings, or when the user mentions code review, PR review, quality check, or fix what review found.
+description: Structured code review against project rules, and applying its findings. Use for code or PR review, checking changes before merge, or fixing review findings.
 ---
 
 # Code Review Workflow

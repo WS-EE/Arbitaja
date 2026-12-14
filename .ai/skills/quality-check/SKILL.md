@@ -1,11 +1,6 @@
 ---
 name: quality-check
-description: >-
-  Runs the pre-completion quality orchestrator after substantive Agent work:
-  simplifier, security-check, code-review, and validation per AGENTS.md or repo
-  conventions (any language or build system). Use when the user asks to finish work,
-  run quality checks, wrap up a task, or says quality-check. Prefer invoking explicitly
-  in Agent mode; not tied to Ask/Debug/Plan.
+description: "Pre-completion checks: simplifier, security-check, code-review and the AGENTS.md checks. Use when finishing work or when the user says quality-check."
 ---
 
 # Quality check (finish-work orchestrator)

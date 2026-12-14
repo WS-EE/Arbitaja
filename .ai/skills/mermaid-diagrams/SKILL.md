@@ -1,6 +1,6 @@
 ---
 name: mermaid-diagrams
-description: Standards and best practices for creating Mermaid diagrams. Use when creating, modifying, or reviewing Mermaid diagrams in documentation, architecture docs, flowcharts, or system overviews.
+description: Standards for Mermaid diagrams. Use when creating, changing or reviewing a Mermaid diagram.
 ---
 
 # Mermaid Diagram Standards

@@ -1,6 +1,6 @@
 ---
 name: security-check
-description: Investigate changed code like a red-team reviewer for security bugs, permission gaps, data exposure, and abuse paths. Use when reviewing security, checking permissions, auditing auth or access control, or when the user mentions security-check, red team, pen test, vulnerability, permission gap, or security audit.
+description: Red-team review of changed code for security bugs, permission gaps and data exposure. Use for security, auth or access-control review.
 ---
 
 # Security Check

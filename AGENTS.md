@@ -4,16 +4,11 @@ Entry file for coding agents (Claude Code, Codex and others). All agent docs liv
 
 ## How the agent docs load
 
-| Path | What it is | Claude Code | Other agents |
-| :--- | :--- | :--- | :--- |
-| `AGENTS.md` | this file | imported by `.claude/CLAUDE.md` | read it first |
-| `.ai/rules/*.md` | one rule per area | via the `.claude/rules` symlink: by `paths:`; `documentation.md` always | read `documentation.md`, then the rules whose `paths:` match your files |
-| `.ai/skills/*/SKILL.md` | reusable workflows | via the `.claude/skills` symlink | read one when its description fits |
-| `.ai/specs/`, `.ai/decisions/` | planned work and decision records | when a rule says so | the same |
+- `.ai/rules/*.md`: one rule per area, loaded by its `paths:` frontmatter (Claude Code via the `.claude/rules` symlink; other agents read the rules whose `paths:` match their files). `documentation.md` has no `paths:` and always applies: read it first.
+- `.ai/skills/*/SKILL.md`: reusable workflows (Claude Code via `.claude/skills`); read one when its description fits.
+- `.ai/specs/`, `.ai/decisions/`: planned work and decision records, read as `documentation.md` says.
 
-Area rules: `backend-hexagonal` (pam, competition, scoring modules), `backend-common` (entry point, `common/`, login and API-key adapters, `application.yaml`), `backend-testing`, `frontend`, `database`, `agent` (Go scoring agent), `deployment`, `documentation` (always loaded: docs, specs, decisions, and the code-to-`docs/` map).
-
-Before and with every change, follow `.ai/rules/documentation.md`: read the area's rules, specs and decisions first, and update the docs in the same change.
+Area rules: `backend-hexagonal` (pam, competition, scoring modules), `backend-common` (entry point, `common/`, login and API-key adapters, `application.yaml`), `backend-testing`, `frontend`, `database`, `agent` (Go scoring agent), `deployment`, `documentation`.
 
 ## Project
 

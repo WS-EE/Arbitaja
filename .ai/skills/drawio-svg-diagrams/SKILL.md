@@ -1,6 +1,6 @@
 ---
 name: drawio-svg-diagrams
-description: Standard format, validation workflow, and authoring guidance for draw.io .drawio.svg diagrams. Includes visible connector defaults and sequence-diagram lifeline patterns. Use when creating, editing, validating, or troubleshooting .drawio.svg files or drawio_svg.py.
+description: Format and validation for .drawio.svg diagrams and drawio_svg.py. Use when creating, editing or fixing .drawio.svg files.
 ---
 
 # Draw.io SVG Format

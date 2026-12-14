@@ -1,6 +1,6 @@
 ---
 name: tasklist-management
-description: Maintain structured Markdown task lists to track implementation progress. Use when creating, updating, or managing task lists in documentation files, or when the user asks about tracking project progress.
+description: Maintain Markdown task lists that track implementation progress, such as in specs.
 ---
 
 # Task List Management

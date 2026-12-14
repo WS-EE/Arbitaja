@@ -14,14 +14,7 @@ When a status changes, rename the file, update the folder's index and move it in
 
 ## `docs/` and `.ai/`: one place per fact
 
-`docs/` is for people **and** agents (see `decisions/0008.*`). `docs/README.md` indexes it and describes the page format.
-
-| Kind of content | Lives in |
-| :--- | :--- |
-| What the system does and how to use, run and integrate with it: permissions, visibility, delete rules, env settings, public paths, the scoring API contract, the ERD | `docs/` |
-| How the code is built and how to change it: layout, layering, tests, conventions, pitfalls | `.ai/rules/`, `AGENTS.md` |
-| What to build next | `.ai/specs/` |
-| Why, and the risk of changing it | `.ai/decisions/` |
+`docs/` (indexed in `docs/README.md`) holds what the system does and how to use, run and integrate with it, for people **and** agents (`decisions/0008.*`). `.ai/rules/` and `AGENTS.md` hold how the code is built and changed; `.ai/specs/` what to build next; `.ai/decisions/` why, and the risk of changing it.
 
 A rule that needs a reference fact links to the `docs/` page instead of copying it. `docs/` isn't loaded automatically, so use this map to find the page for the code you touch:
 
@@ -45,24 +38,22 @@ After updating a page, set its `Checked against code` date. A new page goes in `
 
 ## Formatting and diagrams
 
-All Markdown here (`docs/`, `.ai/`, `AGENTS.md`, READMEs) follows the `markdown-standards` skill, and diagrams follow the `mermaid-diagrams` skill. Use Mermaid, not draw.io, in `docs/`: agents can read Mermaid text but not the compressed `.drawio.svg` payload. Before finishing, run the two checks listed in `docs/README.md` (markdownlint with `.markdownlint-cli2.jsonc`, and rendering each changed diagram). `npx`/local Node isn't needed; both run in Docker.
+Markdown follows the `markdown-standards` skill, diagrams the `mermaid-diagrams` skill (Mermaid, not draw.io, in `docs/`). Before finishing, run markdownlint and render each changed diagram (commands in `AGENTS.md`).
 
 ## Before you change anything
 
-1. Read the rules for the area (they load by path; for a new area, read the closest one), and the `docs/` page for it from the map above.
-2. Check `.ai/specs/*.ready.*` and `*.in-progress.*` for a spec covering the work. If the user asks for something that has a spec, follow the spec and tell the user if the request differs from it.
-3. If the change touches something with an `accepted` decision record (rules link them as `decisions/NNNN.*`), read the record. If your change goes against it, **stop and tell the user**: what the decision was, why it was made, what the record says the risk is, and ask whether to accept that risk. Don't override a decision silently.
+1. Read the area's rules and its `docs/` page from the map above.
+2. Check `.ai/specs/*.ready.*` and `*.in-progress.*` for a spec covering the work; follow it and tell the user where the request differs.
+3. Read the `accepted` decision records the rules link (`decisions/NNNN.*`). If your change goes against one, **stop and tell the user** what it decided, why, and the risk it names, and ask whether to accept that risk.
 
 ## While and after you change it
 
-- **Update the docs in the same change as the code.** A rule or page that describes old behaviour is worse than none, because agents trust it. When you rename, remove or change behaviour, fix every rule, `docs/` page, README and spec that mentions it (search for the old name).
-- **Don't copy a fact that has a `docs/` page into a rule; link it.** Two copies drift.
-- **If the docs and the code disagree, the code is the truth.** Fix the doc, and tell the user it was wrong.
-- **Record a decision** in `.ai/decisions/` when you choose between real alternatives that a later agent might undo without knowing why: a behaviour that looks like a bug but is intended, a safety check, a trade-off the user accepted, or a constraint from outside the code. Link it from the rule that describes the behaviour (`see decisions/NNNN.*`).
-- **Changing a decision:** don't edit its reasoning to fit. Write a new `accepted` record that says what changed and that the user accepted the risk, then rename the old one to `.superseded.`, move it to `.ai/decisions/inactive/`, and put `Superseded by: NNNN` in its header.
-- **Update the spec** you worked from: tick off what's done, note deviations, and rename it to its new status, moving it to `inactive/` when it is `done` or `dropped` (see `.ai/specs/README.md`).
-- Keep rules descriptive and short: what is true now and what to do. History and reasons go in decision records, not in rules.
+- **Update the docs in the same change as the code**: every rule, `docs/` page, README and spec that mentions what you renamed, removed or changed (search for the old name). Stale docs are worse than none.
+- **Link facts that have a `docs/` page; don't copy them** into rules.
+- **If the docs and the code disagree, the code is the truth.** Fix the doc and tell the user.
+- **Record a decision** when you choose between real alternatives a later agent might undo: intended behaviour that looks like a bug, a safety check, an accepted trade-off, an outside constraint. Link it from the rule (`see decisions/NNNN.*`).
+- **Changing a decision:** write a new `accepted` record saying what changed and that the user accepted the risk; rename the old one `.superseded.`, move it to `inactive/`, set `Superseded by: NNNN`.
+- **Update the spec** you worked from: tick off what's done, note deviations, rename it to its new status.
+- Keep rules short: what is true now and what to do. Reasons go in decision records.
 
-## Why these documentation rules exist
-
-These are decisions too; change them only with the user's agreement. Reasons and risks: `decisions/0008.*` (facts live once, in `docs/`), `0009.*` (`.ai/` with `.claude/` links), `0022.*` (`inactive/` folders), `0036.*` (small always-loaded docs, docs change with code, status in names, asking before going against a decision).
+These documentation rules are decisions too; change them only with the user's agreement (`decisions/0008.*`, `0009.*`, `0022.*`, `0036.*`).

@@ -1,6 +1,6 @@
 ---
 name: repository-rules-guide
-description: Create or update the area rules in .ai/rules (Markdown with paths frontmatter) when a durable, testable convention is needed. Use when adding a rule, changing a rule's scope, moving code that a rule describes, or when the user asks where a convention should be written down.
+description: Create or update area rules in .ai/rules (paths frontmatter). Use when adding a rule, changing its scope, moving code a rule describes, or deciding where a convention goes.
 ---
 
 # Repository Rules Guide
