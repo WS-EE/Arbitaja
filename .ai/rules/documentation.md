@@ -33,6 +33,7 @@ A rule that needs a reference fact links to the `docs/` page instead of copying 
 | Liquibase schema changesets | `docs/database/database-erd.dbml` |
 | error messages and status codes | `docs/troubleshooting.md` |
 | branches, commit style, test commands | `docs/contributing.md` |
+| anything people or scripts notice: a public API, a message or status code, a screen, a setting | `docs/release-notes.md` (Unreleased; **Breaking** when a script or habit stops working) |
 
 After updating a page, set its `Checked against code` date. A new page goes in `docs/README.md` and in this map.
 

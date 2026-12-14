@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-13
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-14
 
 ## How the code is organised
 
@@ -102,6 +102,7 @@ If the endpoint must work without a login, add it to `app.public-apis`; see [sec
 - **Commits:** start with `feat:`, `fix:`, `refacto:`, `docs:` or `maintain:`, followed by a short summary. A larger commit lists its changes in the body.
 - **Pull requests:** target **`devel`**. `main` is the release branch.
 - **Releases:** publishing a GitHub release runs `.github/workflows/agent-release.yml`, which tests the scoring agent and attaches `arbitaja-agent-linux-amd64`, `arbitaja-agent-windows-amd64.exe` and `SHA256SUMS`, built with the release tag as the agent's version ([operations/scoring-agent.md](operations/scoring-agent.md#download)). Name the tag as the version you want the agent to print.
+- **Release notes:** a change people or scripts notice adds a line under **Unreleased** in [release-notes.md](release-notes.md), in the same pull request. When a release is published, that section gets the tag's name and becomes the release's description.
 
 ## Agent docs and symlinks
 

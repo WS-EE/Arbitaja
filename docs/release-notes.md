@@ -1,0 +1,24 @@
+# Release notes
+
+Audience: operators, automation authors, admins · Describes: changes between releases (git tags `v*`) · Checked against code: 2026-12-14
+
+What changes for people and scripts in each release. **Breaking** marks a change that can make an outside script, an agent or a habit stop working. Each item links the page with the details. When a release is published, its section here becomes the GitHub release's description.
+
+## Unreleased
+
+Changes on `devel` since `v2.1.1-alpha`.
+
+### Breaking
+
+- **No scores while the scores are published.** `POST /api/v2/scoring/history` and **Add score** now answer `409 Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` while the competition's **Publish Scores** is on, also before its end time. Before, they recorded the score (`201`). A script that records into a competition whose scores were published early now gets `409`; turn Publish Scores off to record again. Agent outcomes, corrections and deletes were already refused then. See [app/add_history.md](app/add_history.md#responses) and [decision 0041](../.ai/decisions/0041.accepted.published-scores-refuse-every-new-score.md).
+- **Removing roles from another user needs what the roles give.** `PUT /v2/user/{id}/roles` that removes an assignment from someone else answers `403` unless you hold every permission that assignment gives, the same check as adding it; the whole request then changes nothing. Removing your own roles is unchanged. See [admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators) and [decision 0040](../.ai/decisions/0040.accepted.no-takeover-of-stronger-accounts-roles-and-keys.md).
+- **Revoking another user's API key needs what they hold.** `DELETE /v2/user/{userId}/api-keys/{id}` for someone else needs `MANAGE_API_KEYS` and every permission the owner holds in the key's scope, as creating it does (`403` otherwise). Revoking your own key is unchanged. See [security.md](security.md) and [decision 0040](../.ai/decisions/0040.accepted.no-takeover-of-stronger-accounts-roles-and-keys.md).
+- **Your own email can't make you a competitor.** Changing your own email is refused (`409`) while it is the email of an unlinked competitor in a competition that isn't deleted; ask someone who manages competitors to link you, or someone who manages users to change it. See [admin/users-roles-permissions.md](admin/users-roles-permissions.md#signups-and-users) and [decision 0039](../.ai/decisions/0039.accepted.own-email-cant-lift-the-conflict-of-interest.md).
+
+### Changes
+
+- Every email change, your own or someone else's, is audited as **Email changed** (`USER_EMAIL_CHANGED`) with the old and the new email.
+- The web app sends you to the login page and back when your session ends, instead of failing on the page.
+- Saves that replace a whole set (role assignments, role permissions, inherited roles, details) wait until that set has loaded, so they can't save an empty list by accident.
+- Checks tab: the opened run stays on screen while the tab refreshes, and **Set points** waits until you have seen a newer run.
+- **Delete all matching** deletes exactly the scores its summary counted.

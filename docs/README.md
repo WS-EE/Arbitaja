@@ -1,6 +1,6 @@
 # Arbitaja documentation
 
-Audience: everyone · Describes: this folder · Checked against code: 2026-12-12
+Audience: everyone · Describes: this folder · Checked against code: 2026-12-14
 
 These pages describe what Arbitaja does and how to use, run and connect to it. People read them, and so do the coding agents that work on this repository: the agent rules in `.ai/rules/` link here instead of repeating the same facts. Each fact is kept in one place.
 
@@ -24,6 +24,7 @@ How the code is built and how to change it is in [`AGENTS.md`](../AGENTS.md) and
 | [troubleshooting.md](troubleshooting.md) | everyone | common errors and what they mean |
 | [database/README.md](database/README.md) | developers | the database diagram (`database-erd.dbml`) and how it is kept up to date |
 | [contributing.md](contributing.md) | developers | branches, commits, pull requests, tests |
+| [release-notes.md](release-notes.md) | operators, automation authors, admins | what changes in each release, breaking changes first |
 
 The API reference is generated from the code: Swagger UI is at `/swagger` and the OpenAPI JSON at `/api-docs` (dev profile only, see [operations/deployment.md](operations/deployment.md)).
 
