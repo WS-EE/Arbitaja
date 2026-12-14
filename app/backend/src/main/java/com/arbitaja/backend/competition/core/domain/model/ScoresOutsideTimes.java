@@ -8,10 +8,4 @@ import java.time.Instant;
  * end time itself is inside, as in scoring's {@code ScoringCompetition.isActiveAt}.
  */
 public record ScoresOutsideTimes(long beforeStart, Instant firstBeforeStart, long afterEnd, Instant lastAfterEnd) {
-
-    public static final ScoresOutsideTimes NONE = new ScoresOutsideTimes(0, null, 0, null);
-
-    public boolean any() {
-        return beforeStart > 0 || afterEnd > 0;
-    }
 }

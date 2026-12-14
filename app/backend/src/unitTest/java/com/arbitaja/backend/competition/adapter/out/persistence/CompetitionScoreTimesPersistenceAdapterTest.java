@@ -13,8 +13,6 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 /** Spec 0027: the query's one row becomes the counts, with the earliest and latest score times. */
@@ -37,10 +35,8 @@ class CompetitionScoreTimesPersistenceAdapterTest {
         when(competitionRepository.findCurrentScoresOutside(5, Timestamp.from(START), Timestamp.from(END)))
             .thenReturn(List.<Object[]>of(new Object[]{12L, first, 91L, last}));
 
-        ScoresOutsideTimes outside = adapter.findScoresOutside(5, START, END);
-
-        assertEquals(new ScoresOutsideTimes(12, first.toInstant(), 91, last.toInstant()), outside);
-        assertTrue(outside.any());
+        assertEquals(new ScoresOutsideTimes(12, first.toInstant(), 91, last.toInstant()),
+            adapter.findScoresOutside(5, START, END));
     }
 
     @Test
@@ -48,9 +44,6 @@ class CompetitionScoreTimesPersistenceAdapterTest {
         when(competitionRepository.findCurrentScoresOutside(5, Timestamp.from(START), Timestamp.from(END)))
             .thenReturn(List.<Object[]>of(new Object[]{0L, null, 0L, null}));
 
-        ScoresOutsideTimes outside = adapter.findScoresOutside(5, START, END);
-
-        assertEquals(ScoresOutsideTimes.NONE, outside);
-        assertFalse(outside.any());
+        assertEquals(new ScoresOutsideTimes(0, null, 0, null), adapter.findScoresOutside(5, START, END));
     }
 }

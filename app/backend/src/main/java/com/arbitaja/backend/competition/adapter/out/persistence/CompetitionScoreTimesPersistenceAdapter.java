@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 
 import static com.arbitaja.backend.common.persistence.NativeValues.instant;
 import static com.arbitaja.backend.common.persistence.NativeValues.longValue;
@@ -24,12 +23,8 @@ public class CompetitionScoreTimesPersistenceAdapter implements CompetitionScore
     @Override
     public ScoresOutsideTimes findScoresOutside(@NonNull Integer competitionId, @NonNull Instant start,
                                                 @NonNull Instant end) {
-        List<Object[]> rows = competitionRepository.findCurrentScoresOutside(competitionId,
-            Timestamp.from(start), Timestamp.from(end));
-        if (rows.isEmpty()) {
-            return ScoresOutsideTimes.NONE;
-        }
-        Object[] row = rows.getFirst();
+        Object[] row = competitionRepository.findCurrentScoresOutside(competitionId,
+            Timestamp.from(start), Timestamp.from(end)).getFirst();
         return new ScoresOutsideTimes(longValue(row[0]), instant(row[1]), longValue(row[2]), instant(row[3]));
     }
 }
