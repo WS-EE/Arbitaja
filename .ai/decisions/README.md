@@ -71,15 +71,17 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0022 | Done and dropped specs, and superseded decisions, live in `inactive/` folders | accepted |
 | 0023 | Organisers run and view their competition but don't record, correct or delete scores | accepted |
 | 0024 | Scores can be corrected and deleted, through an append-only, locked and restorable lifecycle | accepted |
-| 0025 | Scoring agents only connect out, and the backend never reaches into competition networks | accepted (host key part superseded by 0029) |
+| 0025 | Scoring agents only connect out, and the backend never reaches into competition networks | accepted (host key part superseded by 0029; built-in agent part by 0037) |
 | 0026 | A score recorded by a person holds a checked criterion, so the agent never overwrites it | accepted |
 | 0027 | Deleted scores and competitions are kept, restorable, until a daily purge after a retention period | accepted |
 | 0028 | Agent scoring runs past the end time until closed by hand, and stops while scores are published | accepted |
 | 0029 | The agent's host key checking is configurable, and trusts a host's first key by default | accepted |
 | 0030 | A check's own agent wins; otherwise each competitor's own agent, then the competition's first agent | superseded by 0032 |
 | 0031 | Organisers open a competition admin page with a scopable key, not the admin panel | accepted |
-| 0032 | Each check says how its agent is picked, and a competition has a chosen default agent | accepted |
+| 0032 | Each check says how its agent is picked, and a competition has a chosen default agent | accepted (default-agent rule partly superseded by 0038) |
 | 0033 | Registering a scoring agent needs `MANAGE_SCORING_AGENTS`, not the keys of `scorer` | accepted |
 | 0034 | Dependabot follows our version policy; backend images build on the JDK image with the Maven wrapper | accepted |
 | 0035 | Competitors link to users explicitly and keep their data in published competitions | accepted |
 | 0036 | Always-loaded agent docs stay small; reasons live in decision records | accepted |
+| 0037 | The Server Built-in Agent runs on the Arbitaja server, with SSH credentials entered in the browser and kept only on its volume | accepted |
+| 0038 | The Server Built-in Agent is in every competition, but never becomes the default agent by itself | accepted |
