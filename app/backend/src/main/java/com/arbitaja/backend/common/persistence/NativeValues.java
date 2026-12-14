@@ -67,4 +67,9 @@ public final class NativeValues {
     public static String intArray(Collection<Integer> ids) {
         return ids.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}"));
     }
+
+    /** A PostgreSQL array literal for {@code CAST(:keys AS bigint[])}. */
+    public static String longArray(Collection<Long> values) {
+        return values.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}"));
+    }
 }

@@ -1,6 +1,6 @@
 # Scoring agents: the agent API
 
-Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `app/agent/` · Checked against code: 2026-12-13
+Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `app/agent/` · Checked against code: 2026-12-14
 
 A **scoring agent** runs a competition's checks inside the competition network and reports the outcomes to Arbitaja, which turns them into scores. Arbitaja ships one agent ([`app/agent/`](../../app/agent/), how to run it: [operations/scoring-agent.md](../operations/scoring-agent.md)), but any program that follows this page can be an agent, for example an Ansible playbook.
 
@@ -215,7 +215,7 @@ Each outcome is accepted or refused on its own; the rest of the batch counts. Ar
 
 Agent scoring is open from the competition's start time until someone with `MANAGE_SCORING_AGENTS` closes it on the competition admin page (Agents tab), also after the end time, so final marking can finish ([decision 0028](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md)). Closing is possible from the end time on, and can be undone. While the scores are published, outcomes record nothing.
 
-A score a person records for a checked criterion (Set points, a personal-key score, Add score, a correction) **holds** it: agent outcomes record nothing there until a judge chooses **Release to agent** ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)). See [judge/recording-points.md](../judge/recording-points.md).
+A score a person records for a checked criterion (Set points, a personal-key score, Add score, a correction) **holds** it: agent outcomes record nothing there until a judge chooses **Release to agent** ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)). An outcome that arrives while such a score is being saved waits for it and answers `held`, so it never overwrites a score recorded at the same moment. See [judge/recording-points.md](../judge/recording-points.md).
 
 ## Setup endpoints
 

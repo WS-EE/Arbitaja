@@ -12,6 +12,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.history.RecordScoringHistoryUseCase;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.security.ScoringPermissionGatewayPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
@@ -43,6 +44,7 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
     private final ScoringUserLookupPort userLookup;
     private final ScoringAuditPort audit;
     private final PersonScoreHolds holds;
+    private final ScoreLockPort scoreLocks;
     private final Clock clock;
 
     @Override
@@ -96,6 +98,8 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
             throw ValidationException.competitionNotActive();
         }
 
+        // An agent batch waits until this score and its hold are committed (spec 0040).
+        scoreLocks.lock(competitionId, competitorId, criterionId);
         ScoringHistoryEntry saved = scoringHistoryRepository.save(score.row());
         holds.holdIfChecked(competitionId, competitorId, criterionId, userId, now);
         return new Recorded(saved, competition, score.criterion());

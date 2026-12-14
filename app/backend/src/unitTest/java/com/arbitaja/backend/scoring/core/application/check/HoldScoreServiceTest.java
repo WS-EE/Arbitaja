@@ -17,12 +17,14 @@ import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -41,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,6 +69,8 @@ class HoldScoreServiceTest {
     private ScoringUserLookupPort userLookup;
     @Mock
     private ScoringAuditPort audit;
+    @Mock
+    private ScoreLockPort scoreLocks;
 
     private HoldScoreService service;
     private ScoringCompetition competition;
@@ -76,7 +81,7 @@ class HoldScoreServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new HoldScoreService(rules, setup, runs, holds, history, new AgentScores(history), userLookup, audit,
+        service = new HoldScoreService(rules, setup, runs, holds, scoreLocks, history, new AgentScores(history), userLookup, audit,
             Clock.fixed(NOW, ZoneOffset.UTC));
         // The shared checks run for real, against the stubbed lookups below.
         org.mockito.Mockito.when(rules.personScore(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
@@ -103,6 +108,35 @@ class HoldScoreServiceTest {
         assertNull(held.entry().getScoringCheckId());
         verify(holds).holdIfNotHeld(3, 7, 9, 20, NOW);
         verify(audit).record(eq(ScoringAuditAction.SCORE_HELD), eq(3), anyMap());
+    }
+
+    @Test
+    void setPointsLocksBeforeItReadsTheRunAndSaves() {
+        // spec 0040: an agent batch waits for the score and its hold, and one before it has stored its run
+        UUID runId = UUID.randomUUID();
+        when(runs.find(5, 7)).thenReturn(Optional.of(CheckRun.builder().runId(runId).agentId(1).points(2.0).build()));
+
+        service.setPoints(3, 7, 9, 1.5, runId, null, "judge1");
+
+        InOrder order = inOrder(scoreLocks, runs, history, holds);
+        order.verify(scoreLocks).lock(3, 7, 9);
+        order.verify(runs).find(5, 7);
+        order.verify(history).save(any());
+        order.verify(holds).holdIfNotHeld(3, 7, 9, 20, NOW);
+    }
+
+    @Test
+    void releaseLocksBeforeItReadsTheHoldAndRecordsTheRun() {
+        when(holds.findOpen(3, 7, 9)).thenReturn(Optional.of(ScoreHold.builder().id(11).build()));
+        when(runs.find(5, 7)).thenReturn(Optional.of(CheckRun.builder().agentId(1).points(2.0).build()));
+        when(setup.findAgent(3, 1)).thenReturn(Optional.of(ScoringAgent.builder().id(1).userId(50).build()));
+
+        service.release(3, 7, 9, "judge1");
+
+        InOrder order = inOrder(scoreLocks, holds, history);
+        order.verify(scoreLocks).lock(3, 7, 9);
+        order.verify(holds).findOpen(3, 7, 9);
+        order.verify(history).save(any());
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.history.RecordScoringHistoryUseCase;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoringCheckLookupPort;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -39,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -76,6 +79,9 @@ class RecordScoringHistoryServiceTest {
     @Mock
     private ScoreHoldRepositoryPort holdRepository;
 
+    @Mock
+    private ScoreLockPort scoreLocks;
+
     private RecordScoringHistoryService service;
 
     private final Instant fixedNow = Instant.parse("2026-04-06T12:00:00Z");
@@ -87,7 +93,7 @@ class RecordScoringHistoryServiceTest {
             competitionLookup, competitorLookup, scoringCriterionRepository, competitionCriterionRepository);
         service = new RecordScoringHistoryService(
             rules, scoringHistoryRepository, permissionGateway, userLookup, audit,
-            new PersonScoreHolds(checkLookup, holdRepository), fixedClock);
+            new PersonScoreHolds(checkLookup, holdRepository), scoreLocks, fixedClock);
         lenient().when(competitionCriterionRepository.isLinked(1, 3)).thenReturn(true);
         lenient().when(permissionGateway.userHasPermissions(eq("scorer"),
             eq(new ScoringPermissionCode[]{ScoringPermissionCode.RECORD_SCORING_RESULTS}), eq(1))).thenReturn(true);
@@ -153,6 +159,25 @@ class RecordScoringHistoryServiceTest {
         ArgumentCaptor<ScoringHistoryEntry> captor = ArgumentCaptor.forClass(ScoringHistoryEntry.class);
         verify(scoringHistoryRepository).save(captor.capture());
         assertEquals("ssh", captor.getValue().getScoringCriterionName());
+    }
+
+    @Test
+    void recordScoreLocksTheCompetitorAndCriterionBeforeSavingAndHolding() {
+        // spec 0040: an agent batch waits until the score and its hold are committed
+        ScoringCriterion criterion = ScoringCriterion.builder().id(3).name("ssh").totalPoints(10.0).build();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
+        when(competitorLookup.findById(2)).thenReturn(Optional.of(ScoringCompetitor.builder().id(2).build()));
+        when(competitorLookup.isCompetitorInCompetition(1, 2)).thenReturn(true);
+        when(scoringHistoryRepository.save(any(ScoringHistoryEntry.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(checkLookup.existsForCriterion(1, 3)).thenReturn(true);
+
+        service.recordScore(command(5.0));
+
+        InOrder order = inOrder(scoreLocks, scoringHistoryRepository, holdRepository);
+        order.verify(scoreLocks).lock(1, 2, 3);
+        order.verify(scoringHistoryRepository).save(any(ScoringHistoryEntry.class));
+        order.verify(holdRepository).holdIfNotHeld(eq(1), eq(2), eq(3), eq(7), any());
     }
 
     @Test

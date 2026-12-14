@@ -15,6 +15,7 @@ import com.arbitaja.backend.scoring.core.port.in.agent.ReportCheckOutcomesUseCas
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,10 @@ import java.util.stream.Collectors;
  * <p>Everything an outcome is checked against is loaded once per batch, one query each (spec 0032), and kept
  * up to date as the batch stores runs and records scores, so the results are the same as one outcome at a
  * time. Only the writes run per outcome.</p>
+ *
+ * <p>Before it reads the holds and current scores, the batch locks every competitor and criterion it names,
+ * in one statement (spec 0040). A person's score takes the same lock before it is saved, so whichever
+ * commits second sees the first: an outcome never overwrites a judge's score recorded at the same moment.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -55,6 +60,7 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
     private final ScoreRecordingRules rules;
     private final AgentScores agentScores;
     private final ScoringHistoryRepositoryPort history;
+    private final ScoreLockPort scoreLocks;
 
     @Override
     @Transactional
@@ -89,6 +95,13 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
         Map<Integer, Integer> competitorAgents = new HashMap<>();
         setup.findMemberships(competitionId)
             .forEach(membership -> competitorAgents.put(membership.competitorId(), membership.agentId()));
+        // The holds and current scores are read only after the locks, so a person's score that was being
+        // recorded is committed and seen (spec 0040).
+        scoreLocks.lockAll(competitionId, outcomes.stream()
+            .filter(outcome -> outcome.competitorId() != null && checks.containsKey(outcome.checkId()))
+            .map(outcome -> new ScoreLockPort.ScoreKey(outcome.competitorId(),
+                checks.get(outcome.checkId()).getCriterionId()))
+            .toList());
         Set<UUID> runIds = outcomes.stream().map(ReportedOutcome::runId).filter(Objects::nonNull)
             .collect(Collectors.toSet());
         Map<List<Integer>, Instant> runStarts = new HashMap<>();

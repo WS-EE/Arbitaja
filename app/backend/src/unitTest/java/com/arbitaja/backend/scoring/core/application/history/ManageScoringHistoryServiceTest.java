@@ -9,6 +9,7 @@ import com.arbitaja.backend.scoring.core.domain.model.HistoryFilter;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryArchivePort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
@@ -27,11 +28,14 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import org.mockito.InOrder;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -52,13 +56,14 @@ class ManageScoringHistoryServiceTest {
     @Mock private ScoringUserLookupPort userLookup;
     @Mock private ScoringAuditPort audit;
     @Mock private PersonScoreHolds holds;
+    @Mock private ScoreLockPort scoreLocks;
 
     private ManageScoringHistoryService service;
 
     @BeforeEach
     void setUp() {
         service = new ManageScoringHistoryService(rules, historyRepository, archive, userLookup,
-            audit, holds, Clock.fixed(NOW, ZoneOffset.UTC));
+            audit, holds, scoreLocks, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static ScoringCompetition competition(boolean published, Instant archivedAt) {
@@ -96,7 +101,11 @@ class ManageScoringHistoryServiceTest {
         assertEquals(NOW, saved.getValue().getCorrectedAt());
         assertEquals(42, saved.getValue().getAddedByUserId());
         assertEquals(101, correction.getId());
-        verify(holds).holdIfChecked(COMPETITION, 3, 5, 42, NOW);
+        // spec 0040: an agent batch waits for the correction and its hold
+        InOrder order = inOrder(scoreLocks, historyRepository, holds);
+        order.verify(scoreLocks).lock(COMPETITION, 3, 5);
+        order.verify(historyRepository).saveCorrection(any());
+        order.verify(holds).holdIfChecked(COMPETITION, 3, 5, 42, NOW);
         verify(audit).record(eq(ScoringAuditAction.SCORE_CORRECTED), eq(COMPETITION), anyMap());
     }
 

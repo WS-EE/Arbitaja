@@ -22,3 +22,4 @@ Changes on `devel` since `v2.1.1-alpha`.
 - Saves that replace a whole set (role assignments, role permissions, inherited roles, details) wait until that set has loaded, so they can't save an empty list by accident.
 - Checks tab: the opened run stays on screen while the tab refreshes, and **Set points** waits until you have seen a newer run.
 - **Delete all matching** deletes exactly the scores its summary counted.
+- An agent's outcome no longer overwrites a judge's score on a checked criterion saved at the same moment: it waits for that score and answers `held`.

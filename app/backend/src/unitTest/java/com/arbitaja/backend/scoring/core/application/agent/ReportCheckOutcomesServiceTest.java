@@ -20,11 +20,14 @@ import com.arbitaja.backend.scoring.core.port.in.agent.ReportCheckOutcomesUseCas
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort.ScoreKey;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -43,6 +46,9 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -67,6 +73,8 @@ class ReportCheckOutcomesServiceTest {
     private ScoreRecordingRules rules;
     @Mock
     private ScoringHistoryRepositoryPort history;
+    @Mock
+    private ScoreLockPort scoreLocks;
 
     private ReportCheckOutcomesService service;
     private List<ScoringCheck> checks;
@@ -81,7 +89,8 @@ class ReportCheckOutcomesServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReportCheckOutcomesService(agentRequests, setup, runs, holds, rules, new AgentScores(history), history);
+        service = new ReportCheckOutcomesService(agentRequests, setup, runs, holds, rules, new AgentScores(history), history,
+            scoreLocks);
         competition = ScoringCompetition.builder().id(3).name("Final")
             .startTime(Timestamp.from(END.minusSeconds(8 * 3600))).endTime(Timestamp.from(END))
             .publishScores(false).build();
@@ -229,6 +238,25 @@ class ReportCheckOutcomesServiceTest {
         verify(setup, never()).findCheck(any(), any());
         verify(runs, never()).find(any(), any());
         verify(holds, never()).findOpen(any(), any(), any());
+        verify(scoreLocks, times(1)).lockAll(anyInt(), anyCollection());
+        verify(scoreLocks, never()).lock(any(), any(), any());
+    }
+
+    @Test
+    void theBatchLocksEveryCompetitorAndCriterionItNamesBeforeItReadsHoldsAndScores() {
+        // spec 0040: a person's score being recorded is committed before the batch reads the holds
+        checks.add(check.toBuilder().id(6).criterionId(10).build());
+        ReportedOutcome unknownCheck = outcome("pass").toBuilder().checkId(99).build();
+        ReportedOutcome noCompetitor = outcome("pass").toBuilder().competitorId(null).build();
+
+        service.report(request, List.of(outcome("pass"), outcome("fail").toBuilder().checkId(6).build(),
+            unknownCheck, noCompetitor));
+
+        InOrder order = inOrder(setup, scoreLocks, holds, history);
+        order.verify(setup).findChecks(3);
+        order.verify(scoreLocks).lockAll(3, List.of(new ScoreKey(7, 9), new ScoreKey(7, 10)));
+        order.verify(holds).findOpenInCompetition(3);
+        order.verify(history).findCurrentInCompetition(3);
     }
 
     @Test

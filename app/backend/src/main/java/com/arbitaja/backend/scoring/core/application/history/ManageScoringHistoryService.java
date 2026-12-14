@@ -12,6 +12,7 @@ import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
 import com.arbitaja.backend.scoring.core.port.in.history.ManageScoringHistoryUseCase;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryArchivePort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
@@ -53,6 +54,7 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     private final ScoringUserLookupPort userLookup;
     private final ScoringAuditPort audit;
     private final PersonScoreHolds holds;
+    private final ScoreLockPort scoreLocks;
     private final Clock clock;
 
     @Override
@@ -72,6 +74,8 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
 
         Integer userId = userId(username);
         Instant now = Instant.now(clock);
+        // An agent batch waits until this correction and its hold are committed (spec 0040).
+        scoreLocks.lock(competitionId, original.getCompetitorId(), original.getScoringCriterionId());
         ScoringHistoryEntry correction = historyRepository.saveCorrection(ScoringHistoryEntry.builder()
             .competitionId(competitionId)
             .competitorId(original.getCompetitorId())

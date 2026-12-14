@@ -19,6 +19,7 @@ import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckRunRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
 import lombok.NonNull;
@@ -45,6 +46,7 @@ public class HoldScoreService implements HoldScoreUseCase {
     private final CheckSetupRepositoryPort setup;
     private final CheckRunRepositoryPort runs;
     private final ScoreHoldRepositoryPort holds;
+    private final ScoreLockPort scoreLocks;
     private final ScoringHistoryRepositoryPort history;
     private final AgentScores agentScores;
     private final ScoringUserLookupPort userLookup;
@@ -64,6 +66,9 @@ public class HoldScoreService implements HoldScoreUseCase {
             userId, now, why);
         ScoringCriterion criterion = score.criterion();
         ScoringCheck check = checkOf(competitionId, criterionId);
+        // An agent batch waits until this score and its hold are committed, and one that came first has
+        // committed its run before the run is compared below (spec 0040).
+        scoreLocks.lock(competitionId, competitorId, criterionId);
         // The judge decided from the run on screen: keep its output, unless a newer run has replaced it (spec 0035).
         CheckRun shown = null;
         if (runId != null) {
@@ -95,6 +100,8 @@ public class HoldScoreService implements HoldScoreUseCase {
         competition.assertAgentScoringOpen(now);
         ScoringCriterion criterion = rules.linkedCriterion(competitionId, criterionId);
         ScoringCheck check = checkOf(competitionId, criterionId);
+        // The hold, the latest run and the score it records are read and written without a batch in between.
+        scoreLocks.lock(competitionId, competitorId, criterionId);
         ScoreHold hold = holds.findOpen(competitionId, competitorId, criterionId)
             .orElseThrow(() -> EntityNotFoundException.noHold(competitorId, criterionId));
         holds.release(hold.getId(), userId, now);
