@@ -88,3 +88,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0039 | You can't change your own email while it makes you a competitor | accepted |
 | 0040 | Acting on another user's account, roles or keys needs every permission they would lose | accepted |
 | 0041 | Published scores refuse every new score, from people as from agents | accepted |
+| 0042 | The purge removes each deleted competition in its own transaction, and a competition is deleted outright through the purge's ports | accepted |

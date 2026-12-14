@@ -11,8 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 
 /**
- * PAM's part of the purge (spec 0024). Not an administrative function of a person, so it writes no audit
- * event of its own: the purge job records one {@code DELETED_DATA_PURGED} for the whole run.
+ * PAM's part of the purge (spec 0024), also used to delete a competition without scores (spec 0041). Not an
+ * administrative function of a person, so it writes no audit event of its own: the purge records a
+ * {@code DELETED_DATA_PURGED} for each competition.
  */
 @Service
 @RequiredArgsConstructor

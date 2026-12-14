@@ -13,8 +13,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * The scoring part of the purge (spec 0024). It only runs inside the purge job's transaction, so a failure
- * anywhere rolls the whole competition back.
+ * The scoring part of the purge (spec 0024), also used to delete a competition without scores (spec 0041). It
+ * only runs inside the caller's transaction, so a failure anywhere rolls the whole competition back.
  */
 @Service
 @RequiredArgsConstructor

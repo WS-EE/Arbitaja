@@ -22,4 +22,6 @@ Changes on `devel` since `v2.1.1-alpha`.
 - Saves that replace a whole set (role assignments, role permissions, inherited roles, details) wait until that set has loaded, so they can't save an empty list by accident.
 - Checks tab: the opened run stays on screen while the tab refreshes, and **Set points** waits until you have seen a newer run.
 - **Delete all matching** deletes exactly the scores its summary counted.
+- Deleting a competition without scores no longer fails with a generic `409` when a judge's score on a checked criterion was deleted and purged: its hold goes with the competition. See [admin/deleting-things.md](admin/deleting-things.md).
+- One deleted competition the purge can't remove no longer stops the whole purge: the others are purged, and it stays deleted and restorable. Each purged competition now has its own **Deleted data purged** entry in the audit log. See [operations/maintenance.md](operations/maintenance.md#the-purge-of-deleted-data).
 - An agent's outcome no longer overwrites a judge's score on a checked criterion saved at the same moment: it waits for that score and answers `held`.

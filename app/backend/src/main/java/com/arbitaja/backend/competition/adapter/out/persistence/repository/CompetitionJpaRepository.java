@@ -86,7 +86,8 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
     @Query(value = "DELETE FROM competitor_competition WHERE competition_id = :competitionId", nativeQuery = true)
     void deleteMemberships(@Param("competitionId") Integer competitionId);
 
-    @Modifying
+    // Last step of a removal: clear the persistence context so the same transaction no longer finds the row.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM competition WHERE id = :competitionId", nativeQuery = true)
     void deleteRow(@Param("competitionId") Integer competitionId);
 
@@ -109,26 +110,6 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
     @Modifying
     @Query(value = "DELETE FROM competition_scoring_criteria WHERE competition_id = :competitionId", nativeQuery = true)
     void deleteCriterionLinks(@Param("competitionId") Integer competitionId);
-
-    // The check setup of a competition without scores or agents (spec 0023), owned by the scoring module:
-    // checks with their runs, then scripts and target hosts. A competition with scores is purged instead.
-    @Modifying
-    @Query(value = """
-        DELETE FROM scoring_check_run WHERE check_id IN (SELECT id FROM scoring_check WHERE competition_id = :competitionId)""",
-        nativeQuery = true)
-    void deleteCheckRuns(@Param("competitionId") Integer competitionId);
-
-    @Modifying
-    @Query(value = "DELETE FROM scoring_check WHERE competition_id = :competitionId", nativeQuery = true)
-    void deleteChecks(@Param("competitionId") Integer competitionId);
-
-    @Modifying
-    @Query(value = "DELETE FROM script WHERE competition_id = :competitionId", nativeQuery = true)
-    void deleteScripts(@Param("competitionId") Integer competitionId);
-
-    @Modifying
-    @Query(value = "DELETE FROM scoring_host WHERE competition_id = :competitionId", nativeQuery = true)
-    void deleteTargetHosts(@Param("competitionId") Integer competitionId);
 
     @Query("SELECT c FROM CompetitionJpaEntity c " +
            "WHERE c.deletedAt IS NULL " +

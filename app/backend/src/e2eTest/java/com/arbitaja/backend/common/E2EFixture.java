@@ -11,8 +11,9 @@ import java.util.UUID;
  *
  * <p>The rows are written with {@link JdbcTemplate} on the test's own connection, so they join
  * the test transaction and are rolled back with it. Never commit them: no {@code @Commit}, no
- * {@code REQUIRES_NEW}. The only seeded rows a test may rely on are the {@code admin} user, the
- * system roles and the permissions, because production has them too.
+ * {@code REQUIRES_NEW}. The purge tests are the one exception (spec 0041): see
+ * {@link CommittedPurgeData}. The only seeded rows a test may rely on are the {@code admin} user,
+ * the system roles and the permissions, because production has them too.
  */
 public class E2EFixture {
 

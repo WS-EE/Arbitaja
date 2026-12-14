@@ -185,18 +185,6 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     }
 
     @Override
-    public void deleteById(@NonNull Integer id) {
-        // competitor_competition rows are removed by the entity's orphan cascade
-        competitionRepository.deleteCheckRuns(id);
-        competitionRepository.deleteChecks(id);
-        competitionRepository.deleteScripts(id);
-        competitionRepository.deleteTargetHosts(id);
-        competitionRepository.deleteCriterionLinks(id);
-        competitionRepository.deleteApiKeys(id);
-        competitionRepository.deleteById(id);
-    }
-
-    @Override
     public Page<Competition> findPaged(String search, Pageable pageable) {
         return findPaged(search, null, pageable);
     }

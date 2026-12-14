@@ -1,6 +1,7 @@
 package com.arbitaja.backend.scoring.adapter.in.web.agent;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.CommittedPurgeData;
 import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringWebE2EBase;
 import jakarta.persistence.EntityManager;
@@ -14,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -496,29 +498,69 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
             Integer.class, competitorId));
     }
 
+    /** Spec 0041: commits its data (setUp's included), as the purge's own transactions can't see the test's. */
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void thePurgeRemovesTheAgentItsAccountAndTheCheckSetup() throws Exception {
-        assertEquals("recorded", reportOne("pass"));
+        CommittedPurgeData data = new CommittedPurgeData(jdbc, purgeDeletedData);
+        data.competition(competitionId);
+        data.criterion(criterionId);
+        data.school(jdbc.queryForObject("""
+            SELECT pd.school_id FROM competitor c JOIN personal_data pd ON pd.id = c.personal_data_id WHERE c.id = ?""",
+            Integer.class, competitorId));
+        try {
+            assertEquals("recorded", reportOne("pass"));
+            setPoints(1.0).andExpect(status().isOk());
+            jdbc.update("""
+                UPDATE competition SET start_time = now() - interval '2 days', end_time = now() - interval '1 day',
+                       score_showtime = NULL, publish_scores = true WHERE id = ?""", competitionId);
+            mockMvc.perform(post("/v2/competition/{id}/archive", competitionId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);
+
+            purgeDeletedData.purge();
+
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM \"user\" WHERE username = ?", Integer.class,
+                "agent-" + competitionId + "-lab"));
+            for (String table : List.of("scoring_agent", "scoring_check", "script", "scoring_host", "scoring_hold",
+                "scoring_history", "competition")) {
+                String column = table.equals("competition") ? "id" : "competition_id";
+                assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + column + " = ?",
+                    Integer.class, competitionId), table);
+            }
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_check_run WHERE check_id = ?",
+                Integer.class, checkId));
+        } finally {
+            data.cleanUp();
+        }
+    }
+
+    /**
+     * Spec 0041: a judge's score opened a hold, the score was deleted and the purge removed the deleted row. The
+     * competition has no scores left, so it is removed outright, its hold with it.
+     */
+    @Test
+    void aCompetitionWithAHoldButNoScoresIsDeletedOutright() throws Exception {
         setPoints(1.0).andExpect(status().isOk());
-        sql("""
-            UPDATE competition SET start_time = now() - interval '2 days', end_time = now() - interval '1 day',
-                   score_showtime = NULL, publish_scores = true WHERE id = ?""", competitionId);
-        mockMvc.perform(post("/v2/competition/{id}/archive", competitionId)).andExpect(status().isOk());
+        int score = jdbc.queryForObject("SELECT id FROM scoring_history WHERE competition_id = ?", Integer.class,
+            competitionId);
+        mockMvc.perform(delete("/v2/scoring/history/competition/{c}/{id}", competitionId, score))
+            .andExpect(status().isOk());
+        sql("DELETE FROM scoring_history_deleted WHERE competition_id = ?", competitionId); // as the purge does
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_hold WHERE competition_id = ?",
+            Integer.class, competitionId));
+        mockMvc.perform(delete(BASE + "/checks/{id}", competitionId, checkId)).andExpect(status().isOk());
+        mockMvc.perform(delete(BASE + "/agents/{id}", competitionId, agentId)).andExpect(status().isOk());
+
         mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
-        sql("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);
 
-        purgeDeletedData.purge();
-
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM \"user\" WHERE username = ?", Integer.class,
-            "agent-" + competitionId + "-lab"));
-        for (String table : List.of("scoring_agent", "scoring_check", "script", "scoring_host", "scoring_hold",
-            "scoring_history", "competition")) {
-            String column = table.equals("competition") ? "id" : "competition_id";
-            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + column + " = ?",
+        for (String table : List.of("scoring_hold", "scoring_history_change_batch", "competition_scoring_criteria",
+            "competitor_competition", "script", "scoring_host")) {
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE competition_id = ?",
                 Integer.class, competitionId), table);
         }
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_check_run WHERE check_id = ?", Integer.class,
-            checkId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competition WHERE id = ?", Integer.class,
+            competitionId));
     }
 
     @Test

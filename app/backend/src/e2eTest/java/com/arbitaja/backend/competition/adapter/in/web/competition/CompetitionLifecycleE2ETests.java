@@ -1,6 +1,7 @@
 package com.arbitaja.backend.competition.adapter.in.web.competition;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.CommittedPurgeData;
 import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.competition.adapter.in.web.CompetitionWebE2EBase;
 import com.arbitaja.backend.competition.core.port.in.purge.PurgeDeletedDataUseCase;
@@ -12,6 +13,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -196,49 +198,118 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
             Integer.class, competitionId));
     }
 
+    /**
+     * Spec 0041: the purge runs each competition in its own {@code REQUIRES_NEW} transaction, which can't see this
+     * test's uncommitted rows, so the purge tests commit theirs (setUp's included) and clean up in {@code finally}.
+     */
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void thePurgeRemovesOnlyWhatIsPastTheRetention() throws Exception {
-        archive();
-        mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
-        int keptCompetition = fixture.competition();
-        int sharedCompetitor = fixture.competitor(fixture.school(), keptCompetition);
-        fixture.enrol(sharedCompetitor, competitionId);
-        entityManager.flush();
+        CommittedPurgeData data = committedSetUpData();
+        try {
+            archive();
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            int keptCompetition = data.competition(fixture.competition());
+            int sharedCompetitor = fixture.competitor(data.school(fixture.school()), keptCompetition);
+            fixture.enrol(sharedCompetitor, competitionId);
 
-        // Not yet due: nothing of it goes.
-        purgeDeletedData.purge();
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM competition WHERE id = ?", Integer.class, competitionId));
+            // Not yet due: nothing of it goes.
+            purgeDeletedData.purge();
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM competition WHERE id = ?", Integer.class,
+                competitionId));
 
-        Integer personalDataId = jdbc.queryForObject("SELECT personal_data_id FROM competitor WHERE id = ?",
-            Integer.class, competitorId);
-        // Deleted score rows of a competition that stays: only the old ones go.
-        int keptCriterion = jdbc.queryForObject("""
-            INSERT INTO scoring_criteria (name, description, is_manual, total_points, expected_result, visibility_level)
-            VALUES (?, 'e2e', true, 10, 'e2e', 0) RETURNING id""", Integer.class, unique("crit"));
-        jdbc.update("""
-            INSERT INTO scoring_history_deleted (id, competition_id, competitor_id, scoring_criteria_id, points_given,
-                                                 created_at, deleted_at, deletion_batch_id)
-            VALUES (-910001, ?, ?, ?, 1, now(), now() - interval '91 days', gen_random_uuid()),
-                   (-910002, ?, ?, ?, 1, now(), now() - interval '89 days', gen_random_uuid())""",
-            keptCompetition, sharedCompetitor, keptCriterion, keptCompetition, sharedCompetitor, keptCriterion);
+            Integer personalDataId = jdbc.queryForObject("SELECT personal_data_id FROM competitor WHERE id = ?",
+                Integer.class, competitorId);
+            // Deleted score rows of a competition that stays: only the old ones go. The data is committed, so the
+            // ids are the test's own: negative, from its competition's id.
+            int oldRow = -2 * keptCompetition;
+            int newRow = oldRow - 1;
+            int keptCriterion = data.criterion(jdbc.queryForObject("""
+                INSERT INTO scoring_criteria (name, description, is_manual, total_points, expected_result, visibility_level)
+                VALUES (?, 'e2e', true, 10, 'e2e', 0) RETURNING id""", Integer.class, unique("crit")));
+            jdbc.update("""
+                INSERT INTO scoring_history_deleted (id, competition_id, competitor_id, scoring_criteria_id, points_given,
+                                                     created_at, deleted_at, deletion_batch_id)
+                VALUES (?, ?, ?, ?, 1, now(), now() - interval '91 days', gen_random_uuid()),
+                       (?, ?, ?, ?, 1, now(), now() - interval '89 days', gen_random_uuid())""",
+                oldRow, keptCompetition, sharedCompetitor, keptCriterion,
+                newRow, keptCompetition, sharedCompetitor, keptCriterion);
 
-        jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);
-        var result = purgeDeletedData.purge();
+            jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);
+            var result = purgeDeletedData.purge();
 
-        assertEquals(true, result.competitionNames().contains(name));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competition WHERE id = ?", Integer.class, competitionId));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_history WHERE competition_id = ?",
-            Integer.class, competitionId));
-        // The competitor only it used goes; one another competition uses stays; so does the unused criterion go.
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competitor WHERE id = ?", Integer.class, competitorId));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM competitor WHERE id = ?", Integer.class, sharedCompetitor));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_criteria WHERE id = ?", Integer.class, criterionId));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM personal_data WHERE id = ?", Integer.class,
-            personalDataId));
-        assertEquals(List.of(-910002), jdbc.queryForList(
-            "SELECT id FROM scoring_history_deleted WHERE id IN (-910001, -910002)", Integer.class));
-        assertEquals(1, jdbc.queryForObject("""
+            assertEquals(true, result.competitionNames().contains(name));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competition WHERE id = ?", Integer.class,
+                competitionId));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_history WHERE competition_id = ?",
+                Integer.class, competitionId));
+            // The competitor only it used goes; one another competition uses stays; so does the unused criterion go.
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competitor WHERE id = ?", Integer.class,
+                competitorId));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM competitor WHERE id = ?", Integer.class,
+                sharedCompetitor));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_criteria WHERE id = ?", Integer.class,
+                criterionId));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM personal_data WHERE id = ?", Integer.class,
+                personalDataId));
+            assertEquals(List.of(newRow), jdbc.queryForList(
+                "SELECT id FROM scoring_history_deleted WHERE id IN (?, ?)", Integer.class, oldRow, newRow));
+            assertEquals(1, purgeEventsNaming(name));
+        } finally {
+            data.cleanUp();
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void aCompetitionThatCantBePurgedStaysRestorableAndTheOthersGo() throws Exception {
+        CommittedPurgeData data = committedSetUpData();
+        // A row the purge doesn't know: a table a newer feature might add, pointing at the competition.
+        String blocker = "e2e_purge_blocker_" + competitionId;
+        try {
+            archive();
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            String otherName = unique("Purged");
+            int other = data.competition(fixture.competition(otherName));
+            jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);
+            jdbc.update("UPDATE competition SET archived_at = now(), deleted_at = now() - interval '91 days' WHERE id = ?",
+                other);
+            jdbc.execute("CREATE TABLE " + blocker + " (competition_id integer REFERENCES competition (id))");
+            jdbc.update("INSERT INTO " + blocker + " VALUES (?)", competitionId);
+
+            var result = purgeDeletedData.purge();
+
+            assertEquals(true, result.failedCompetitionIds().contains(competitionId));
+            assertEquals(true, result.competitionNames().contains(otherName));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competition WHERE id = ?", Integer.class, other));
+            assertEquals(1, purgeEventsNaming(otherName));
+            assertEquals(0, purgeEventsNaming(name));
+            // The failed one rolled back whole: its scores are there, it is listed and it can be restored.
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_history WHERE competition_id = ?",
+                Integer.class, competitionId));
+            mockMvc.perform(get("/v2/competition/deleted").param("size", "200"))
+                .andExpect(jsonPath("$.content[?(@.id == " + competitionId + ")].score_count").value(hasItem(1)));
+            mockMvc.perform(post("/v2/competition/{id}/restore", competitionId)).andExpect(status().isOk());
+        } finally {
+            jdbc.execute("DROP TABLE IF EXISTS " + blocker);
+            data.cleanUp();
+        }
+    }
+
+    /** What setUp committed, for {@link CommittedPurgeData#cleanUp()}. */
+    private CommittedPurgeData committedSetUpData() {
+        CommittedPurgeData data = new CommittedPurgeData(jdbc, purgeDeletedData);
+        data.competition(competitionId);
+        data.criterion(criterionId);
+        data.school(jdbc.queryForObject("""
+            SELECT pd.school_id FROM competitor c JOIN personal_data pd ON pd.id = c.personal_data_id WHERE c.id = ?""",
+            Integer.class, competitorId));
+        return data;
+    }
+
+    private int purgeEventsNaming(String competitionName) {
+        return jdbc.queryForObject("""
             SELECT COUNT(*) FROM audit_event WHERE action = 'DELETED_DATA_PURGED'
-              AND details ->> 'competition_names' LIKE ?""", Integer.class, "%" + name + "%"));
+              AND details -> 'competition_names' @> to_jsonb(ARRAY[?::text])""", Integer.class, competitionName);
     }
 }

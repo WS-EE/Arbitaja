@@ -35,12 +35,6 @@ public interface CompetitionRepositoryPort {
     /** API keys limited to the competition that still work (not revoked, not expired). */
     long countActiveApiKeys(@NonNull Integer id);
 
-    /**
-     * Deletes the competition with its competitor memberships, criterion links and the revoked or
-     * expired API keys limited to it.
-     */
-    void deleteById(@NonNull Integer id);
-
     Page<Competition> findPaged(String search, Pageable pageable);
 
     Page<Competition> findPaged(String search, String status, Pageable pageable);
@@ -71,6 +65,9 @@ public interface CompetitionRepositoryPort {
     /** Deleted competitions whose deletion is older than the cutoff: due for the purge. */
     List<Integer> findDeletedBefore(@NonNull Instant cutoff);
 
-    /** Removes a deleted competition's row and memberships for good; returns the competitors that were in it. */
+    /**
+     * Removes the competition's row and memberships for good, after scoring and PAM removed theirs (the purge, and
+     * deleting a competition without scores); returns the competitors that were in it.
+     */
     List<Integer> purge(@NonNull Integer id);
 }

@@ -17,6 +17,8 @@ import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCom
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionOrganizerLookupPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
+import com.arbitaja.backend.competition.core.port.out.purge.AccessDataPurgePort;
+import com.arbitaja.backend.competition.core.port.out.purge.ScoringDataPurgePort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitionPermissionGatewayPort;
 import java.util.Objects;
 import lombok.NonNull;
@@ -47,6 +49,8 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
     private final CompetitionPermissionGatewayPort permissionGateway;
     private final CompetitionAuditPort audit;
+    private final ScoringDataPurgePort scoringPurge;
+    private final AccessDataPurgePort accessPurge;
     private final DeletedDataRetention retention;
     private final Clock clock;
 
@@ -149,7 +153,24 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
         if (activeKeys > 0) {
             throw EntityInUseException.competitionHasActiveApiKeys(competition.getName(), activeKeys);
         }
-        competitionRepository.deleteById(id);
+        removeWithoutScores(competition);
+    }
+
+    /**
+     * Removes a competition without scores (deleted rows included) through the purge's own ports (spec 0041), so
+     * it removes exactly what the purge would: holds, checks, agents, scripts, target hosts and criterion links,
+     * then the dead keys and agent accounts, then the memberships and the row. The checks above leave no scores,
+     * role assignments or active keys for it to remove; a score recorded since the count rolls the delete back,
+     * because scores are never deleted with something else (decisions/0024.*).
+     */
+    private void removeWithoutScores(Competition competition) {
+        Integer id = competition.getId();
+        ScoringDataPurgePort.PurgedScoring scoring = scoringPurge.purgeCompetition(id);
+        if (scoring.scores() > 0) {
+            throw StateConflictException.scoresNotArchived(competition.getName());
+        }
+        accessPurge.purgeCompetition(id, scoring.agentUserIds());
+        competitionRepository.purge(id);
     }
 
     /**

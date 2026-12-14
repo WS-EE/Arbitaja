@@ -9,6 +9,7 @@ import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.competition.core.port.out.audit.CompetitionAuditPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitionPermissionGatewayPort;
 import org.junit.jupiter.api.BeforeEach;
+import com.arbitaja.backend.competition.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.exception.ValidationException;
 import com.arbitaja.backend.competition.core.domain.model.Competition;
@@ -19,8 +20,11 @@ import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCom
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionMembershipPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionOrganizerLookupPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
+import com.arbitaja.backend.competition.core.port.out.purge.AccessDataPurgePort;
+import com.arbitaja.backend.competition.core.port.out.purge.ScoringDataPurgePort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,6 +32,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -38,7 +43,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +70,12 @@ class ManageCompetitionServiceTest {
     @Mock
     private CompetitionAuditPort audit;
 
+    @Mock
+    private ScoringDataPurgePort scoringPurge;
+
+    @Mock
+    private AccessDataPurgePort accessPurge;
+
     private final Instant now = Instant.parse("2026-12-12T12:00:00Z");
 
     private ManageCompetitionService service;
@@ -70,7 +83,7 @@ class ManageCompetitionServiceTest {
     @BeforeEach
     void setUp() {
         service = new ManageCompetitionService(competitionRepository, organizerLookup, competitionMembership,
-            competitionCompetitorQuery, permissionGateway, audit, new DeletedDataRetention(90),
+            competitionCompetitorQuery, permissionGateway, audit, scoringPurge, accessPurge, new DeletedDataRetention(90),
             Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -223,10 +236,40 @@ class ManageCompetitionServiceTest {
     void deleteCompetitionDeletesWhenNoScoresRecorded() {
         when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
         when(competitionRepository.countScores(4)).thenReturn(0L);
+        when(scoringPurge.purgeCompetition(4))
+            .thenReturn(new ScoringDataPurgePort.PurgedScoring(0, List.of(5), List.of(77)));
 
         service.deleteCompetition(4, "admin");
 
-        verify(competitionRepository).deleteById(4);
+        // Spec 0041: the same removal as the purge, scoring (holds included) before PAM before the row.
+        InOrder order = inOrder(scoringPurge, accessPurge, competitionRepository);
+        order.verify(scoringPurge).purgeCompetition(4);
+        order.verify(accessPurge).purgeCompetition(4, List.of(77));
+        order.verify(competitionRepository).purge(4);
+    }
+
+    @Test
+    void deleteCompetitionRefusesAScoreRecordedSinceTheCount() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
+        when(competitionRepository.countScores(4)).thenReturn(0L);
+        when(scoringPurge.purgeCompetition(4))
+            .thenReturn(new ScoringDataPurgePort.PurgedScoring(1, List.of(), List.of()));
+
+        // the exception rolls back the scoring purge's delete
+        assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, "admin"));
+        verifyNoInteractions(accessPurge);
+        verify(competitionRepository, never()).purge(anyInt());
+    }
+
+    @Test
+    void deleteCompetitionWithoutScoresRefusesRoleAssignmentsAndRemovesNothing() {
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
+        when(competitionRepository.countScores(4)).thenReturn(0L);
+        when(competitionRepository.countRoleAssignments(4)).thenReturn(2L);
+
+        assertThrows(EntityInUseException.class, () -> service.deleteCompetition(4, "admin"));
+        verifyNoInteractions(scoringPurge, accessPurge);
+        verify(competitionRepository, never()).purge(anyInt());
     }
 
     @Test
@@ -237,7 +280,7 @@ class ManageCompetitionServiceTest {
         var ex = assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, "admin"));
 
         assertEquals("Competition 'Scored Cup' has recorded scores. Archive it first.", ex.getMessage());
-        verify(competitionRepository, never()).deleteById(anyInt());
+        verify(competitionRepository, never()).purge(anyInt());
         verify(competitionRepository, never()).markDeleted(anyInt(), any(), any());
     }
 
@@ -261,7 +304,7 @@ class ManageCompetitionServiceTest {
         service.deleteCompetition(4, "admin");
 
         verify(competitionRepository).markDeleted(4, 1, now);
-        verify(competitionRepository, never()).deleteById(anyInt());
+        verify(competitionRepository, never()).purge(anyInt());
         verify(audit).record(eq(CompetitionAuditAction.COMPETITION_DELETED), eq(4), argThat(details ->
             Long.valueOf(3).equals(details.get("score_count"))
                 && "2027-03-12T12:00:00Z".equals(details.get("purge_date"))));
@@ -272,7 +315,7 @@ class ManageCompetitionServiceTest {
         when(competitionRepository.findById(404)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404, "admin"));
-        verify(competitionRepository, never()).deleteById(anyInt());
+        verify(competitionRepository, never()).purge(anyInt());
     }
 
     @Test

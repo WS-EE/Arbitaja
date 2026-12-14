@@ -1,6 +1,6 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-12
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-14
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
@@ -91,7 +91,7 @@ When the app shows "An unexpected error occurred", the backend log has the real 
 
 Deleting a competition that has scores, or deleting scores, doesn't remove them at once (spec 0024, `decisions/0027.*`). Deleted score rows wait in `scoring_history_deleted` and can be restored on the competition's **Score history** tab; a deleted competition waits under **Admin → Competitions → Deleted** with everything it had. Rules and permissions are in [../admin/deleting-things.md](../admin/deleting-things.md).
 
-Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend removes for good what was deleted more than `DELETED_DATA_RETENTION_DAYS` days ago (default 90, [configuration.md](configuration.md#optional-backend-settings)): the deleted score rows, and each deleted competition with its scores, checks, scoring agents and their accounts and keys, role assignments, and the competitors and criteria no other competition uses. Every purge is in the audit log (`DELETED_DATA_PURGED`). A failed run is logged and tried again the next day.
+Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend removes for good what was deleted more than `DELETED_DATA_RETENTION_DAYS` days ago (default 90, [configuration.md](configuration.md#optional-backend-settings)): the deleted score rows, and each deleted competition with its scores, checks, scoring agents and their accounts and keys, role assignments, and the competitors and criteria no other competition uses. Each competition is purged on its own, with its own audit log entry (`DELETED_DATA_PURGED`, naming it); then the unused competitors and criteria and the old deleted score rows go, with one more entry. A competition that can't be purged is logged at ERROR (`Could not purge deleted competition <id>`, with the cause) and changes nothing: it stays deleted and restorable, the others are purged, and the next day's run tries it again. A run that fails as a whole is logged and tried again the next day.
 
 - **Backups keep deleted data.** A `pg_dump` taken before the purge still holds it; restoring that dump brings it back, and the next purge removes it again if it is still old enough.
 - **To remove something sooner**, lower `DELETED_DATA_RETENTION_DAYS` and restart the backend; the next daily run uses the new value. There is no button to purge at once.

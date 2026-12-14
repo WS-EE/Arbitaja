@@ -64,7 +64,7 @@ Backend (from `app/backend`):
 ./mvnw verify    # also controller and end-to-end tests; the end-to-end tests need PostgreSQL
 ```
 
-The end-to-end tests make their own data and roll it back, so they pass against any migrated test database. Never point them at a database whose data you need.
+The end-to-end tests make their own data and roll it back, so they pass against any migrated test database. The tests that run the purge are the exception: they commit their data and remove it afterwards, and the purge they run removes every competition in the database that was deleted longer ago than the retention. Never point them at a database whose data you need.
 
 Frontend (from `app/frontend`):
 

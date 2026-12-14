@@ -135,7 +135,7 @@ const describe = (event: AuditEventResponse): string => {
         case 'COMPETITION_DELETED':
             return `${competition} (${detail(event, 'score_count')} scores, purged on ${detail(event, 'purge_date')})`;
         case 'DELETED_DATA_PURGED':
-            return detail(event, 'competition_names') || 'deleted scores';
+            return detail(event, 'competition_names') || 'deleted scores, unused competitors and criteria';
         case 'SCORING_AGENT_REGISTERED':
         case 'SCORING_AGENT_CHANGED':
         case 'SCORING_AGENT_KEY_RENEWED':

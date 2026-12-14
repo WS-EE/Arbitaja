@@ -9,7 +9,8 @@ import java.util.List;
 /**
  * The scoring module's part of the daily purge (spec 0024), called by the competition module's purge job in
  * order: first each deleted competition's scoring data, then the criteria nothing uses any more, then
- * deleted score rows past the retention. Runs in the caller's transaction.
+ * deleted score rows past the retention. Deleting a competition without scores calls
+ * {@link #purgeCompetition} too (spec 0041). Runs in the caller's transaction.
  */
 public interface PurgeScoringDataUseCase {
 

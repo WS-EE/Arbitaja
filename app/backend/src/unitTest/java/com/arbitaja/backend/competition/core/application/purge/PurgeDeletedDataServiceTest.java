@@ -29,14 +29,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Spec 0024: the daily purge removes only what is past the retention, scoring before PAM before the competition. */
+/**
+ * Spec 0024: the daily purge removes only what is past the retention, scoring before PAM before the competition.
+ * Spec 0041: each competition goes on its own, so one that fails doesn't keep the others. The steps run without
+ * their transactions here; the E2E tests cover those.
+ */
 @ExtendWith(MockitoExtension.class)
 class PurgeDeletedDataServiceTest {
 
@@ -53,8 +59,10 @@ class PurgeDeletedDataServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PurgeDeletedDataService(competitionRepository, competitorRepository, scoringPurge, accessPurge,
-            audit, new DeletedDataRetention(90), Clock.fixed(NOW, ZoneOffset.UTC));
+        PurgeDeletedDataSteps steps = new PurgeDeletedDataSteps(competitionRepository, competitorRepository,
+            scoringPurge, accessPurge, audit);
+        service = new PurgeDeletedDataService(competitionRepository, steps, new DeletedDataRetention(90),
+            Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -99,8 +107,41 @@ class PurgeDeletedDataServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> details = ArgumentCaptor.forClass(Map.class);
-        verify(audit).record(eq(CompetitionAuditAction.DELETED_DATA_PURGED), eq(null), details.capture());
-        assertEquals(9L, details.getValue().get("deleted_score_row_count"));
-        assertEquals(90, details.getValue().get("retention_days"));
+        verify(audit, times(2)).record(eq(CompetitionAuditAction.DELETED_DATA_PURGED), eq(null), details.capture());
+        assertEquals(List.of("Noor meister 2025"), details.getAllValues().get(0).get("competition_names"));
+        assertEquals(40L, details.getAllValues().get(0).get("score_count"));
+        assertEquals(9L, details.getAllValues().get(1).get("deleted_score_row_count"));
+        assertEquals(1L, details.getAllValues().get(1).get("competitor_count"));
+        assertEquals(90, details.getAllValues().get(1).get("retention_days"));
+    }
+
+    @Test
+    void oneCompetitionThatFailsDoesNotKeepTheOthers() {
+        when(competitionRepository.findDeletedBefore(CUTOFF)).thenReturn(List.of(12, 13, 14));
+        for (int id : List.of(12, 13, 14)) {
+            when(competitionRepository.findDeletedById(id))
+                .thenReturn(Optional.of(Competition.builder().id(id).name("Cup " + id).build()));
+        }
+        when(scoringPurge.purgeCompetition(12))
+            .thenReturn(new ScoringDataPurgePort.PurgedScoring(1, List.of(), List.of()));
+        when(scoringPurge.purgeCompetition(13)).thenThrow(new IllegalStateException("a row the purge doesn't know"));
+        when(scoringPurge.purgeCompetition(14))
+            .thenReturn(new ScoringDataPurgePort.PurgedScoring(2, List.of(), List.of()));
+        when(competitionRepository.purge(anyInt())).thenReturn(List.of());
+
+        PurgeResult result = service.purge();
+
+        assertEquals(List.of("Cup 12", "Cup 14"), result.competitionNames());
+        assertEquals(List.of(13), result.failedCompetitionIds());
+        assertEquals(3, result.scores());
+        verify(competitionRepository, never()).purge(13);
+        verify(accessPurge, never()).purgeCompetition(eq(13), any());
+        // one event per purged competition, none for the failed one, none for empty leftovers
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> details = ArgumentCaptor.forClass(Map.class);
+        verify(audit, times(2)).record(eq(CompetitionAuditAction.DELETED_DATA_PURGED), eq(null), details.capture());
+        assertEquals(List.of(List.of("Cup 12"), List.of("Cup 14")),
+            details.getAllValues().stream().map(d -> d.get("competition_names")).toList());
+        verify(scoringPurge).purgeDeletedScoresBefore(CUTOFF);
     }
 }
