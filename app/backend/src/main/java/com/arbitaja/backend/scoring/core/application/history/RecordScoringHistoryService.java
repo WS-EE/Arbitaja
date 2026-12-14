@@ -29,9 +29,9 @@ import java.util.Map;
  *
  * <p>With a personal API key it checks the key first: its competition limit, and RECORD_SCORING_RESULTS for
  * its user in the competition (CheckAccess). Both paths then check, through {@link ScoreRecordingRules},
- * that the competition exists and isn't archived, that the criterion exists and is part of the
- * competition, the points are within the criterion's bounds, that the competitor is enrolled, and that
- * the competition is active. A score for a checked criterion holds it (spec 0023).</p>
+ * that the competition exists and isn't archived, and that its scores aren't published (decisions/0041.*);
+ * that the criterion exists and is part of the competition, the points are within the criterion's bounds
+ * and the competitor is enrolled; and that the competition is active. A score for a checked criterion holds it (spec 0023).</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -84,6 +84,10 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
         if (competition.isArchived()) {
             // Keys limited to an archived competition are blocked, not revoked (spec 0024).
             throw new StateConflictException("Competition is archived");
+        }
+        if (competition.isScorePublished()) {
+            // Published scores refuse every new score, as they refuse agent outcomes (decisions/0041.*).
+            throw StateConflictException.scoresPublished(competition.getName());
         }
         Instant now = Instant.now(clock);
         ScoreRecordingRules.PersonScore score = rules.personScore(competitionId, competitorId, criterionId, points,

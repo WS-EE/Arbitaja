@@ -36,7 +36,8 @@ public class ScoringHistoryControllerV2 {
     @Operation(summary = "Record a scoring result",
         description = "Records a new scoring history entry for a competitor, as the user of the personal API key. "
             + "401 without a valid key; 403 when the key's user lacks RECORD_SCORING_RESULTS in the competition or "
-            + "the key is limited to another competition.")
+            + "the key is limited to another competition; 409 when the competition is archived or its scores are "
+            + "published.")
     @Parameters({
         @Parameter(name = "X-API-KEY", description = "Your personal API key (arb_...)", required = true, in = ParameterIn.HEADER)
     })

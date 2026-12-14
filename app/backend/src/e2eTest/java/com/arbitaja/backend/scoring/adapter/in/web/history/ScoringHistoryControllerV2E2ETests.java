@@ -128,4 +128,38 @@ class ScoringHistoryControllerV2E2ETests extends ScoringWebE2EBase {
                 .content(objectMapper.writeValueAsString(request)))
             .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void recordScoreWhilePublishedReturnsConflict() throws Exception {
+        Integer criterionId = createCriterionLinkedToCompetition(competitionId, 50.0);
+        jdbc.update("UPDATE competition SET publish_scores = true WHERE id = ?", competitionId);
+        String name = jdbc.queryForObject("SELECT name FROM competition WHERE id = ?", String.class, competitionId);
+
+        mockMvc.perform(post("/v2/scoring/history")
+                .header(API_KEY_HEADER, apiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new AddScoringHistoryRequest(
+                    competitionId, competitorId, criterionId, 10.0))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("Scores of competition '" + name
+                + "' are published. Turn off Publish Scores before changing scores."));
+
+        Integer rows = jdbc.queryForObject(
+            "SELECT count(*) FROM scoring_history WHERE competition_id = ?", Integer.class, competitionId);
+        org.junit.jupiter.api.Assertions.assertEquals(0, rows);
+    }
+
+    @Test
+    void recordScoreInArchivedCompetitionKeepsArchivedMessage() throws Exception {
+        Integer criterionId = createCriterionLinkedToCompetition(competitionId, 50.0);
+        jdbc.update("UPDATE competition SET publish_scores = true, archived_at = now() WHERE id = ?", competitionId);
+
+        mockMvc.perform(post("/v2/scoring/history")
+                .header(API_KEY_HEADER, apiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new AddScoringHistoryRequest(
+                    competitionId, competitorId, criterionId, 10.0))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("Competition is archived"));
+    }
 }

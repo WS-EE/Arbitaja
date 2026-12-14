@@ -1,6 +1,6 @@
 # Recording points from external tools
 
-Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringExceptionHandler`, `PersonScoreHolds` · Checked against code: 2026-12-12
+Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringCompetition.isScorePublished`, `ScoringExceptionHandler`, `PersonScoreHolds` · Checked against code: 2026-12-14
 
 Outside tools such as curl, Ansible and test scripts use this endpoint, so the request and response shapes below are a contract. Changing them breaks those tools.
 
@@ -105,6 +105,7 @@ graph TB
 | `400 Bad Request` | the points are below 0, for a criterion without a total | `Points given can't be negative` |
 | `400 Bad Request` | the competition isn't running (see below) | `Competition is not active` |
 | `409 Conflict` | the competition is archived; the key stays, but is refused there | `Competition is archived` |
+| `409 Conflict` | the competition's scores are published, even before its end time ([decision 0041](../../.ai/decisions/0041.accepted.published-scores-refuse-every-new-score.md)) | `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` |
 | `404 Not Found` | an ID doesn't exist | `Competition not found with id: <id>`, `Scoring criterion not found with id: <id>` or `Competitor not found with id: <id>` |
 | `404 Not Found` | the criterion isn't part of that competition | `Scoring criterion <id> is not part of competition <id>` |
 | `404 Not Found` | the competitor isn't in that competition | `Competitor <id> is not assigned to competition <id>` |
@@ -114,7 +115,7 @@ graph TB
 
 **Only the competition's criteria count.** A score is accepted only for a criterion linked to the competition. If a criterion is unlinked later, its scores stay in the history but no longer count, on the chart or in the table; linking it again brings them back.
 
-**When a competition is running.** It is running from its start time to its end time, both included, by the server's clock. Before the start or after the end, every request gets `400 Competition is not active`. Scripts that run late can't backfill scores. A competition whose scores are published normally has ended; scores sent after the end are refused anyway.
+**When a competition is running.** It is running from its start time to its end time, both included, by the server's clock. Before the start or after the end, every request gets `400 Competition is not active`. Scripts that run late can't backfill scores. Once its scores are published, every request gets `409` until someone who can edit the competition turns Publish Scores off, even while the competition is still running.
 
 **Criteria with an automatic check.** A score you send for a criterion that a scoring agent checks **holds** it for that competitor: the agent's later outcomes record nothing there, until a judge chooses **Release to agent** on the competition page ([../judge/recording-points.md](../judge/recording-points.md#automatic-checks), [decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)). The request and response don't change.
 

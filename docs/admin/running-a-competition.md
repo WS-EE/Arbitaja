@@ -39,7 +39,7 @@ Choose **Admin → Competitions → new** and fill in:
 | Name | shown everywhere |
 | Start Time, End Time | the competition is **running** from start to end, both included. Points can only be recorded while it is running. Both are required, and the end must be after the start. |
 | Public Score Update Time (`score_showtime`) | the public score chart stops updating at this time, until the scores are published. Admins keep seeing updates until the end time. Typically this is set a little before the end, so the final standings stay hidden until the ceremony. It must be between the start and the end time (equal to the end means nothing is hidden). The form requires it; through the API it may be left empty, and the public chart then runs to the end time. |
-| Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results, and everyone's chart runs to the end time: publishing lifts the show-time freeze. Turn it on after the ceremony. Admins can always see everything. |
+| Publish Scores (`publish_scores`) | when on, logged-in users can see the per-criterion results, and everyone's chart runs to the end time: publishing lifts the show-time freeze. Turn it on after the ceremony. It also stops new scores, from people and from agents, until it is turned off ([decision 0041](../../.ai/decisions/0041.accepted.published-scores-refuse-every-new-score.md)), so turning it on before the end time ends scoring early. Admins can always see everything. |
 | Organizer | the user responsible for the competition, shown as its contact. The name alone grants no rights. Tick **Make this person the organiser** (shown with `ASSIGN_ROLES`) to also give them the `organiser` role in this competition when you save. |
 
 The server checks these times on every save, also when an organiser edits a competition through the API, and refuses bad ones with `400` ([../troubleshooting.md](../troubleshooting.md)). A competition saved with bad times before this check keeps working until someone saves it again.
@@ -74,7 +74,7 @@ Someone who competes in the competition can't be given either role there, and ne
 
 Points are recorded as **scoring history**. Each record holds the points for one competitor on one criterion at one moment. A criterion's current score is the **latest** record, not a sum, so recording a new value for the same competitor and criterion replaces the old one.
 
-Points come in three ways, all while the competition is running:
+Points come in three ways, all while the competition is running and its scores aren't published:
 
 - **With a personal API key**, from automation or by hand with curl: `POST /api/v2/scoring/history` ([../app/add_history.md](../app/add_history.md)). Give judges the `judge` role in the competition (or the global `scorer` role) so they can create their own keys, limited to that competition; for check scripts, create a script account (see [users-roles-permissions.md](users-roles-permissions.md)).
 - **With the Add score form** on the competition page, **Score history** tab (`RECORD_SCORING_RESULTS`).
@@ -111,7 +111,7 @@ A pass gives the criterion's total points, a fail 0, and an **error** (the agent
 
 **Judges** can Set points over a check and later Release it back to the agent, on the competition page's Checks tab ([../judge/recording-points.md](../judge/recording-points.md)).
 
-**Agents keep marking after the end time**, for final marking on machines competitors can no longer reach. Cut competitors' access at the end time, then **Close agent scoring** on the competition admin page's Agents tab once the final round has run; the Agents tab and the competition page's Checks tab remind you while it is open after the end. It can be reopened ([decision 0028](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md)). **Publishing the scores stops agent scoring** too: outcomes are then stored but record nothing, and the competition form warns about this while agent scoring is open.
+**Agents keep marking after the end time**, for final marking on machines competitors can no longer reach. Cut competitors' access at the end time, then **Close agent scoring** on the competition admin page's Agents tab once the final round has run; the Agents tab and the competition page's Checks tab remind you while it is open after the end. It can be reopened ([decision 0028](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md)). **Publishing the scores stops agent scoring** too, as it stops scores from people: outcomes are then stored but record nothing, and the competition form warns about this while agent scoring is open.
 
 ### Writing check scripts
 
@@ -233,6 +233,7 @@ graph TB
     Purged["❌ Purged<br/>gone for good"]
 
     Running -->|"end time"| Ended
+    Running -->|"Publish Scores on (early)"| Published
     Ended -->|"Publish Scores on"| Published
     Published -->|"Publish Scores off"| Ended
     Published -->|"Archive"| Archived

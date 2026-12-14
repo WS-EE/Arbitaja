@@ -13,7 +13,7 @@ Points reach Arbitaja in three ways:
 Scores you record are recorded as yours. Things to know:
 
 - **Send the full score, not a difference.** The latest value for a competitor and criterion **replaces** the previous one. To award 7 out of 10 after an earlier 5, send `7`, not `2`.
-- **Only while the competition runs.** Scores are accepted only between its start and end time. Automatic checks are the exception (see below).
+- **Only while the competition runs.** Scores are accepted only between its start and end time, and not while its scores are published. Automatic checks are the exception (see below).
 - **Limits.** Points can't exceed the criterion's total points.
 - Nobody can record, correct or see unpublished results in a competition they compete in, whatever their roles.
 
@@ -27,7 +27,7 @@ The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins
 - **Correct** (`EDIT_SCORING_HISTORY`; judges and admins) adds a correction with the new points. It keeps the original score time, so the chart's step stays in place, and the old row stays in the history, replaced. Correcting the same row twice answers `This score was corrected meanwhile. Reload and try again.`
 - **Delete** and **Delete all matching** (`DELETE_SCORING_RESULTS`; admins) remove a score with its corrections, or every score the filters match, after typing the competition's name. **Delete all matching** deletes the scores its summary counted: changing a filter closes the summary, so open it again. Deleted scores can be restored with **Show deleted** → **Restore** until the purge.
 - **Score changes** (linked from the tab) lists every correction, delete and restore: old and new points, who and when.
-- Once the scores are **published** nothing can be added, corrected or deleted: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` An archived competition can't change at all.
+- Once the scores are **published** nothing can be added (Add score or the API, also before the end time), corrected or deleted: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` An archived competition can't change at all.
 
 ## Automatic checks
 

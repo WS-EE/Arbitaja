@@ -87,3 +87,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0038 | The Server Built-in Agent is in every competition, but never becomes the default agent by itself | accepted |
 | 0039 | You can't change your own email while it makes you a competitor | accepted |
 | 0040 | Acting on another user's account, roles or keys needs every permission they would lose | accepted |
+| 0041 | Published scores refuse every new score, from people as from agents | accepted |

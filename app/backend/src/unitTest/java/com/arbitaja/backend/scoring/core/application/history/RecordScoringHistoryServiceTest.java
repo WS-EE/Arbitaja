@@ -4,6 +4,7 @@ import com.arbitaja.backend.scoring.core.application.check.PersonScoreHolds;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringPermissionCode;
 import com.arbitaja.backend.scoring.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.scoring.core.domain.exception.ForbiddenException;
+import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
 import com.arbitaja.backend.scoring.core.domain.exception.ValidationException;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetitor;
@@ -246,5 +247,47 @@ class RecordScoringHistoryServiceTest {
         when(competitorLookup.isCompetitorInCompetition(1, 2)).thenReturn(true);
 
         assertThrows(ValidationException.class, () -> service.recordScore(command(5.0)));
+    }
+
+    private ScoringCompetition publishedCompetition() {
+        return ScoringCompetition.builder()
+            .id(1)
+            .name("Final")
+            .startTime(Timestamp.from(fixedNow.minusSeconds(3600)))
+            .endTime(Timestamp.from(fixedNow.plusSeconds(3600)))
+            .publishScores(true)
+            .build();
+    }
+
+    @Test
+    void recordScoreRefusesPublishedScores() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(publishedCompetition()));
+
+        StateConflictException ex = assertThrows(StateConflictException.class, () -> service.recordScore(command(5.0)));
+        assertEquals("Scores of competition 'Final' are published. Turn off Publish Scores before changing scores.",
+            ex.getMessage());
+        verify(scoringCriterionRepository, never()).findById(any());
+        verify(scoringHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void recordScoreInAppRefusesPublishedScores() {
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(publishedCompetition()));
+        when(userLookup.findUserId("judge")).thenReturn(Optional.of(7));
+
+        assertThrows(StateConflictException.class, () -> service.recordScoreInApp(
+            new RecordScoringHistoryUseCase.AddScoreInAppCommand(1, 2, 3, 5.0, null, "judge")));
+        verify(scoringHistoryRepository, never()).save(any());
+        verify(audit, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void recordScoreInArchivedCompetitionKeepsArchivedMessage() {
+        ScoringCompetition archived = ScoringCompetition.builder()
+            .id(1).name("Final").publishScores(true).archivedAt(fixedNow).build();
+        when(competitionLookup.findById(1)).thenReturn(Optional.of(archived));
+
+        StateConflictException ex = assertThrows(StateConflictException.class, () -> service.recordScore(command(5.0)));
+        assertEquals("Competition is archived", ex.getMessage());
     }
 }
