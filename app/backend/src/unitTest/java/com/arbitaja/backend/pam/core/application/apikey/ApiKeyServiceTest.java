@@ -132,6 +132,55 @@ class ApiKeyServiceTest {
             new ManageApiKeysUseCase.CreateApiKeyCommand("k", null, null)));
     }
 
+    private ApiKey keyOfScorer(Integer competitionId) {
+        return ApiKey.builder().id(9).userId(7).ownerUsername("scorer1").name("k").keyPrefix("arb_abc")
+            .competitionId(competitionId).expiresAt(NOW.plusSeconds(60)).build();
+    }
+
+    @Test
+    void adminCannotRevokeAKeyOfAUserWithMorePermissionsInItsScope() {
+        when(currentActor.require()).thenReturn(ADMIN);
+        when(userRepository.findById(7)).thenReturn(Optional.of(User.builder().id(7).username("scorer1").saltedPassword("x").build()));
+        when(apiKeys.findById(9)).thenReturn(Optional.of(keyOfScorer(12)));
+        when(permissionRepository.findEffectivePermissionKeys(7, 12))
+            .thenReturn(Set.of("RECORD_SCORING_RESULTS", "MANAGE_ROLES"));
+        when(permissionRepository.findEffectivePermissionKeys(1, 12))
+            .thenReturn(Set.of("RECORD_SCORING_RESULTS", "MANAGE_API_KEYS"));
+
+        ForbiddenException e = assertThrows(ForbiddenException.class, () -> service.revokeKey(7, 9));
+
+        assertEquals("You can't revoke a key of 'scorer1': it gives permissions you don't hold yourself (MANAGE_ROLES)",
+            e.getMessage());
+        verify(apiKeys, never()).revoke(any(), any());
+        verify(auditTrail, never()).record(any());
+    }
+
+    @Test
+    void adminRevokesAKeyOfAUserWhoseKeysTheyHold() {
+        when(currentActor.require()).thenReturn(ADMIN);
+        when(userRepository.findById(7)).thenReturn(Optional.of(User.builder().id(7).username("scorer1").saltedPassword("x").build()));
+        when(apiKeys.findById(9)).thenReturn(Optional.of(keyOfScorer(null)));
+        when(permissionRepository.findEffectivePermissionKeys(7, null)).thenReturn(Set.of("RECORD_SCORING_RESULTS"));
+        when(permissionRepository.findEffectivePermissionKeys(1, null))
+            .thenReturn(Set.of("RECORD_SCORING_RESULTS", "MANAGE_API_KEYS"));
+
+        service.revokeKey(7, 9);
+
+        verify(apiKeys).revoke(9, NOW);
+        verify(auditTrail).record(any());
+    }
+
+    @Test
+    void revokingYourOwnKeyNeedsNoEscalationCheck() {
+        when(currentActor.require()).thenReturn(SCORER);
+        when(apiKeys.findById(9)).thenReturn(Optional.of(keyOfScorer(12)));
+
+        service.revokeOwnKey(9);
+
+        verify(apiKeys).revoke(9, NOW);
+        verify(permissionRepository, never()).findEffectivePermissionKeys(any(), any());
+    }
+
     @Test
     void authenticatesActiveKeyAndMarksItUsed() {
         ApiKeySecret secret = ApiKeySecret.generate();

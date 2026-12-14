@@ -77,6 +77,13 @@ public class EntityInUseException extends DomainException {
         );
     }
 
+    /** Spec 0038: your own email makes you an unlinked competitor, so changing it would lift the conflict of interest. */
+    public static EntityInUseException ownEmailIsCompetitors(String competitorName, String competitionName) {
+        return new EntityInUseException("Your email is the email of competitor '" + competitorName + "' in '"
+            + competitionName + "'. Ask someone who manages competitors to link you to the competitor, or someone"
+            + " who manages users to change your email.");
+    }
+
     public static EntityInUseException lockOut() {
         return new EntityInUseException(
             "This change would leave no user who can both assign roles and manage roles (ASSIGN_ROLES and MANAGE_ROLES)."

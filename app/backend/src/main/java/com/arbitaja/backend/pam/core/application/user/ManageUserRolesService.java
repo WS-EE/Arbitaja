@@ -90,16 +90,18 @@ public class ManageUserRolesService implements ManageUserRolesUseCase {
             rules.assertNotSelf(actor, userId);
         }
         for (NewAssignment assignment : toAdd) {
-            Role role = assignment.role();
-            boolean scoped = assignment.competitionId() != null;
-            // What the assignment gives, the role's juniors included; a competition-scoped
-            // assignment gives only the scopable keys.
-            Set<String> given = scoped
-                ? permissionRepository.findScopableKeysOfRole(role.getId())
-                : permissionRepository.findEffectiveKeysOfRole(role.getId());
-            rules.assertActorHolds(actor, given,
-                "assign role '" + role.getName() + "'" + (scoped ? " in '" + assignment.competitionName() + "'" : ""),
+            rules.assertActorHolds(actor, keysGivenBy(assignment.role().getId(), assignment.competitionId()),
+                "assign role '" + assignment.role().getName() + "'" + in(assignment.competitionName()),
                 assignment.competitionId());
+        }
+        if (!actor.id().equals(userId)) {
+            // Taking an assignment from someone else needs what it gives, as adding it does (spec 0038).
+            for (RoleAssignment assignment : toRemove) {
+                rules.assertActorHolds(actor, keysGivenBy(assignment.roleId(), assignment.competitionId()),
+                    "remove role '" + assignment.roleName() + "'" + in(assignment.competitionName())
+                        + " from '" + user.getUsername() + "'",
+                    assignment.competitionId());
+            }
         }
 
         for (RoleAssignment assignment : toRemove) {
@@ -131,6 +133,20 @@ public class ManageUserRolesService implements ManageUserRolesUseCase {
 
         return userRepository.findById(userId)
             .orElseThrow(() -> EntityNotFoundException.user(userId));
+    }
+
+    /**
+     * What an assignment gives, the role's juniors included; a competition-scoped assignment gives only the
+     * scopable keys.
+     */
+    private Set<String> keysGivenBy(Integer roleId, Integer competitionId) {
+        return competitionId != null
+            ? permissionRepository.findScopableKeysOfRole(roleId)
+            : permissionRepository.findEffectiveKeysOfRole(roleId);
+    }
+
+    private static String in(String competitionName) {
+        return competitionName != null ? " in '" + competitionName + "'" : "";
     }
 
     /** The role exists and may be assigned in this scope, and the user doesn't compete there. */

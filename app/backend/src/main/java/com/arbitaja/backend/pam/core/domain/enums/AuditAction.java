@@ -60,5 +60,7 @@ public enum AuditAction {
     // spec 0036
     SIGNUP_DECLINED,
     // spec 0034
-    COMPETITOR_UNLINKED_FROM_USER
+    COMPETITOR_UNLINKED_FROM_USER,
+    // spec 0038
+    USER_EMAIL_CHANGED
 }

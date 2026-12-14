@@ -75,7 +75,7 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
 
     @Override
     public void revokeOwnKey(Integer keyId) {
-        revoke(currentActor.require().id(), keyId);
+        revoke(findKey(currentActor.require().id(), keyId));
     }
 
     @Override
@@ -102,8 +102,15 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
 
     @Override
     public void revokeKey(Integer userId, Integer keyId) {
-        requireUser(userId);
-        revoke(userId, keyId);
+        CurrentActor.Actor actor = currentActor.require();
+        User owner = requireUser(userId);
+        ApiKey key = findKey(userId, keyId);
+        if (!userId.equals(actor.id())) {
+            // No takeover (spec 0038): switching off someone's key needs what the key could do, as creating it does.
+            rules.assertActorHolds(actor, effectivePermissions.keysOf(userId, key.getCompetitionId()),
+                "revoke a key of '" + owner.getUsername() + "'", key.getCompetitionId());
+        }
+        revoke(key);
     }
 
     @Override
@@ -177,20 +184,23 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
         return new CreatedApiKey(saved, secret);
     }
 
-    private void revoke(Integer userId, Integer keyId) {
-        ApiKey key = apiKeys.findById(keyId)
-            .filter(k -> k.getUserId().equals(userId))
-            .orElseThrow(() -> EntityNotFoundException.apiKey(keyId));
+    private void revoke(ApiKey key) {
         if (key.getRevokedAt() != null) {
             return;
         }
-        apiKeys.revoke(keyId, Instant.now(clock));
+        apiKeys.revoke(key.getId(), Instant.now(clock));
         auditTrail.record(AuditEvent.builder()
             .action(AuditAction.API_KEY_REVOKED)
-            .targetUserId(userId)
+            .targetUserId(key.getUserId())
             .competitionId(key.getCompetitionId())
             .details(AuditEvent.details("username", key.getOwnerUsername(), "key_name", key.getName(),
                 "key_prefix", key.getKeyPrefix())));
+    }
+
+    private ApiKey findKey(Integer userId, Integer keyId) {
+        return apiKeys.findById(keyId)
+            .filter(k -> k.getUserId().equals(userId))
+            .orElseThrow(() -> EntityNotFoundException.apiKey(keyId));
     }
 
     /** The owner holds RECORD_SCORING_RESULTS in the key's scope (and doesn't compete there). */

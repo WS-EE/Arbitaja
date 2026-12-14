@@ -211,6 +211,37 @@ class ManageUserRolesServiceTest {
     }
 
     @Test
+    void refusesRemovingAnotherUsersRoleWhoseKeysTheActorLacks() {
+        when(currentActor.require()).thenReturn(ADMIN);
+        when(userRepository.findById(5)).thenReturn(Optional.of(alice));
+        when(userRoleRepository.findByUserId(5)).thenReturn(List.of(assignment(70, 2, "admin", null)));
+        when(permissionRepository.findEffectiveKeysOfRole(2)).thenReturn(Set.of("ASSIGN_ROLES", "MANAGE_USERS"));
+        when(permissionRepository.findEffectivePermissionKeys(1, null)).thenReturn(Set.of("ASSIGN_ROLES"));
+
+        ForbiddenException e = assertThrows(ForbiddenException.class, () -> service.overwriteUserRoles(5, List.of()));
+
+        assertEquals("You can't remove role 'admin' from 'alice': it gives permissions you don't hold yourself"
+            + " (MANAGE_USERS)", e.getMessage());
+        verify(userRoleRepository, never()).deleteById(anyInt());
+        verify(auditTrail, never()).record(any());
+    }
+
+    @Test
+    void removesAnotherUsersCompetitionRoleWhenTheActorHoldsItsKeysThere() {
+        when(currentActor.require()).thenReturn(ADMIN);
+        when(userRepository.findById(5)).thenReturn(Optional.of(alice));
+        when(userRoleRepository.findByUserId(5)).thenReturn(List.of(assignment(70, 4, "judge", 12)));
+        when(permissionRepository.findScopableKeysOfRole(4)).thenReturn(Set.of("RECORD_SCORING_RESULTS"));
+        when(permissionRepository.findEffectivePermissionKeys(1, 12)).thenReturn(Set.of("RECORD_SCORING_RESULTS"));
+        when(permissionRepository.countUsersHoldingAll(AccessAdministrationRules.LOCK_OUT_KEYS)).thenReturn(1L);
+
+        service.overwriteUserRoles(5, List.of());
+
+        verify(userRoleRepository).deleteById(70);
+        verify(permissionRepository, never()).findEffectiveKeysOfRole(anyInt());
+    }
+
+    @Test
     void keepsExistingAssignmentsWithoutChecks() {
         when(currentActor.require()).thenReturn(new CurrentActor.Actor(5, "alice"));
         when(userRepository.findById(5)).thenReturn(Optional.of(alice));

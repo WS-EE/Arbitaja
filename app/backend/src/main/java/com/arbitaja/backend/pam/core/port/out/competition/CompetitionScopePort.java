@@ -18,4 +18,14 @@ public interface CompetitionScopePort {
 
     /** The competitions the user's personal data competes in. */
     Set<Integer> competitionsWhereCompetitor(@NonNull Integer userId);
+
+    /**
+     * An unlinked competitor in a competition that isn't deleted whose email there is the user's current email
+     * (trimmed, case ignored): the email half of the conflict of interest (spec 0038).
+     */
+    Optional<UnlinkedCompetitor> findUnlinkedCompetitorWithEmailOf(@NonNull Integer userId);
+
+    /** A competitor that counts as the user only through the email, with the names for a message. */
+    record UnlinkedCompetitor(String displayName, String competitionName) {
+    }
 }

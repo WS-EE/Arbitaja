@@ -24,6 +24,7 @@ const actions: { value: Action; label: string }[] = [
     { value: 'USER_PASSWORD_CHANGED', label: 'Own password changed' },
     { value: 'USER_PASSWORD_RESET', label: 'Password reset by someone else' },
     { value: 'USER_RENAMED', label: 'User renamed' },
+    { value: 'USER_EMAIL_CHANGED', label: 'Email changed' },
     { value: 'COMPETITOR_LINKED_TO_USER', label: 'Competitor linked to user' },
     { value: 'API_KEY_CREATED', label: 'API key created' },
     { value: 'API_KEY_REVOKED', label: 'API key revoked' },
@@ -160,6 +161,8 @@ const describe = (event: AuditEventResponse): string => {
             const email = detail(event, 'email');
             return email ? `${user} (${email})` : user;
         }
+        case 'USER_EMAIL_CHANGED':
+            return `${user}: ${detail(event, 'old_email') || '—'} → ${detail(event, 'email') || '—'}`;
         default: return user;
     }
 };

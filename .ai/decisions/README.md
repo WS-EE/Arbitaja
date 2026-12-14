@@ -62,11 +62,11 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted (organiser part superseded by 0023) |
 | 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted (organiser part superseded by 0023) |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
-| 0016 | Changing another user's account needs every permission they hold | accepted |
+| 0016 | Changing another user's account needs every permission they hold | superseded by 0040 |
 | 0017 | Users and competitors are matched by personal data, with email as the guard | superseded by 0035 |
 | 0018 | A spec is marked done on the branch where it is finished | accepted |
 | 0019 | The backend assumes production, and limits logins per account and real client address | accepted |
-| 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted |
+| 0020 | API keys come in two kinds, personal score keys and agent keys, each on its own endpoints | accepted (revoking others' keys partly superseded by 0040) |
 | 0021 | Dependencies stay on free licences and current versions, with pinned images | accepted |
 | 0022 | Done and dropped specs, and superseded decisions, live in `inactive/` folders | accepted |
 | 0023 | Organisers run and view their competition but don't record, correct or delete scores | accepted |
@@ -85,3 +85,5 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0036 | Always-loaded agent docs stay small; reasons live in decision records | accepted |
 | 0037 | The Server Built-in Agent runs on the Arbitaja server, with SSH credentials entered in the browser and kept only on its volume | accepted |
 | 0038 | The Server Built-in Agent is in every competition, but never becomes the default agent by itself | accepted |
+| 0039 | You can't change your own email while it makes you a competitor | accepted |
+| 0040 | Acting on another user's account, roles or keys needs every permission they would lose | accepted |

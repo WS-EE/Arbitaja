@@ -16,6 +16,7 @@ import com.arbitaja.backend.pam.core.domain.model.PersonalData;
 import com.arbitaja.backend.pam.core.domain.model.School;
 import com.arbitaja.backend.pam.core.domain.model.User;
 import com.arbitaja.backend.pam.core.port.in.user.UpdateUserUseCase;
+import com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort;
 import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.apikey.ApiKeyRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -54,6 +56,7 @@ public class UpdateUserService implements UpdateUserUseCase {
     private final CurrentActor currentActor;
     private final SessionPermissions sessionPermissions;
     private final UserSessionsPort userSessions;
+    private final CompetitionScopePort competitionScope;
     private final DeletedDataRetention retention;
     private final Clock clock;
 
@@ -71,6 +74,14 @@ public class UpdateUserService implements UpdateUserUseCase {
         boolean self = actor.id().equals(user.getId());
         if (!self) {
             assertMayManage(actor, user, "change");
+        }
+        String oldEmail = user.getPersonalData() != null ? user.getPersonalData().getEmail() : null;
+        boolean emailChanged = !sameEmail(oldEmail, command.getEmail());
+        if (self && emailChanged) {
+            // Your email can make you a competitor (conflict of interest); you can't change your way out of it.
+            competitionScope.findUnlinkedCompetitorWithEmailOf(user.getId()).ifPresent(competitor -> {
+                throw EntityInUseException.ownEmailIsCompetitors(competitor.displayName(), competitor.competitionName());
+            });
         }
         String oldUsername = user.getUsername();
         if (!oldUsername.equals(command.getUsername())) {
@@ -115,6 +126,14 @@ public class UpdateUserService implements UpdateUserUseCase {
                 .action(command.getLoginEnabled() ? AuditAction.USER_LOGIN_ENABLED : AuditAction.USER_LOGIN_DISABLED)
                 .targetUserId(user.getId())
                 .details(AuditEvent.details("username", user.getUsername())));
+        }
+
+        if (emailChanged) {
+            auditTrail.record(AuditEvent.builder()
+                .action(AuditAction.USER_EMAIL_CHANGED)
+                .targetUserId(user.getId())
+                .details(AuditEvent.details("username", user.getUsername(), "old_email", oldEmail,
+                    "email", command.getEmail())));
         }
 
         boolean renamed = !oldUsername.equals(user.getUsername());
@@ -177,6 +196,15 @@ public class UpdateUserService implements UpdateUserUseCase {
             throw ForbiddenException.notAuthorizedToModifyUser();
         }
         rules.assertActorOutranks(actor, target.getId(), target.getUsername(), what);
+    }
+
+    /** Compared as the conflict of interest compares them: trimmed, case ignored. */
+    static boolean sameEmail(String a, String b) {
+        return normalized(a).equals(normalized(b));
+    }
+
+    private static String normalized(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private boolean holdsManageUsers(CurrentActor.Actor actor) {

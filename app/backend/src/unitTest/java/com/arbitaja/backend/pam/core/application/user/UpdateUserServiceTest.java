@@ -13,6 +13,8 @@ import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
 import com.arbitaja.backend.pam.core.port.out.session.UserSessionsPort;
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.port.out.competition.CompetitionScopePort;
+import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.personaldata.PersonalDataRepositoryPort;
 import com.arbitaja.backend.pam.core.port.out.school.SchoolRepositoryPort;
@@ -79,6 +81,9 @@ class UpdateUserServiceTest {
 
     @Mock
     private UserSessionsPort userSessions;
+
+    @Mock
+    private CompetitionScopePort competitionScope;
 
     @org.mockito.Spy
     private java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2026-12-13T10:00:00Z"), java.time.ZoneOffset.UTC);
@@ -213,6 +218,75 @@ class UpdateUserServiceTest {
         command.setLoginEnabled(false);
 
         assertThrows(ForbiddenException.class, () -> updateUserService.updateUserProfile(command));
+    }
+
+    // --- Email (spec 0038) ---
+
+    private static UpdateUserUseCase.UpdateUserCommand withEmail(int userId, String username, String email) {
+        UpdateUserUseCase.UpdateUserCommand command = profile(userId, username);
+        command.setEmail(email);
+        return command;
+    }
+
+    @Test
+    void yourOwnEmailCantChangeWhileItIsAnUnlinkedCompetitors() {
+        actingAs(ALICE, true);
+        when(userRepository.findById(2)).thenReturn(Optional.of(user(2, "alice")));
+        when(competitionScope.findUnlinkedCompetitorWithEmailOf(2))
+            .thenReturn(Optional.of(new CompetitionScopePort.UnlinkedCompetitor("Alice A", "Cooking 2026")));
+
+        EntityInUseException refused = assertThrows(EntityInUseException.class,
+            () -> updateUserService.updateUserProfile(withEmail(2, "alice", "new@example.com")));
+
+        assertEquals("Your email is the email of competitor 'Alice A' in 'Cooking 2026'. Ask someone who manages"
+            + " competitors to link you to the competitor, or someone who manages users to change your email.",
+            refused.getMessage());
+        verify(personalDataRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void yourOwnEmailChangesAndIsAuditedWhenNoCompetitorHasIt() {
+        actingAs(ALICE, false);
+        savesPassThrough(user(2, "alice"));
+
+        User result = updateUserService.updateUserProfile(withEmail(2, "alice", "new@example.com"));
+
+        assertEquals("new@example.com", result.getPersonalData().getEmail());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<AuditEvent.AuditEventBuilder> captor = ArgumentCaptor.forClass(AuditEvent.AuditEventBuilder.class);
+        verify(auditTrail).record(captor.capture());
+        AuditEvent event = captor.getValue().build();
+        assertEquals(AuditAction.USER_EMAIL_CHANGED, event.getAction());
+        assertEquals("old@example.com", event.getDetails().get("old_email"));
+        assertEquals("new@example.com", event.getDetails().get("email"));
+        assertEquals("alice", event.getDetails().get("username"));
+    }
+
+    @Test
+    void keepingYourEmailSavesTheOtherFieldsWithoutTheCompetitorLookup() {
+        actingAs(ALICE, false);
+        savesPassThrough(user(2, "alice"));
+        UpdateUserUseCase.UpdateUserCommand command = withEmail(2, "alice", " OLD@example.com ");
+        command.setFullName("New Name");
+
+        User result = updateUserService.updateUserProfile(command);
+
+        assertEquals("New Name", result.getPersonalData().getFullName());
+        verify(competitionScope, never()).findUnlinkedCompetitorWithEmailOf(any());
+        verify(auditTrail, never()).record(any());
+    }
+
+    @Test
+    void someoneWhoOutranksYouCanChangeYourEmail() {
+        actingAs(ADMIN, true);
+        savesPassThrough(user(7, "bob"));
+
+        updateUserService.updateUserProfile(withEmail(7, "bob", "bob@example.com"));
+
+        verify(rules).assertActorOutranks(ADMIN, 7, "bob", "change");
+        verify(competitionScope, never()).findUnlinkedCompetitorWithEmailOf(any());
+        assertEquals(List.of(AuditAction.USER_EMAIL_CHANGED), auditedActions());
     }
 
     // --- Password ---
