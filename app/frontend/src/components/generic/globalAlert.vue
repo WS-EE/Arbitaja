@@ -5,15 +5,18 @@ import { globalAlert } from '@/composables/useGlobalAlert'
 const visible = ref(false)
 let hideTimer: ReturnType<typeof setTimeout> | null = null
 
+// Immediate: an alert raised before the app mounted (main.ts loads the session first) shows once it does.
 watch(
   () => globalAlert.trigger,
-  () => {
+  (trigger) => {
+    if (trigger === 0) return
     if (hideTimer) clearTimeout(hideTimer)
     visible.value = true
     if (globalAlert.timeout !== 0) {
       hideTimer = setTimeout(() => { visible.value = false }, globalAlert.timeout)
     }
-  }
+  },
+  { immediate: true }
 )
 
 onBeforeUnmount(() => {

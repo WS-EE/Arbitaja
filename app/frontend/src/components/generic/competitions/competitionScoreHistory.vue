@@ -185,21 +185,33 @@ const deleteRow = async (row: ScoringHistoryRowResponse) => {
 
 // Delete all matching
 const summary = ref<HistorySummaryResponse | null>(null)
+// The filter the summary counted: the delete sends this one, never the filters as they are when confirming.
+const summaryFilter = ref<HistoryFilter | null>(null)
 const confirmName = ref('')
 const deleteReason = ref('')
+const closeSummary = () => {
+    summary.value = null
+    summaryFilter.value = null
+}
+// A changed filter matches other scores: the summary on screen no longer describes them.
+watch(filter, closeSummary)
 const startDeleteMatching = async () => {
-    const response = await apiClient.scoring.history.summary(props.competitionId, filter.value)
+    const counted = { ...filter.value }
+    const response = await apiClient.scoring.history.summary(props.competitionId, counted)
+    // The filter changed while counting: this summary describes scores no longer on screen.
+    if (JSON.stringify(counted) !== JSON.stringify(filter.value)) return
     if (!response.success) {
         showAlert("Couldn't count the matching scores.\n" + response.error.message, 'danger', 9000)
         return
     }
     summary.value = response.data
+    summaryFilter.value = counted
     confirmName.value = ''
     deleteReason.value = ''
 }
 const deleteMatching = async () => {
-    if (!summary.value) return
-    const response = await apiClient.scoring.history.deleteMatching(props.competitionId, filter.value, summary.value.count,
+    if (!summary.value || !summaryFilter.value) return
+    const response = await apiClient.scoring.history.deleteMatching(props.competitionId, summaryFilter.value, summary.value.count,
         reasonOf(deleteReason.value))
     if (!response.success) {
         showAlert("Couldn't delete the scores.\n" + response.error.message, 'danger', 9000)
@@ -207,7 +219,7 @@ const deleteMatching = async () => {
     }
     showAlert(`${response.data.matched} score(s) deleted, ${response.data.removed.length} row(s) with their corrections.`,
         'success', 9000)
-    summary.value = null
+    closeSummary()
     await changed()
 }
 
@@ -357,7 +369,7 @@ const loadedOutput = (id: number) => {
             <div class="mt-2 d-flex gap-2">
                 <button type="button" class="btn btn-sm btn-danger" :disabled="confirmName !== competition.name || summary.count === 0"
                         @click="deleteMatching">Delete</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" @click="summary = null">Cancel</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @click="closeSummary">Cancel</button>
             </div>
         </div>
 

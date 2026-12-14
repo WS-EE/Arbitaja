@@ -37,3 +37,25 @@ export const api = axios.create({
 })
 
 
+
+/** What the app does when the server answers 401: see `onUnauthorized`. */
+type UnauthorizedHandler = () => void
+let unauthorizedHandler: UnauthorizedHandler | null = null
+
+/**
+ * Registers what happens when a request gets 401 (`main.ts`): the session ended on the server (an admin reset the
+ * password, renamed the user or turned off their login, spec 0016) or it expired. A failed login is a 401 too, and is
+ * left to the login page, and a 401 from `/logout` (the session already ended) to the logout button. The request still fails as usual; `apiClient` turns it into `{ success: false }`.
+ */
+export const onUnauthorized = (handler: UnauthorizedHandler) => {
+  unauthorizedHandler = handler
+}
+
+api.interceptors.response.use(undefined, (error) => {
+  const url = axios.isAxiosError(error) ? error.config?.url ?? '' : ''
+  if (axios.isAxiosError(error) && error.response?.status === 401
+      && !url.endsWith('/login-user') && !url.endsWith('/logout')) {
+    unauthorizedHandler?.()
+  }
+  return Promise.reject(error)
+})

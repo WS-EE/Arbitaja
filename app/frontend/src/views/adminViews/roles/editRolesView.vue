@@ -37,17 +37,27 @@ const inheritedKeys = ref<string[]>([]);
 const isInheritedOnly = (permission: PermissionResponse) =>
   inheritedKeys.value.includes(permission.key) && !isSelected(permission.id);
 
+// Each save replaces what it covers (the details, every permission, every inherited role), so it is offered
+// only once that part has loaded: saving an empty form would remove everything.
+const roleLoaded = ref(false);
+const hierarchyLoaded = ref(false);
+
 const loadHierarchy = async () => {
   const hierarchy = await apiClient.roles.hierarchy(roleId);
-  if (hierarchy.success) {
+  if (!hierarchy.success) {
+    hierarchyLoaded.value = false;
+    showAlert(`Couldn't load the inherited roles, so they can't be changed now.\n${hierarchy.error.message}`, 'danger', 9000);
+  } else {
     selectedJuniorIds.value = hierarchy.data.juniors.map(r => r.id);
     seniors.value = hierarchy.data.seniors;
+    hierarchyLoaded.value = true;
   }
   const effective = await apiClient.roles.permissions(roleId, true);
   if (effective.success) inheritedKeys.value = effective.data.map(p => p.key);
 };
 
 const saveJuniors = async () => {
+  if (!hierarchyLoaded.value) return;
   const response = await apiClient.roles.setJuniors(roleId, selectedJuniorIds.value);
   if (!response.success) {
     showAlert(`Couldn't change the inherited roles.\n${response.error.message}`, 'danger', 9000);
@@ -92,6 +102,7 @@ onMounted(async () => {
     selectedPermissionIds.value = roleResponse.data.permissions
       .map(permKey => allPermissions.value.find(ap => ap.key === permKey)?.id)
       .filter((id): id is number => id !== undefined);
+    roleLoaded.value = true;
 
     const rolesResponse = await apiClient.roles.list({ size: 500 });
     if (rolesResponse.success) otherRoles.value = rolesResponse.data.content.filter(r => r.id !== roleId);
@@ -107,6 +118,7 @@ onMounted(async () => {
 });
 
 const saveRoleDetails = async () => {
+  if (!roleLoaded.value) return;
   const response = await apiClient.roles.update(roleId, {
     name: roleName.value,
     description: roleDescription.value || undefined,
@@ -120,6 +132,7 @@ const saveRoleDetails = async () => {
 };
 
 const savePermissions = async () => {
+  if (!roleLoaded.value) return;
   try {
     const response = await apiClient.roles.overwriteRolePermissions(roleId, { permissionIds: selectedPermissionIds.value });
     ensureOk(response)
@@ -150,7 +163,7 @@ const savePermissions = async () => {
       <div v-if="notAllowedSelected.length" class="form-text text-danger">
         A competition role can't hold {{ notAllowedSelected.join(', ') }}: remove them and save the permissions first.
       </div>
-      <button class="btn btn-primary mt-2" @click.prevent="saveRoleDetails">Save Name, Description and Scope</button>
+      <button class="btn btn-primary mt-2" :disabled="!roleLoaded" @click.prevent="saveRoleDetails">Save Name, Description and Scope</button>
     </div>
 
     <div class="mb-4">
@@ -187,7 +200,7 @@ const savePermissions = async () => {
       </div>
 
       <div class="mt-3">
-        <button class="btn btn-success" @click.prevent="savePermissions">Save Permissions</button>
+        <button class="btn btn-success" :disabled="!roleLoaded" @click.prevent="savePermissions">Save Permissions</button>
       </div>
     </div>
 
@@ -203,7 +216,7 @@ const savePermissions = async () => {
           <label class="form-check-label" :for="'junior-' + role.id">{{ role.name }}</label>
         </div>
       </div>
-      <button class="btn btn-success" @click.prevent="saveJuniors">Save Inherited Roles</button>
+      <button class="btn btn-success" :disabled="!hierarchyLoaded" @click.prevent="saveJuniors">Save Inherited Roles</button>
       <div v-if="seniors.length" class="text-muted small mt-2">
         Inherited by: {{ seniors.map(r => r.name).join(', ') }}
       </div>

@@ -59,17 +59,31 @@ const canSeeHistory = computed(() => userStore.hasPrivilege('VIEW_SCORING_HISTOR
 const canSeeChecks = computed(() => userStore.hasPrivilege('VIEW_SCORING_CHECKS', competitionId.value))
 // '' shows no tab; the tab buttons open and close them.
 const tab = ref<'' | 'history' | 'checks'>('')
-watch(competitionId, () => { tab.value = '' })
+// Auto refresh alerts once per failing streak; another competition starts afresh.
+let lastCompetitionFailed = false
+watch(competitionId, () => {
+    tab.value = ''
+    lastCompetitionFailed = false
+})
 
 // A score, a correction, a delete or a release changes the results: reload them.
 const onScoresChanged = () => { getResults() }
 
+// Auto refresh reloads the competition too: publishing or archiving elsewhere changes which score buttons apply.
+let competitionRequest = 0
 const getCompetition = async () => {
+    const request = ++competitionRequest
     const response = await apiClient.competitions.details(competitionId.value)
+    // A newer request has been sent meanwhile (a slow refresh, or another competition).
+    if (request !== competitionRequest) return
     if (!response.success) {
-        showAlert('Couldn\'t load the competition.\nError: ' + response.error.message, 'danger', 9000)
+        if (!lastCompetitionFailed) {
+            showAlert('Couldn\'t load the competition.\n' + response.error.message, 'danger', 9000)
+        }
+        lastCompetitionFailed = true
         return
     }
+    lastCompetitionFailed = false
     competition.value = response.data
 }
 
@@ -102,7 +116,8 @@ const load = async () => {
 // Reload when navigating to another competition (the component is reused for the same route).
 watch(competitionId, load, { immediate: true })
 
-useAutoRefresh(getResults, autoRefreshInterval, autoRefreshEnabled)
+const refresh = () => Promise.all([getCompetition(), getResults()])
+useAutoRefresh(refresh, autoRefreshInterval, autoRefreshEnabled)
 
 // Full screen for the chart or the table, for example on a projector at the venue (spec 0008).
 // Only the chosen card fills the screen, so the auto-refresh controls are hidden while refresh

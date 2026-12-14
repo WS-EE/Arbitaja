@@ -105,29 +105,40 @@ const scoringOpen = computed(() => !status.value?.agent_scoring_closed_at)
 const opened = ref<{ check: ScoringCheckResponse; competitor: CompetitorVariablesResponse } | null>(null)
 const pointsInput = ref<number | ''>('')
 const reasonInput = ref('')
+// The run on screen stays put while auto refresh loads newer ones: the judge decides from what they read, and
+// Set points sends that run's id, so the backend refuses (409) if a newer run arrived meanwhile (spec 0035).
+const shownRun = ref<CheckRunEntry | undefined>(undefined)
 const openCell = (check: ScoringCheckResponse, competitor: CompetitorVariablesResponse) => {
     opened.value = { check, competitor }
+    shownRun.value = runOf(check.id, competitor.competitor_id)
     // The score that counts, not what the agent measured; empty when there is none.
     pointsInput.value = scoreOf(check.criterion_id, competitor.competitor_id)?.points ?? ''
     reasonInput.value = ''
 }
-const openedRun = computed(() => opened.value ? runOf(opened.value.check.id, opened.value.competitor.competitor_id) : undefined)
+const latestRun = computed(() => opened.value ? runOf(opened.value.check.id, opened.value.competitor.competitor_id) : undefined)
+const newerRunArrived = computed(() => !!latestRun.value && latestRun.value.run_id !== shownRun.value?.run_id)
+const showLatestRun = () => { shownRun.value = latestRun.value }
 const openedHold = computed(() => opened.value ? holdOf(opened.value.check.criterion_id, opened.value.competitor.competitor_id) : undefined)
 const openedScore = computed(() => opened.value ? scoreOf(opened.value.check.criterion_id, opened.value.competitor.competitor_id) : undefined)
 
 const setPoints = async () => {
-    if (!opened.value || pointsInput.value === '') return
+    // Points decided without looking at the latest run: with no run on screen no run_id goes out, and the
+    // backend's 409 can't fire, so the client refuses instead.
+    if (!opened.value || pointsInput.value === '' || newerRunArrived.value) return
     const { check, competitor } = opened.value
     // The run on screen: the score keeps its output, and a newer run makes this a 409 (spec 0035).
     const response = await apiClient.scoring.checks.setPoints(props.competitionId, competitor.competitor_id,
-        check.criterion_id, Number(pointsInput.value), openedRun.value?.run_id, reasonInput.value.trim() || undefined)
+        check.criterion_id, Number(pointsInput.value), shownRun.value?.run_id, reasonInput.value.trim() || undefined)
     if (!response.success) {
         showAlert("Couldn't set the points.\n" + response.error.message, 'danger', 9000)
+        // A 409 means a newer run arrived: load it, so the panel offers it at once.
+        await loadRuns()
         return
     }
     showAlert('Points set. The agent leaves this criterion alone until it is released.', 'success', 6000)
     reasonInput.value = ''
     await loadRuns()
+    showLatestRun()
     emit('changed')
 }
 
@@ -143,6 +154,7 @@ const release = async () => {
         ? `Released: the latest run's ${response.data.recorded.points_given} points count now.`
         : 'Released to the agent.', 'success', 6000)
     await loadRuns()
+    showLatestRun()
     emit('changed')
 }
 </script>
@@ -229,19 +241,24 @@ const release = async () => {
                     </template>
                     <span v-else class="text-muted">Score: none yet</span>
                 </div>
-                <div v-if="openedRun" class="small mb-2">
-                    Latest run: {{ openedRun.outcome }}, {{ openedRun.points ?? 'no' }} points, started {{ formatDateTimeSeconds(openedRun.started_at) }},
-                    {{ openedRun.duration_ms ?? '?' }} ms
+                <div v-if="shownRun" class="small mb-2">
+                    {{ newerRunArrived ? 'Run' : 'Latest run' }}: {{ shownRun.outcome }}, {{ shownRun.points ?? 'no' }} points, started {{ formatDateTimeSeconds(shownRun.started_at) }},
+                    {{ shownRun.duration_ms ?? '?' }} ms
                 </div>
                 <div v-else class="small text-muted mb-2">No run yet.</div>
+                <div v-if="newerRunArrived" class="alert alert-info py-1 px-2 small d-flex align-items-center gap-2 mb-2">
+                    <span v-if="shownRun" class="me-auto">A newer run arrived. Setting points from this one is refused until you look at it.</span>
+                    <span v-else class="me-auto">A run arrived. Look at it before setting points.</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary" @click="showLatestRun">{{ shownRun ? 'Show the newer run' : 'Show the run' }}</button>
+                </div>
                 <div v-if="openedHold" class="small text-warning-emphasis mb-2">
                     Held by {{ openedHold.held_by ?? 'a judge' }} since {{ formatDateTimeSeconds(openedHold.held_at) }}: the agent's outcomes record nothing here.
                 </div>
-                <template v-if="openedRun">
+                <template v-if="shownRun">
                     <div class="fw-semibold small">Standard output</div>
-                    <pre class="border rounded p-2 small bg-body-tertiary run-output">{{ openedRun.stdout || '(empty)' }}</pre>
+                    <pre class="border rounded p-2 small bg-body-tertiary run-output">{{ shownRun.stdout || '(empty)' }}</pre>
                     <div class="fw-semibold small">Standard error</div>
-                    <pre class="border rounded p-2 small bg-body-tertiary run-output">{{ openedRun.stderr || '(empty)' }}</pre>
+                    <pre class="border rounded p-2 small bg-body-tertiary run-output">{{ shownRun.stderr || '(empty)' }}</pre>
                 </template>
                 <div v-if="canSetPoints" class="d-flex flex-wrap gap-2 align-items-end">
                     <div>
@@ -257,7 +274,7 @@ const release = async () => {
                         <input id="set-points-reason" v-model="reasonInput" type="text" maxlength="500"
                                class="form-control form-control-sm" />
                     </div>
-                    <button type="button" class="btn btn-sm btn-primary" @click="setPoints">Set points</button>
+                    <button type="button" class="btn btn-sm btn-primary" :disabled="newerRunArrived" @click="setPoints">Set points</button>
                     <button v-if="openedHold" type="button" class="btn btn-sm btn-outline-secondary" @click="release">
                         Release to agent
                     </button>

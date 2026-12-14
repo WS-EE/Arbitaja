@@ -51,6 +51,16 @@ export const useUserStore = defineStore('user', {
       this.switchableRoles = session.switchable_roles
       this.activeRoleIds = session.active_role_ids
     },
+    /**
+     * When the session's keys couldn't be loaded: keep who is logged in, but hold no keys rather than the
+     * profile's, which would show buttons the backend refuses and hide competition roles (fail closed).
+     */
+    clearSessionPermissions(): void {
+      this.permissions = []
+      this.competitionPermissions = {}
+      this.switchableRoles = []
+      this.activeRoleIds = []
+    },
     clearUserAuthorization(): void {
       this.id = 0
       this.username = undefined

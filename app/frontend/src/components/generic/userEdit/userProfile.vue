@@ -68,7 +68,17 @@ const getSchools = async() => {
     }
 }
 
+// Saving replaces every assignment: the editor is offered only once the roles and the user's current
+// assignments have loaded, or Save Roles would send an empty list and remove them all.
+// The failures are kept apart from "not loaded yet", so the note below doesn't show while they load.
+const rolesLoaded = ref(false);
+const assignmentsLoaded = ref(false);
+const rolesFailed = ref(false);
+const assignmentsFailed = ref(false);
+const canEditRoles = computed(() => canAssignRoles.value && rolesLoaded.value && assignmentsLoaded.value);
+
 const getRoles = async () => {
+    rolesLoaded.value = false;
     try {
         const response = await apiClient.roles.list({ size: 500 });
         ensureOk(response)
@@ -76,20 +86,29 @@ const getRoles = async () => {
         const competitionResponse = await apiClient.competitions.list({ size: 500 });
         ensureOk(competitionResponse)
         competitions.value = competitionResponse.data.content;
+        rolesLoaded.value = true;
     } catch (error) {
+        rolesFailed.value = true;
         showAlert('Couldn\'t load roles.\n' + errorMessage(error), 'danger', 9000);
     }
 };
 
 const getAssignments = async () => {
     const response = await apiClient.users.roles(props.user.id);
-    if (response.success) {
-        assignments.value = response.data;
-        selectedRoleIds.value = response.data.filter(a => a.competition_id == null).map(a => a.role_id);
-        scopedAssignments.value = response.data
-            .filter(a => a.competition_id != null)
-            .map(a => ({ role_id: a.role_id, competition_id: a.competition_id }));
+    if (!response.success) {
+        assignmentsLoaded.value = false;
+        assignmentsFailed.value = true;
+        showAlert((canAssignRoles.value ? 'Couldn\'t load the user\'s roles, so they can\'t be changed here.\n'
+            : 'Couldn\'t load the user\'s roles.\n') + response.error.message, 'danger', 9000);
+        return;
     }
+    assignments.value = response.data;
+    selectedRoleIds.value = response.data.filter(a => a.competition_id == null).map(a => a.role_id);
+    scopedAssignments.value = response.data
+        .filter(a => a.competition_id != null)
+        .map(a => ({ role_id: a.role_id, competition_id: a.competition_id }));
+    assignmentsLoaded.value = true;
+    assignmentsFailed.value = false;
 };
 
 const globalAssignments = computed(() => assignments.value.filter(a => a.competition_id == null));
@@ -126,6 +145,7 @@ const grantedBy = (roleId: number, competitionId?: number): string => {
 };
 
 const saveRoles = async () => {
+    if (!canEditRoles.value) return;
     try {
         const response = await apiClient.users.overwriteUserRoles(props.user.id, [
             ...selectedRoleIds.value.map(roleId => ({ role_id: roleId })),
@@ -340,7 +360,7 @@ import apiKeysCard from '@/components/generic/apiKeys/apiKeysCard.vue';
                     <div class="form-text">A competition role (judge, organiser) counts only in its competition.</div>
                 </div>
                 <div class="col">
-                    <div v-if="canAssignRoles">
+                    <div v-if="canEditRoles">
                         <div class="d-flex flex-wrap gap-2 mb-2">
                             <div
                                 v-for="role in globalRoles"
@@ -400,6 +420,10 @@ import apiKeysCard from '@/components/generic/apiKeys/apiKeysCard.vue';
                         </div>
                         <button @click.prevent="saveRoles" class="btn btn-sm btn-outline-primary">Save Roles</button>
                     </div>
+                    <div v-else-if="canAssignRoles && (rolesFailed || assignmentsFailed)" class="text-danger small">
+                        The roles couldn't be loaded, so they can't be changed here. Reload the page to try again.
+                    </div>
+                    <div v-else-if="canAssignRoles" class="text-muted small">Loading roles…</div>
                     <ul v-else-if="canSeeAssignments" class="list-group">
                         <li v-for="assignment in globalAssignments" :key="assignment.id" class="list-group-item disabled">
                             {{ assignment.role_name }}

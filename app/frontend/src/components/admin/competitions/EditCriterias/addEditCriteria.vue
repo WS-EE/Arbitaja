@@ -34,16 +34,22 @@ const props = defineProps({
     },
     criteria: {
         type: Object,
-        default: {
+        // A factory: a plain object default would be one object shared by every Add form.
+        default: () => ({
             name: '',
             description: '',
             total_points: '',
             is_manual: false,
-        }
+        })
     }
 })
-// Make the criteria from props
+// The form edits a copy, filled again each time the modal opens: closing it without saving leaves the list as it
+// was. The copy keeps the fields this form doesn't show (expected_result, visibility_level), which the update
+// replaces.
 const modalCriteria = ref();
+const resetForm = () => {
+    modalCriteria.value = { ...props.criteria }
+}
 
 const isLoading = ref(true)
 
@@ -94,13 +100,8 @@ const addEditCriteria = async(addEditCriteria: ScoringCriterionUpsertRequest, co
 }
 
 onMounted(() => {
-    try {
-        modalCriteria.value = props.criteria
-    } catch(error){
-        showAlert('Failed to get criteria info.\n' + errorMessage(error), 'danger', 9000)
-    } finally {
-        isLoading.value = false
-    }
+    resetForm()
+    isLoading.value = false
 })
 
 </script>
@@ -113,7 +114,7 @@ onMounted(() => {
         :class="addButtonDivClass"
         data-bs-toggle="modal"
         :data-bs-target="'#' + modalId"
-        
+        @click="resetForm"
     >
         {{ props.buttonName }}
     </button>
