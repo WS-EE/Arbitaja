@@ -60,6 +60,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `Competitor '…' is linked to user '…'. Change the user's profile instead.` | 409 | A linked competitor's name, email or school was changed; they are the user's. | Change them on the user's profile, or unlink the competitor first. |
 | `Competitor '…' is already linked to user '…'. Unlink it first.` | 409 | The competitor is linked to another user. | Unlink it, then link it to the right user. |
 | `Competitor '…' isn't linked to a user.` | 409 | Unlink was asked for a competitor with no link. | Nothing to do. |
+| `User '…' is the account of scoring agent '…' in '…': a competitor can't be linked to an agent` | 403 | The user is a scoring agent's account; as a competitor it would lose its right to record scores there. | Link the competitor to the person's own user. |
 | `You can't link a competitor to user '…': you need ASSIGN_ROLES` | 403 | Linking a competitor to a user takes rights away from that user. | Ask someone with `ASSIGN_ROLES`. |
 | `User not found with id: …` | 404 | A competitor was linked to a user that doesn't exist. | Pick the user again; they may have been deleted. |
 | `Scoring criterion … is not part of competition …` | 404 | The criterion isn't linked to that competition. | Check the criterion ID, or link it on the **Criteria** tab of the competition admin page. |

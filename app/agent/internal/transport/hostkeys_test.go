@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -273,5 +274,47 @@ func TestForgetRemovesOnlyTheNamedKey(t *testing.T) {
 	}
 	if removed, err := Forget(filepath.Join(t.TempDir(), "none"), forget, nil); removed != 0 || err != nil {
 		t.Errorf("missing file: %d %v", removed, err)
+	}
+}
+
+// Spec 0042: keys learned while Forget rewrites the file are kept, also by a HostKeys that a reload replaced.
+func TestForgetDoesNotLoseKeysLearnedMeanwhile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts-1")
+	gone := newKey(t)
+	os.WriteFile(path, []byte(line("10.0.0.1", gone)+"\n"), 0o600)
+	forget := ParseForget([]byte("10.0.0.1 " + ssh.FingerprintSHA256(gone) + "\n"))
+	keys, err := LoadHostKeys(path, AcceptNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const learned = 50
+	var wg sync.WaitGroup
+	for i := 0; i < learned; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if err := keys.Callback("")(fmt.Sprintf("10.1.0.%d:22", i), nil, newKey(t)); err != nil {
+				t.Errorf("learning: %v", err)
+			}
+		}(i)
+		if i%10 == 0 {
+			if _, err := Forget(path, forget, nil); err != nil {
+				t.Errorf("forget: %v", err)
+			}
+			// The forgotten key's line comes back each round, as a rebuilt machine would learn it again.
+			lock := fileLock(path)
+			lock.Lock()
+			f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+			f.WriteString(line("10.0.0.1", gone) + "\n")
+			f.Close()
+			lock.Unlock()
+		}
+	}
+	wg.Wait()
+	data, _ := os.ReadFile(path)
+	for i := 0; i < learned; i++ {
+		if !strings.Contains(string(data), fmt.Sprintf("10.1.0.%d ", i)) {
+			t.Fatalf("the key of 10.1.0.%d was lost:\n%s", i, data)
+		}
 	}
 }

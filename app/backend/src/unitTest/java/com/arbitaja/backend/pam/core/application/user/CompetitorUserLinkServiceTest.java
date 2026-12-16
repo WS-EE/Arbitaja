@@ -61,6 +61,28 @@ class CompetitorUserLinkServiceTest {
     }
 
     @Test
+    void agentAccountsAreNoPossibleUsers() {
+        User agent = User.builder().id(60).username("agent-1-builtin").saltedPassword("x")
+            .personalData(PersonalData.builder().id(600).fullName("Server Built-in Agent (Final)").email("").build()).build();
+        when(userRepository.findByFullNameIgnoreCase("Server Built-in Agent (Final)")).thenReturn(List.of(agent));
+        when(userRepository.findAgentOfAccount(60))
+            .thenReturn(Optional.of(new UserRepositoryPort.AgentRef("Server Built-in Agent", "Final")));
+
+        assertEquals(List.of(), service.findPossibleUsers(null, "Server Built-in Agent (Final)"));
+    }
+
+    @Test
+    void linkingAnAgentsAccountIsRefused() {
+        LinkedUser agent = new LinkedUser(60, "agent-1-builtin", null, null, null);
+        when(userRepository.findAgentOfAccount(60))
+            .thenReturn(Optional.of(new UserRepositoryPort.AgentRef("Server Built-in Agent", "Final")));
+
+        assertEquals(Optional.of("User 'agent-1-builtin' is the account of scoring agent 'Server Built-in Agent' in "
+            + "'Final': a competitor can't be linked to an agent"), service.refusalToLink(agent));
+        verify(rules, never()).assertActorOutranks(ACTOR, 60, "agent-1-builtin", "link a competitor to");
+    }
+
+    @Test
     void linkingNeedsAssignRoles() {
         when(sessionPermissions.keysOf(1, null)).thenReturn(Set.of("MANAGE_COMPETITORS"));
 

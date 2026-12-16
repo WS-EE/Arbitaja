@@ -98,4 +98,22 @@
             ON CONFLICT (role_id, permission_id) DO NOTHING;
         </sql>
     </changeSet>
+
+    <!--
+        Before spec 0042 a person could name an agent "builtin", and its account agent-<competition id>-builtin is
+        the name the Server Built-in Agent's account needs, so the built-in agent could never be created there.
+        Such agents and their accounts become builtin-<agent id> (a valid agent name; keys and roles are by id).
+    -->
+    <changeSet id="0042-03-rename-agents-named-builtin" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            UPDATE "user" u SET username = 'agent-' || a.competition_id || '-builtin-' || a.id
+            FROM scoring_agent a
+            WHERE a.user_id = u.id AND a.name = 'builtin' AND NOT a.builtin;
+
+            UPDATE scoring_agent SET name = 'builtin-' || id WHERE name = 'builtin' AND NOT builtin;
+        </sql>
+    </changeSet>
 </databaseChangeLog>

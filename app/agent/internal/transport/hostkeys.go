@@ -162,6 +162,16 @@ func (h *HostKeys) Callback(via string) ssh.HostKeyCallback {
 	}
 }
 
+// fileLocks holds one lock per known_hosts file, shared by every HostKeys with that Path and by Forget: the
+// built-in agent replaces a competition's HostKeys while runs started with the old one may still learn keys,
+// and Forget rewrites the file (spec 0042). Without it an append between Forget's read and rename is lost.
+var fileLocks sync.Map
+
+func fileLock(path string) *sync.Mutex {
+	lock, _ := fileLocks.LoadOrStore(path, &sync.Mutex{})
+	return lock.(*sync.Mutex)
+}
+
 // learn trusts a new host's key: in memory, and appended to the known_hosts file when there is one. A target
 // reached through a jump host is remembered under "jump/target", so overlapping networks stay apart.
 func (h *HostKeys) learn(name, via string, key ssh.PublicKey) {
@@ -174,12 +184,17 @@ func (h *HostKeys) learn(name, via string, key ssh.PublicKey) {
 		return
 	}
 	line := scoped + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + "\n"
+	lock := fileLock(h.Path)
+	lock.Lock()
+	defer lock.Unlock()
 	f, err := os.OpenFile(h.Path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil && h.Owner != nil {
-		err = f.Chown(h.Owner[0], h.Owner[1])
-	}
 	if err == nil {
-		_, err = f.WriteString(line)
+		if h.Owner != nil {
+			err = f.Chown(h.Owner[0], h.Owner[1])
+		}
+		if err == nil {
+			_, err = f.WriteString(line)
+		}
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -327,6 +342,9 @@ func wildcardMatch(pattern, s string) bool {
 // another fingerprint, so an old forget entry never removes it. The file is rewritten through a temporary
 // file and kept with its owner; it returns how many lines went. A missing file forgets nothing.
 func Forget(path string, forgotten map[string][]string, owner *[2]int) (int, error) {
+	lock := fileLock(path)
+	lock.Lock()
+	defer lock.Unlock()
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return 0, nil
