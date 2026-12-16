@@ -41,5 +41,7 @@ public enum PermissionCode {
     MANAGE_SCORING_CHECKS,
     MANAGE_SCORING_AGENTS,
     // spec 0030: the competition admin page; scopable, unlike ACCESS_ADMIN_PANEL (decisions/0031.*)
-    ACCESS_COMPETITION_ADMIN
+    ACCESS_COMPETITION_ADMIN,
+    // spec 0042: the Server Built-in Agent's server-wide settings; global only
+    MANAGE_BUILTIN_AGENT
 }

@@ -165,6 +165,20 @@ export type RegisteredAgentResponse = components['schemas']['RegisteredAgentResp
 export type NewAgentKeyResponse = components['schemas']['NewAgentKeyResponse'];
 export type HeldScoreResponse = components['schemas']['HeldScoreResponse'];
 export type ReleasedScoreResponse = components['schemas']['ReleasedScoreResponse'];
+// Spec 0042: the Server Built-in Agent
+export type BuiltinAgentServerResponse = components['schemas']['BuiltinAgentServerResponse'];
+export type BuiltinAgentServerRequest = components['schemas']['BuiltinAgentServerRequest'];
+export type BuiltinAgentCompetitionResponse = components['schemas']['BuiltinAgentCompetitionResponse'];
+export type BuiltinAgentCompetitionRequest = components['schemas']['BuiltinAgentCompetitionRequest'];
+export type BuiltinLoginRequest = components['schemas']['BuiltinLoginRequest'];
+export type BuiltinLoginResponse = components['schemas']['BuiltinLoginResponse'];
+export type BuiltinSecretInfoResponse = components['schemas']['BuiltinSecretInfoResponse'];
+export type BuiltinEffectiveLoginResponse = components['schemas']['BuiltinEffectiveLoginResponse'];
+export type BuiltinHostLoginResponse = components['schemas']['BuiltinHostLoginResponse'];
+export type BuiltinCompetitionChoiceResponse = components['schemas']['BuiltinCompetitionChoiceResponse'];
+export type BuiltinHostKeyResponse = components['schemas']['BuiltinHostKeyResponse'];
+export type BuiltinSecretRequest = components['schemas']['BuiltinSecretRequest'];
+export type BuiltinSecretKind = 'private_key' | 'password';
 
 export type GeneralMessageResponse = components['schemas']['GeneralMessageResponse'];
 export type ErrorResponse = components['schemas']['ErrorResponse']
@@ -350,6 +364,28 @@ export const apiClient = {
         unwrap(api.put(`/v2/scoring/competition/${competitionId}/competitor-agents/${competitorId}`, { agent_id: agentId })),
       closeScoring: (competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/agent-scoring/close`)),
       reopenScoring: (competitionId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/scoring/competition/${competitionId}/agent-scoring/reopen`)),
+    },
+    // Spec 0042: the Server Built-in Agent. Every call answers 404 while BUILTIN_AGENT_ENABLED is off. Secrets are write-only.
+    builtinAgent: {
+      server: (): Promise<ApiResponse<BuiltinAgentServerResponse>> => unwrap(api.get('/v2/scoring/builtin-agent')),
+      updateServer: (payload: BuiltinAgentServerRequest): Promise<ApiResponse<BuiltinAgentServerResponse>> => unwrap(api.put('/v2/scoring/builtin-agent', payload)),
+      setServerSecret: (payload: BuiltinSecretRequest): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.put('/v2/scoring/builtin-agent/secret', payload)),
+      removeServerSecret: (jump: boolean, kind: BuiltinSecretKind): Promise<ApiResponse<GeneralMessageResponse>> =>
+        unwrap(api.delete('/v2/scoring/builtin-agent/secret', { params: { jump, kind } })),
+      setUseServerLogins: (competitionId: number, useServerLogins: boolean): Promise<ApiResponse<GeneralMessageResponse>> =>
+        unwrap(api.put(`/v2/scoring/builtin-agent/competitions/${competitionId}`, { use_server_logins: useServerLogins })),
+      logins: (competitionId: number): Promise<ApiResponse<BuiltinAgentCompetitionResponse>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/builtin-agent/logins`)),
+      updateLogins: (competitionId: number, payload: BuiltinAgentCompetitionRequest): Promise<ApiResponse<BuiltinAgentCompetitionResponse>> =>
+        unwrap(api.put(`/v2/scoring/competition/${competitionId}/builtin-agent/logins`, payload)),
+      setSecret: (competitionId: number, payload: BuiltinSecretRequest): Promise<ApiResponse<GeneralMessageResponse>> =>
+        unwrap(api.put(`/v2/scoring/competition/${competitionId}/builtin-agent/secret`, payload)),
+      removeSecret: (competitionId: number, hostId: number | null, jump: boolean, kind: BuiltinSecretKind): Promise<ApiResponse<GeneralMessageResponse>> =>
+        unwrap(api.delete(`/v2/scoring/competition/${competitionId}/builtin-agent/secret`, { params: { host_id: hostId ?? undefined, jump, kind } })),
+      hostKeys: (competitionId: number): Promise<ApiResponse<BuiltinHostKeyResponse[]>> => unwrap(api.get(`/v2/scoring/competition/${competitionId}/builtin-agent/host-keys`)),
+      addHostKey: (competitionId: number, hostName: string, key: string): Promise<ApiResponse<BuiltinHostKeyResponse>> =>
+        unwrap(api.post(`/v2/scoring/competition/${competitionId}/builtin-agent/host-keys`, { host_name: hostName, key })),
+      removeHostKey: (competitionId: number, hostName: string, fingerprint: string): Promise<ApiResponse<GeneralMessageResponse>> =>
+        unwrap(api.delete(`/v2/scoring/competition/${competitionId}/builtin-agent/host-keys`, { params: { host_name: hostName, fingerprint } })),
     },
   },
   sodConstraints: {

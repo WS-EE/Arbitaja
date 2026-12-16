@@ -8,20 +8,24 @@ paths:
 
 # Scoring agent (Go, `app/agent/`)
 
-The agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja (spec 0023). It only connects out, and SSH credentials never leave its configuration (`decisions/0025.*`). The API it speaks is a public contract in `docs/app/scoring-agents.md`; how to run it is in `docs/operations/scoring-agent.md`. Update both with changes here.
+The agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja (spec 0023). It only connects out. A standalone agent's SSH credentials never leave its configuration (`decisions/0025.*`); the **Server Built-in Agent** (spec 0042) runs in the Compose stack with credentials the backend writes from the browser (`decisions/0037.*`, partly superseding 0025), and never becomes a competition's default agent by itself (`decisions/0038.*`). The API it speaks is a public contract in `docs/app/scoring-agents.md`; how to run it is in `docs/operations/scoring-agent.md`. Update both with changes here.
 
 ## Layout
 
 ```text
 app/agent/
-  cmd/arbitaja-agent/main.go    flags (-config, -check, -debug, -version), wiring, local_user lookup
+  cmd/arbitaja-agent/main.go    flags (-config, -keys-dir, -check, -debug, -version), wiring, local_user lookup
   internal/config/              the JSON configuration; unknown fields are refused; logins merge default < per host;
-                                host_key_checking; Missing names an incomplete login
+                                host_key_checking; Missing names an incomplete login; the built-in agent's
+                                competitions section and ForCompetition (server default only with use_server_logins
+                                < competition default < host)
   internal/api/                 the agent API client (X-API-KEY, ETag/If-None-Match, web proxy, extra CA)
   internal/match/               the match rules; Arbitaja builds the RE2 patterns, the agent never escapes
   internal/script/              per-interpreter preludes, quoting, the fixed remote commands, the PowerShell bootstrap
   internal/transport/           local runs, SSH with one jump host, known_hosts with scoped names
   internal/runner/              the poll loop, rounds, the executor (job → outcome) and the batching reporter
+  internal/builtin/             -keys-dir mode: one runner per <competition id>.key, the folder and configuration
+                                watched, per-competition host key files, forget lists
   Dockerfile, config.example.json
 .github/workflows/agent-release.yml   on a published release: vet, test, build linux and windows amd64 with
                                       -X main.version=<tag>, attach them with SHA256SUMS
@@ -40,6 +44,7 @@ app/agent/
 - **Outcomes:** a failure to connect, log in or start the interpreter is `error` (no score change); a timeout is `fail`; otherwise the match rule decides. A run cut short by shutdown isn't reported. Output is cut to 4 KB per stream for the report.
 - **Arbitaja's clock** decides when rounds run: `Runner.Now` corrects for skew from `server_time` (or the `Date` header on `304`).
 - The server answers outcome statuses in lowercase (`recorded`, `unchanged`, `held`, `refused`).
+- **Built-in mode** (`-keys-dir`, spec 0042): `builtin.Supervisor` starts a runner per key file, restarts it when the key's content changes, stops it when the file goes, waits at start-up while `config.json` doesn't exist yet (one that exists but doesn't load is an error), and reloads it on change (a broken one keeps the previous; a changed connection setting restarts every runner). Each runner uses only `cfg.ForCompetition(id)`: never let one competition's section or host key files reach another's runner. Host keys: `trusted/known_hosts-<id>` (entered by hand) first, then the learned `known_hosts-<id>` in the state folder, the only file written; entries in `forget/<id>` (`<name> <fingerprint>`) are removed from it once per change, and the applied list is copied to `forget-applied-<id>` so the backend can stop listing them. As root it chowns the files it writes, and the state folder, to the keys folder's owner (the backend's user) and keeps the folder `0700`. Without `-keys-dir` nothing of this runs.
 
 ## Commands (no local Go needed)
 

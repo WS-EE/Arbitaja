@@ -88,4 +88,4 @@ Keep this list in step with the files.
 | 0039 | No scores from people after the scores are published | done |
 | 0040 | Agent batches never overwrite a person's score recorded at the same moment | done |
 | 0041 | Deleting and purging competitions can't be stopped by rows they don't know | done |
-| 0042 | Arbitaja starts its own scoring agent, set up from the browser and available to every competition | ready |
+| 0042 | Arbitaja starts its own scoring agent, set up from the browser and available to every competition | done |

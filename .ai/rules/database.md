@@ -35,6 +35,8 @@ app/backend/src/main/resources/db.changelog/
                                  competitor_competition, the competitor_person and competition_competitor_person
                                  views; gives every competitor sharing a user's personal_data its own copy, then
                                  HALTs if any row is still shared
+  migration/0042-built-in-agent.xml   spec 0042: scoring_agent.builtin, the five builtin_agent_* tables, the global
+                                 MANAGE_BUILTIN_AGENT key for admin
   migration/required-user-passwords.xml   user.salted_password and signup_user.salted_password NOT NULL; an old
                                  NULL becomes '!' (never matches) with login_enabled false
 ```
@@ -47,7 +49,7 @@ Rules:
 - The admin and competitor user changesets substitute passwords, which changes their checksum, so they carry `<validCheckSum>ANY</validCheckSum>`: a changed `ADMIN_PASSWORD` after the first start is ignored instead of stopping the backend. Add the same to any new changeset that substitutes a setting.
 - Seed passwords are hashed in SQL with `crypt('...', gen_salt('bf'))`, which needs the `pgcrypto` extension (`seed-basic-000`). Liquibase parameters `${adminUsername}`, `${adminPasswordPlain}`, `${competitorUsername}`, `${competitorPasswordPlain}` come from `application.yaml` and the env.
 - After changing the schema, update the JPA entities in **every** module that maps the table (`*/adapter/out/persistence/entity/*JpaEntity`). Several tables, such as `school`, `personal_data`, `competition` and `competitor`, are mapped separately by more than one module.
-- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-13.
+- `docs/database/database-erd.dbml` is the ERD, kept by hand (`docs/database/README.md`). Update it in the same change as any schema changeset; it matched the changelog on 2026-12-16.
 - `app/docker-build/arbitaja.sql` is the **old** init script. The postgres image (`docker-build/postgres.dockerfile`) no longer copies it, so it is not applied. Don't treat it as current; Liquibase is.
 - To reset a dev DB: stop the stack and delete `app/database_data/`. Liquibase rebuilds and reseeds it on the next backend start.
 
@@ -86,6 +88,11 @@ Rules:
   - `scoring_check_run`: only the latest run per check and competitor (`run_id` unique, `outcome`, `points`, `stdout`, `stderr`, times)
   - `scoring_hold` (at most one open hold per competitor and criterion, a partial unique index on `released_at IS NULL`)
   - `api_key.kind` (`score` or `agent`; an agent key must have a `competition_id`)
+- **The Server Built-in Agent (spec 0042, `decisions/0037.*`, `0038.*`):**
+  - `scoring_agent.builtin` (at most one per competition, partial unique index `scoring_agent_one_builtin`)
+  - `builtin_agent_settings` (one row, `id = 1`: the server's `host_key_checking`), `builtin_agent_competition` (per competition: `use_server_logins`, set only by an admin; `host_key_checking`, null for the server's)
+  - `builtin_agent_login` (the server's logins when `competition_id` is null, a competition's default when `target_host_id` is null, else a host's; `jump`; unique with `NULLS NOT DISTINCT`): `ssh_user`, `port`, and **only the generated file names** of the key and password (`key_file`, `password_file`), the key's fingerprint, and who set them when. **Never store an SSH key or password in the database**: they live only in files on the `agent-config` volume (`BuiltinAgentFilesPort`), so database backups and dumps never hold them.
+  - `builtin_agent_host_key` (host keys entered by hand), `builtin_agent_forgotten_key` (learned keys to forget, until the agent reports the list applied)
 
 ## Query notes
 

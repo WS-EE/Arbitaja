@@ -62,4 +62,14 @@ public class StateConflictException extends DomainException {
     public static StateConflictException newerRun() {
         return new StateConflictException("A newer run arrived for this check. Look at its output and set the points again.");
     }
+
+    /** Spec 0042: what the built-in agent doesn't allow; it manages its key itself and is always there. */
+    public static StateConflictException builtinAgent(String refused) {
+        return new StateConflictException("The Server Built-in Agent " + refused + ".");
+    }
+
+    /** Spec 0042: the built-in agent's account is agent-<competition id>-builtin. */
+    public static StateConflictException reservedAgentName(String name) {
+        return new StateConflictException("'" + name + "' is reserved for the Server Built-in Agent. Choose another name.");
+    }
 }

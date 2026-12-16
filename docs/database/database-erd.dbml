@@ -338,10 +338,75 @@ Table "scoring_agent" {
   "agent_version" varchar(64)
   "is_default" bool [not null, default: false, note: 'spec 0030: the competition\'s default agent']
   "created_at" timestamptz [not null, default: `now()`]
+  "builtin" bool [not null, default: false, note: 'spec 0042: the Server Built-in Agent']
 
   Indexes {
     (competition_id, name) [unique, name: 'scoring_agent_name_unique']
     competition_id [unique, name: 'scoring_agent_one_default', note: 'partial: WHERE is_default']
+    competition_id [unique, name: 'scoring_agent_one_builtin', note: 'partial: WHERE builtin']
+  }
+}
+
+// Spec 0042: the Server Built-in Agent's settings. SSH keys and passwords are never stored here, only the
+// generated names of their files on the agent-config volume, a key's fingerprint, and who set them when.
+Table "builtin_agent_settings" {
+  "id" integer [pk, note: 'CHECK id = 1: one row']
+  "host_key_checking" varchar(16) [not null, default: 'accept-new', note: 'strict, accept-new or off']
+  "updated_at" timestamptz
+  "updated_by_user_id" integer [note: 'no foreign key']
+}
+
+Table "builtin_agent_competition" {
+  "competition_id" integer [pk]
+  "use_server_logins" bool [not null, default: false, note: 'an admin allows the server\'s default logins']
+  "host_key_checking" varchar(16) [note: 'strict or accept-new; null: the server\'s']
+}
+
+Table "builtin_agent_login" {
+  "id" serial [pk]
+  "competition_id" integer [note: 'null: the server\'s default logins']
+  "target_host_id" integer [note: 'null: the default login']
+  "jump" bool [not null, default: false]
+  "ssh_user" varchar(64)
+  "port" integer [note: 'CHECK 1-65535']
+  "key_file" varchar(80) [unique, note: 'generated file name in agent-config/secrets']
+  "key_fingerprint" varchar(128)
+  "key_set_at" timestamptz
+  "key_set_by_user_id" integer [note: 'no foreign key']
+  "password_file" varchar(80) [unique]
+  "password_set_at" timestamptz
+  "password_set_by_user_id" integer [note: 'no foreign key']
+
+  Indexes {
+    (competition_id, target_host_id, jump) [unique, name: 'builtin_agent_login_one', note: 'NULLS NOT DISTINCT; CHECK competition_id IS NOT NULL OR target_host_id IS NULL']
+  }
+}
+
+Table "builtin_agent_host_key" {
+  "id" serial [pk]
+  "competition_id" integer [not null]
+  "host_name" varchar(255) [not null]
+  "key_type" varchar(64) [not null]
+  "key_data" text [not null]
+  "fingerprint" varchar(128) [not null]
+  "added_at" timestamptz [not null]
+  "added_by_user_id" integer [note: 'no foreign key']
+
+  Indexes {
+    (competition_id, host_name, fingerprint) [unique, name: 'builtin_agent_host_key_one']
+  }
+}
+
+Table "builtin_agent_forgotten_key" {
+  "id" serial [pk]
+  "competition_id" integer [not null]
+  "host_name" varchar(255) [not null]
+  "fingerprint" varchar(128) [not null]
+  "forgotten_at" timestamptz [not null]
+  "forgotten_by_user_id" integer [note: 'no foreign key']
+
+  Indexes {
+    (competition_id, host_name, fingerprint) [unique, name: 'builtin_agent_forgotten_key_one']
   }
 }
 
@@ -501,3 +566,13 @@ Ref:"competition"."id" < "scoring_hold"."competition_id"
 Ref:"competitor"."id" < "scoring_hold"."competitor_id"
 
 Ref:"scoring_criteria"."id" < "scoring_hold"."criterion_id"
+
+Ref:"competition"."id" < "builtin_agent_competition"."competition_id"
+
+Ref:"competition"."id" < "builtin_agent_login"."competition_id"
+
+Ref:"scoring_host"."id" < "builtin_agent_login"."target_host_id"
+
+Ref:"competition"."id" < "builtin_agent_host_key"."competition_id"
+
+Ref:"competition"."id" < "builtin_agent_forgotten_key"."competition_id"

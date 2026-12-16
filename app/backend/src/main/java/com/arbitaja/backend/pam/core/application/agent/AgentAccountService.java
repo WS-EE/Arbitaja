@@ -37,6 +37,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -51,6 +52,8 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     /** The seeded role that holds only RECORD_SCORING_RESULTS. */
     static final String SCORER_ROLE = "scorer";
     static final String USERNAME_PREFIX = "agent-";
+    /** The built-in agent's part of its account name, agent-<competition id>-builtin (spec 0042). */
+    static final String BUILTIN_NAME = "builtin";
 
     private final UserRepositoryPort userRepository;
     private final SignupUserRepositoryPort signupUserRepository;
@@ -72,21 +75,36 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     public AgentAccount createAccount(@NonNull Integer competitionId, @NonNull String agentName,
                                       @NonNull Instant keyExpiresAt) {
         CurrentActor.Actor actor = currentActor.require();
-        String competitionName = competitionScope.findCompetitionName(competitionId)
-            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
-        Role scorer = roleRepository.findByName(SCORER_ROLE)
-            .orElseThrow(() -> EntityNotFoundException.roleByName(SCORER_ROLE));
+        String competitionName = competitionName(competitionId);
         // Not the escalation rule (holding every key of `scorer`): organisers register agents without
         // recording scores themselves (decisions/0023, 0033). The account can't log in, and its only keys
         // are agent keys, which work only on the agent API (decisions/0020), so it reports outcomes of the
         // competition's checks and nothing else. Who may manage agents there may create it.
         rules.assertActorHolds(actor, List.of(PermissionCode.MANAGE_SCORING_AGENTS.name()),
             "register a scoring agent in '" + competitionName + "'", competitionId);
+        return create(competitionId, competitionName, agentName,
+            "Scoring agent " + agentName + " (" + competitionName + ")", keyExpiresAt, actor.id());
+    }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentAccount createBuiltinAccount(@NonNull Integer competitionId, @NonNull Instant keyExpiresAt) {
+        String competitionName = competitionName(competitionId);
+        // The backend itself, at competition creation, at start-up and in the reconcile job: no actor to check.
+        // Safe for the reason above (decisions/0033.*, 0037.*): the account can't log in, and its key works
+        // only on this competition's agent API. Granted-by and created-by stay empty.
+        return create(competitionId, competitionName, BUILTIN_NAME,
+            "Server Built-in Agent (" + competitionName + ")", keyExpiresAt, null);
+    }
+
+    private AgentAccount create(Integer competitionId, String competitionName, String agentName, String fullName,
+                                Instant keyExpiresAt, Integer actorId) {
+        Role scorer = roleRepository.findByName(SCORER_ROLE)
+            .orElseThrow(() -> EntityNotFoundException.roleByName(SCORER_ROLE));
         String username = USERNAME_PREFIX + competitionId + "-" + agentName;
         Usernames.assertFree(userRepository, signupUserRepository, username, null);
         PersonalData personalData = personalDataRepository.save(PersonalData.builder()
-            .fullName("Scoring agent " + agentName + " (" + competitionName + ")")
+            .fullName(fullName)
             // A reserved domain (RFC 2606): nothing is ever delivered, and no person's address is taken.
             .email(username + "@agents.invalid")
             .createdAt(Timestamp.from(Instant.now(clock)))
@@ -104,7 +122,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .competitionId(competitionId)
             .details(AuditEvent.details("username", username, "via", "scoring agent")));
 
-        userRoleRepository.assign(user.getId(), scorer.getId(), competitionId, actor.id());
+        userRoleRepository.assign(user.getId(), scorer.getId(), competitionId, actorId);
         auditTrail.record(AuditEvent.builder()
             .action(AuditAction.ROLE_ASSIGNED)
             .targetUserId(user.getId())
@@ -114,9 +132,14 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
                 "competition_name", competitionName)));
         separationOfDuties.assertStaticSetsHold(List.of(user.getId()));
 
-        AgentKey key = createKey(user.getId(), username, competitionId, competitionName, keyExpiresAt, actor);
+        AgentKey key = createKey(user.getId(), username, competitionId, competitionName, keyExpiresAt, actorId);
         log.info("Scoring agent account {} created in competition {}", username, competitionId);
         return new AgentAccount(user.getId(), username, key);
+    }
+
+    private String competitionName(Integer competitionId) {
+        return competitionScope.findCompetitionName(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
     }
 
     @Override
@@ -124,9 +147,29 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     public AgentKey renewKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt) {
         CurrentActor.Actor actor = currentActor.require();
         User user = agentUser(userId);
-        String competitionName = competitionScope.findCompetitionName(competitionId)
-            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
-        return createKey(userId, user.getUsername(), competitionId, competitionName, keyExpiresAt, actor);
+        return createKey(userId, user.getUsername(), competitionId, competitionName(competitionId), keyExpiresAt,
+            actor.id());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentKey renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId,
+                                    @NonNull Instant keyExpiresAt) {
+        User user = agentUser(userId);
+        if (!user.getUsername().equals(USERNAME_PREFIX + competitionId + "-" + BUILTIN_NAME)) {
+            throw EntityNotFoundException.user(userId);
+        }
+        return createKey(userId, user.getUsername(), competitionId, competitionName(competitionId), keyExpiresAt, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> activeKeyExpiry(@NonNull Integer userId, @NonNull String secret) {
+        Instant now = Instant.now(clock);
+        return apiKeys.findByHash(ApiKeySecret.hash(secret))
+            .filter(key -> userId.equals(key.getUserId()) && key.getKind() == ApiKeyKind.AGENT)
+            .filter(key -> key.getRevokedAt() == null && key.getExpiresAt().isAfter(now))
+            .map(ApiKey::getExpiresAt);
     }
 
     @Override
@@ -143,8 +186,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     @Transactional(propagation = Propagation.MANDATORY)
     public String renameAccount(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull String agentName) {
         User user = agentUser(userId);
-        String competitionName = competitionScope.findCompetitionName(competitionId)
-            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        String competitionName = competitionName(competitionId);
         String oldUsername = user.getUsername();
         String username = USERNAME_PREFIX + competitionId + "-" + agentName;
         if (username.equals(oldUsername)) {
@@ -190,7 +232,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     }
 
     private AgentKey createKey(Integer userId, String username, Integer competitionId, String competitionName,
-                               Instant wanted, CurrentActor.Actor actor) {
+                               Instant wanted, Integer actorId) {
         Instant now = Instant.now(clock);
         Instant latest = now.plus(Duration.ofDays(settings.maxLifetimeDays()));
         Instant expiresAt = wanted.isAfter(now) ? wanted : now.plus(Duration.ofDays(settings.defaultLifetimeDays()));
@@ -204,7 +246,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .keyPrefix(secret.displayPrefix())
             .competitionId(competitionId)
             .kind(ApiKeyKind.AGENT)
-            .createdByUserId(actor.id())
+            .createdByUserId(actorId)
             .createdAt(now)
             .expiresAt(expiresAt)
             .build(), secret.hash());

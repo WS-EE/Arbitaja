@@ -256,6 +256,12 @@ const router = createRouter({
                     component: () => import('@/views/adminViews/apiKeys/adminApiKeysView.vue'),
                     meta: { requiresPrivilege: 'MANAGE_API_KEYS' },
                 },
+                {
+                    path: 'builtin-agent',
+                    name: 'adminBuiltinAgent',
+                    component: () => import('@/views/adminViews/builtinAgent/builtinAgentView.vue'),
+                    meta: { requiresPrivilege: 'MANAGE_BUILTIN_AGENT' },
+                },
             ]
         },
         {

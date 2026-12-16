@@ -4,6 +4,7 @@ import lombok.NonNull;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The accounts behind scoring agents (spec 0023, decisions/0020.*): a script user that can't log in, the
@@ -36,6 +37,19 @@ public interface ManageAgentAccountsUseCase {
      * an agent key that expires at {@code keyExpiresAt}, or at the latest allowed lifetime if that is later.
      */
     AgentAccount createAccount(@NonNull Integer competitionId, @NonNull String agentName, @NonNull Instant keyExpiresAt);
+
+    /**
+     * The Server Built-in Agent's account {@code agent-<competitionId>-builtin} (spec 0042), created by the
+     * backend itself: no actor and no actor checks; everything else as {@link #createAccount} (decisions/0037.*).
+     * Only scoring's built-in agent service calls it.
+     */
+    AgentAccount createBuiltinAccount(@NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+
+    /** A new key for the built-in agent's account, by the backend itself (spec 0042). */
+    AgentKey renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+
+    /** When {@code secret} is an active (not revoked, not expired) agent key of the account: its expiry. */
+    Optional<Instant> activeKeyExpiry(@NonNull Integer userId, @NonNull String secret);
 
     /** A new agent key; the older ones stop once the agent uses it. */
     AgentKey renewKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);

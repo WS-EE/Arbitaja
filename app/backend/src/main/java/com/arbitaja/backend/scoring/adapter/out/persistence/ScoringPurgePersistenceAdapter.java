@@ -37,6 +37,11 @@ public class ScoringPurgePersistenceAdapter implements ScoringPurgeRepositoryPor
         "DELETE FROM scoring_check WHERE competition_id = :id",
         // the memberships go later, with the competition; first they stop pointing at its agents
         "UPDATE competitor_competition SET agent_id = NULL WHERE competition_id = :id",
+        // the built-in agent's settings (spec 0042); its files go with the next reconcile
+        "DELETE FROM builtin_agent_login WHERE competition_id = :id",
+        "DELETE FROM builtin_agent_competition WHERE competition_id = :id",
+        "DELETE FROM builtin_agent_host_key WHERE competition_id = :id",
+        "DELETE FROM builtin_agent_forgotten_key WHERE competition_id = :id",
         "DELETE FROM scoring_agent WHERE competition_id = :id",
         "DELETE FROM script WHERE competition_id = :id",
         "DELETE FROM scoring_host WHERE competition_id = :id",

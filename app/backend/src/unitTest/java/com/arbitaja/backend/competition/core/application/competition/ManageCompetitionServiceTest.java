@@ -1,5 +1,6 @@
 package com.arbitaja.backend.competition.core.application.competition;
 
+import com.arbitaja.backend.competition.core.port.out.scoring.BuiltinAgentGatewayPort;
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionAuditAction;
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
@@ -78,13 +79,16 @@ class ManageCompetitionServiceTest {
 
     private final Instant now = Instant.parse("2026-12-12T12:00:00Z");
 
+    @Mock
+    private BuiltinAgentGatewayPort builtinAgent;
+
     private ManageCompetitionService service;
 
     @BeforeEach
     void setUp() {
         service = new ManageCompetitionService(competitionRepository, organizerLookup, competitionMembership,
             competitionCompetitorQuery, permissionGateway, audit, scoringPurge, accessPurge, new DeletedDataRetention(90),
-            Clock.fixed(now, ZoneOffset.UTC));
+            builtinAgent, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test

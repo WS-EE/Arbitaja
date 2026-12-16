@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -26,6 +27,22 @@ public class PamAgentAccountGatewayAdapter implements AgentAccountPort {
     public Account create(@NonNull Integer competitionId, @NonNull String agentName, @NonNull Instant keyExpiresAt) {
         ManageAgentAccountsUseCase.AgentAccount account = pam(() -> agentAccounts.createAccount(competitionId, agentName, keyExpiresAt));
         return new Account(account.userId(), account.username(), key(account.key()));
+    }
+
+    @Override
+    public Account createBuiltin(@NonNull Integer competitionId, @NonNull Instant keyExpiresAt) {
+        ManageAgentAccountsUseCase.AgentAccount account = pam(() -> agentAccounts.createBuiltinAccount(competitionId, keyExpiresAt));
+        return new Account(account.userId(), account.username(), key(account.key()));
+    }
+
+    @Override
+    public Key renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt) {
+        return key(pam(() -> agentAccounts.renewBuiltinKey(userId, competitionId, keyExpiresAt)));
+    }
+
+    @Override
+    public Optional<Instant> activeKeyExpiry(@NonNull Integer userId, @NonNull String secret) {
+        return pam(() -> agentAccounts.activeKeyExpiry(userId, secret));
     }
 
     @Override

@@ -1,6 +1,6 @@
 # Release notes
 
-Audience: operators, automation authors, admins · Describes: changes between releases (git tags `v*`) · Checked against code: 2026-12-14
+Audience: operators, automation authors, admins · Describes: changes between releases (git tags `v*`) · Checked against code: 2026-12-16
 
 What changes for people and scripts in each release. **Breaking** marks a change that can make an outside script, an agent or a habit stop working. Each item links the page with the details. When a release is published, its section here becomes the GitHub release's description.
 
@@ -17,6 +17,9 @@ Changes on `devel` since `v2.1.1-alpha`.
 
 ### Changes
 
+- **Server Built-in Agent** (off by default): with `BUILTIN_AGENT_ENABLED=true` and `--profile agent`, the Compose stack runs a scoring agent next to Arbitaja that every competition has, set up in the browser: SSH logins and host keys on the competition's **Agents** tab, server settings under **Admin → System → Built-in agent** (new key `MANAGE_BUILTIN_AGENT`, admin only). It never becomes a competition's default agent by itself. Its SSH keys and passwords are kept on the `agent-config` volume, not in the database: back that volume up too. See [operations/scoring-agent.md](operations/scoring-agent.md#server-built-in-agent), [security.md](security.md) and [decision 0037](../.ai/decisions/0037.accepted.server-built-in-agent-holds-credentials-from-the-browser.md).
+- The admin menu is grouped by what the pages hold: **Competitions** (All competitions, Criteria), **People** (Users, Signup approvals, Schools), **Access** (Roles, Separation of duties, API keys) and **System** (Built-in agent, Audit log). The pages and their addresses are unchanged.
+- The scoring agent has a `-keys-dir` mode that serves several competitions, one key file each (used by the built-in agent).
 - Every email change, your own or someone else's, is audited as **Email changed** (`USER_EMAIL_CHANGED`) with the old and the new email.
 - The web app sends you to the login page and back when your session ends, instead of failing on the page.
 - Saves that replace a whole set (role assignments, role permissions, inherited roles, details) wait until that set has loaded, so they can't save an empty list by accident.

@@ -18,6 +18,8 @@ and checks with scoring agents (spec 0023), built in the same hexagonal style as
 - `adapter/out/persistence` - JPA persistence adapters (with their own slim entities for
   competition/competitor lookups so the module is decoupled from other aggregates)
 - `adapter/out/security` - delegates permission checks to PAM
+- `adapter/out/files` - writes the Server Built-in Agent's keys, configuration and secrets (spec 0042)
+- `adapter/in/scheduling` - the built-in agent's reconcile job
 
 ## Endpoints
 
@@ -56,6 +58,13 @@ Adds, corrections, deletes (`reason` query parameter) and restores take an optio
 - `agents`, `agents/{id}/key`, `agents/{id}/default` (`PUT`, spec 0030), `competitor-agents/{competitorId}` (`PUT` only), `agent-scoring/close`, `agent-scoring/reopen`: `GET` with `VIEW_SCORING_CHECKS`, changes with `MANAGE_SCORING_AGENTS`
 - `check-runs`: `VIEW_SCORING_CHECKS`; its `scores` (the recorded current scores) are filled only with `VIEW_SCORING_HISTORY`
 - `competitor/{competitorId}/criteria/{criterionId}/hold`: `PUT` (Set points; with `run_id`, 409 when a newer run arrived) and `DELETE` (Release), `RECORD_SCORING_RESULTS`
+
+### Server Built-in Agent (spec 0042; 404 while `BUILTIN_AGENT_ENABLED` is off)
+
+- `/v2/scoring/builtin-agent`: `GET`, `PUT`; `secret` (`PUT`, `DELETE` with `jump` and `kind`); `competitions/{competitionId}` (`PUT`, `use_server_logins`): `MANAGE_BUILTIN_AGENT`
+- `/v2/scoring/competition/{competitionId}/builtin-agent/`: `logins` (`GET`, `PUT`), `secret` (`PUT`, `DELETE` with `host_id`, `jump` and `kind`), `host-keys` (`GET`, `POST`, `DELETE` with `host_name` and `fingerprint`): `MANAGE_SCORING_AGENTS`; changes give 409 while the competition is archived
+
+Keys and passwords are write-only: responses carry only their fingerprint and who set them when. See `docs/app/scoring-agents.md`.
 
 ### Agent API — `/v2/scoring/agent` (agent keys only)
 

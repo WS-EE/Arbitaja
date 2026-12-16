@@ -3,6 +3,9 @@
 //
 // It only connects out: to Arbitaja over HTTPS, through a web proxy if needed, and to targets over SSH.
 // SSH credentials stay in its local configuration and are never sent anywhere.
+//
+// With -keys-dir it is the Server Built-in Agent (spec 0042): one runner per competition key in the folder,
+// with the configuration Arbitaja's backend writes, reloaded when it changes.
 package main
 
 import (
@@ -20,6 +23,7 @@ import (
 	"time"
 
 	"github.com/WS-EE/arbitaja/app/agent/internal/api"
+	"github.com/WS-EE/arbitaja/app/agent/internal/builtin"
 	"github.com/WS-EE/arbitaja/app/agent/internal/config"
 	"github.com/WS-EE/arbitaja/app/agent/internal/runner"
 	"github.com/WS-EE/arbitaja/app/agent/internal/transport"
@@ -33,6 +37,7 @@ func main() {
 	check := flag.Bool("check", false, "fetch the assignment once, print what would run, and exit")
 	debug := flag.Bool("debug", false, "log every outcome")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	keysDir := flag.String("keys-dir", "", "serve every competition with a <competition id>.key file in this folder (the built-in agent)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("arbitaja-agent", version)
@@ -43,7 +48,13 @@ func main() {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
-	if err := run(*configPath, *check, log); err != nil {
+	var err error
+	if *keysDir != "" {
+		err = runBuiltin(*configPath, *keysDir, *check, log)
+	} else {
+		err = run(*configPath, *check, log)
+	}
+	if err != nil {
 		log.Error(err.Error())
 		os.Exit(1)
 	}
@@ -104,6 +115,57 @@ func run(configPath string, check bool, log *slog.Logger) error {
 	log.Info("arbitaja-agent started", "version", version, "server", cfg.ServerURL)
 	r.Run(ctx)
 	log.Info("arbitaja-agent stopped")
+	return nil
+}
+
+// runBuiltin serves every competition whose key is in keysDir (spec 0042).
+func runBuiltin(configPath, keysDir string, check bool, log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if check {
+		return checkBuiltin(ctx, configPath, keysDir)
+	}
+	s := &builtin.Supervisor{ConfigPath: configPath, KeysDir: keysDir, Version: version, Log: log, LocalUser: lookupAccount}
+	log.Info("arbitaja-agent started for every competition with a key", "version", version, "keys", keysDir)
+	if err := s.Run(ctx); err != nil {
+		return err
+	}
+	log.Info("arbitaja-agent stopped")
+	return nil
+}
+
+// checkBuiltin prints each competition's assignment and its missing logins.
+func checkBuiltin(ctx context.Context, configPath, keysDir string) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	ids, err := builtin.Competitions(keysDir)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return builtin.ErrNoKeys
+	}
+	var failed []string
+	for _, id := range ids {
+		fmt.Printf("== competition %s\n", id)
+		key, err := builtin.ReadKey(keysDir, id)
+		if err == nil {
+			var client *api.Client
+			client, err = api.New(api.Options{ServerURL: cfg.ServerURL, Key: key, ProxyURL: cfg.ProxyURL, CAFile: cfg.CAFile, Version: version})
+			if err == nil {
+				err = printAssignment(ctx, client, cfg.ForCompetition(id))
+			}
+		}
+		if err != nil {
+			fmt.Printf("! %v\n", err)
+			failed = append(failed, id)
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("couldn't check competitions %v", failed)
+	}
 	return nil
 }
 

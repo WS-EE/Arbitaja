@@ -21,5 +21,6 @@
     <include file="db.changelog/migration/0035-score-output-and-reasons.xml"/>
     <include file="db.changelog/migration/0034-competitor-user-link.xml"/>
     <include file="db.changelog/migration/required-user-passwords.xml"/>
+    <include file="db.changelog/migration/0042-built-in-agent.xml"/>
 
 </databaseChangeLog>

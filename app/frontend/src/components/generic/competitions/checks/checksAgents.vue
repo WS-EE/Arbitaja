@@ -9,6 +9,7 @@ import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { apiClient } from '@/services/api'
 import type { CompetitionResponse, CompetitorVariablesResponse, ScoringAgentResponse } from '@/services/api'
 import { API_BASE_URL } from '@/services/http'
+import BuiltinAgentSetup from './builtin/builtinAgentSetup.vue'
 
 /**
  * A competition's scoring agents and closing agent scoring (specs 0023, 0030), on the competition admin page
@@ -17,7 +18,9 @@ import { API_BASE_URL } from '@/services/http'
  * it is. One agent is the competition's default. A new key is shown once, in a copy box like apiKeysCard's; it
  * is never stored here. Configuration shows a config.json for the agent, to copy or download: its server, and
  * an SSH login entry for every target host its checks use, left for the operator to fill in (SSH logins never
- * go through Arbitaja, decisions/0025).
+ * go through Arbitaja, decisions/0025). The Server Built-in Agent (spec 0042) runs on the Arbitaja server: it
+ * can't be renamed, deleted, given a key or limited to addresses, and its SSH logins are set below the table
+ * (builtinAgentSetup).
  */
 const props = defineProps<{
     competitionId: number
@@ -28,6 +31,8 @@ const emit = defineEmits<{ (e: 'changed'): void }>()
 
 const agents = ref<ScoringAgentResponse[]>([])
 const competitors = ref<CompetitorVariablesResponse[]>([])
+/** The agents named by a check (agent_mode agent), for the built-in agent's "Not used" hint. */
+const namedByChecks = ref<number[]>([])
 const shownKey = ref('')
 const shownKeyAgent = ref('')
 const configText = ref('')
@@ -40,9 +45,10 @@ const emptyForm = (): AgentForm => ({ id: 0, name: '', enabled: true, interval: 
 const form = ref<AgentForm>(emptyForm())
 
 const load = async () => {
-    const [response, variables] = await Promise.all([
+    const [response, variables, checks] = await Promise.all([
         apiClient.scoring.agents.list(props.competitionId),
         apiClient.scoring.checks.variables(props.competitionId),
+        apiClient.scoring.checks.list(props.competitionId),
     ])
     if (!response.success) {
         showAlert("Couldn't load the agents.\n" + response.error.message, 'danger', 9000)
@@ -52,12 +58,21 @@ const load = async () => {
     if (variables.success) {
         competitors.value = variables.data
     }
+    if (checks.success) {
+        namedByChecks.value = checks.data.filter(c => c.agent_mode === 'agent' && c.agent_id !== undefined)
+            .map(c => c.agent_id as number)
+    }
 }
 onMounted(load)
 
 const addresses = (text: string) => text.split(/[\s,]+/).map(a => a.trim()).filter(a => a)
 const ended = computed(() => !!props.competition.end_time && new Date(props.competition.end_time).getTime() <= Date.now())
 const defaultAgent = computed(() => agents.value.find(a => a.is_default))
+const builtinAgent = computed(() => agents.value.find(a => a.builtin))
+const editingBuiltin = computed(() => !!form.value.id && agents.value.find(a => a.id === form.value.id)?.builtin === true)
+/** The built-in agent runs nothing until it is the default, some competitors' agent or named by a check. */
+const unused = (agent: ScoringAgentResponse) => agent.builtin && !agent.is_default && !agent.competitor_ids.length
+    && !namedByChecks.value.includes(agent.id)
 const competitorName = (id: number) =>
     competitors.value.find(c => c.competitor_id === id)?.display_name ?? `Competitor ${id}`
 /** The agent another agent already serves the competitor with, to show next to the checkbox. */
@@ -72,12 +87,14 @@ const edit = (agent: ScoringAgentResponse) => {
 
 const save = async () => {
     const f = form.value
+    const builtin = editingBuiltin.value
     const payload = {
-        name: f.name.trim(),
+        // The built-in agent keeps its name and has no allowed addresses (spec 0042).
+        name: builtin ? undefined : f.name.trim(),
         enabled: f.enabled,
         round_interval_seconds: f.interval === '' ? undefined : Number(f.interval),
         concurrency: f.concurrency === '' ? undefined : Number(f.concurrency),
-        allowed_addresses: addresses(f.addresses),
+        allowed_addresses: builtin ? undefined : addresses(f.addresses),
         competitor_ids: f.competitorIds,
     }
     if (f.id) {
@@ -245,10 +262,15 @@ const reopen = async () => {
                         <td>
                             {{ agent.name }}
                             <span v-if="agent.is_default" class="badge text-bg-primary">default</span>
+                            <span v-if="agent.builtin" class="badge text-bg-info">built-in</span>
                             <span v-if="!agent.enabled" class="badge text-bg-secondary">disabled</span>
                             <div class="small text-muted">
-                                {{ agent.round_interval_seconds }} s rounds, {{ agent.concurrency }} at a time;
-                                addresses: {{ agent.allowed_addresses.join(', ') || 'any' }}
+                                {{ agent.round_interval_seconds }} s rounds, {{ agent.concurrency }} at a time<template v-if="agent.builtin">;
+                                runs on the Arbitaja server</template><template v-else>;
+                                addresses: {{ agent.allowed_addresses.join(', ') || 'any' }}</template>
+                            </div>
+                            <div v-if="unused(agent)" class="small text-warning-emphasis">
+                                Not used: choose it as the default agent or for a check.
                             </div>
                         </td>
                         <td>{{ formatDateTime(agent.last_seen_at) }}</td>
@@ -269,10 +291,12 @@ const reopen = async () => {
                                     title="Runs the checks set to the competition's default agent" @click="makeDefault(agent)">Make default</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary me-1"
                                     @click="toggleEnabled(agent)">{{ agent.enabled ? 'Disable' : 'Enable' }}</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary me-1" @click="renew(agent)">New key</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary me-1" title="config.json for this agent"
-                                    @click="showConfig(agent)"><i class="bi bi-file-earmark-code"></i> Configuration</button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" @click="remove(agent)">Delete</button>
+                            <template v-if="!agent.builtin">
+                                <button type="button" class="btn btn-sm btn-outline-secondary me-1" @click="renew(agent)">New key</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary me-1" title="config.json for this agent"
+                                        @click="showConfig(agent)"><i class="bi bi-file-earmark-code"></i> Configuration</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" @click="remove(agent)">Delete</button>
+                            </template>
                         </td>
                     </tr>
                 </tbody>
@@ -301,8 +325,9 @@ const reopen = async () => {
                 <div class="row g-2">
                     <div class="col-md-3">
                         <label class="form-label small mb-0" for="agent-name">Name</label>
-                        <input id="agent-name" v-model="form.name" class="form-control form-control-sm" placeholder="lab" required />
-                        <div class="form-text">Lowercase letters, digits, - and _. Renaming keeps the agent's key.</div>
+                        <input id="agent-name" v-model="form.name" class="form-control form-control-sm" placeholder="lab" required
+                               :disabled="editingBuiltin" />
+                        <div class="form-text">{{ editingBuiltin ? "The built-in agent's name can't change." : "Lowercase letters, digits, - and _. Renaming keeps the agent's key." }}</div>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small mb-0" for="agent-interval">Round interval (s)</label>
@@ -314,7 +339,7 @@ const reopen = async () => {
                         <input id="agent-concurrency" v-model="form.concurrency" type="number" min="1" max="64" class="form-control form-control-sm" />
                         <div class="form-text">Checks it runs at once, 1–64.</div>
                     </div>
-                    <div class="col-md-5">
+                    <div v-if="!editingBuiltin" class="col-md-5">
                         <label class="form-label small mb-0" for="agent-addresses">Allowed addresses (optional)</label>
                         <input id="agent-addresses" v-model="form.addresses" class="form-control form-control-sm" placeholder="198.51.100.7/32" />
                         <div class="form-text">
@@ -353,4 +378,5 @@ const reopen = async () => {
             </form>
         </div>
     </div>
+    <BuiltinAgentSetup v-if="builtinAgent" :competition-id="competitionId" :archived="!!competition.archived_at" />
 </template>

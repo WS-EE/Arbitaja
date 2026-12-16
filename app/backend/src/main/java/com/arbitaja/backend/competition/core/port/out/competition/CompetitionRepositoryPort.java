@@ -29,10 +29,10 @@ public interface CompetitionRepositoryPort {
 
     Competition save(@NonNull Competition competition);
 
-    /** Role assignments (user_role) limited to the competition. */
+    /** Role assignments (user_role) limited to the competition, but the built-in agent's (spec 0042). */
     long countRoleAssignments(@NonNull Integer id);
 
-    /** API keys limited to the competition that still work (not revoked, not expired). */
+    /** API keys limited to the competition that still work (not revoked, not expired), but the built-in agent's. */
     long countActiveApiKeys(@NonNull Integer id);
 
     Page<Competition> findPaged(String search, Pageable pageable);

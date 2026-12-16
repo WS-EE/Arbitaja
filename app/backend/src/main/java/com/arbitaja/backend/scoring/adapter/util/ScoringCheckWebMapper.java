@@ -58,7 +58,7 @@ public class ScoringCheckWebMapper {
             agent.getAgentVersion(), agent.getCreatedAt(),
             keys.stream().map(key -> new AgentKeyResponse(key.keyId(), key.keyPrefix(), key.createdAt(),
                 key.expiresAt(), key.lastUsedAt(), key.revokedAt())).toList(),
-            agent.isDefaultAgent(), competitorIds);
+            agent.isDefaultAgent(), competitorIds, agent.isBuiltin());
     }
 
     public NewAgentKeyResponse toResponse(ManageScoringAgentsUseCase.NewKey key) {

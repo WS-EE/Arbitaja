@@ -77,6 +77,13 @@ app:
     max-lifetime-days: ${API_KEY_MAX_LIFETIME_DAYS:365}
     expiry-warning-days: ${API_KEY_EXPIRY_WARNING_DAYS:14}
     max-active-per-user: ${API_KEY_MAX_ACTIVE_PER_USER:10}
+  # The Server Built-in Agent (spec 0042): off unless BUILTIN_AGENT_ENABLED=true and the agent profile runs.
+  # dir holds keys/, config/ (written by the backend) and state/ (written by the agent), mounted at the same paths in both.
+  builtin-agent:
+    enabled: ${BUILTIN_AGENT_ENABLED:false}
+    dir: ${BUILTIN_AGENT_DIR:/run/arbitaja-agent}
+    # Where the agent reaches Arbitaja on the Compose network: the stack's nginx (internal, set by the compose file)
+    server-url: ${BUILTIN_AGENT_SERVER_URL:http://frontend:8080/api/}
   # Deleted competitions and score rows wait this many days (at least 1) before the daily purge (spec 0024)
   deleted-data:
     retention-days: ${DELETED_DATA_RETENTION_DAYS:90}

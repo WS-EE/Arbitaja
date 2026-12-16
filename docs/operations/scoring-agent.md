@@ -1,12 +1,12 @@
 # Running a scoring agent
 
-Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml` · Checked against code: 2026-12-13
+Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `internal/builtin`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml`, the `agent` service of `app/docker-compose.yaml` · Checked against code: 2026-12-16
 
-The scoring agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja. It is one static binary (Linux, Windows, macOS) with no runtime to install, or a small Docker image. It isn't part of the Docker Compose stack, because it runs in the competition network, not next to Arbitaja. What it sends and receives is in [app/scoring-agents.md](../app/scoring-agents.md).
+The scoring agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja. It is one static binary (Linux, Windows, macOS) with no runtime to install, or a small Docker image. Usually it runs in the competition network, not next to Arbitaja. Where the checks test what the Arbitaja server itself reaches, the Compose stack can run one for every competition instead: see [Server Built-in Agent](#server-built-in-agent). What it sends and receives is in [app/scoring-agents.md](../app/scoring-agents.md).
 
 ## Before you start
 
-1. On the competition admin page (**Edit** in **Admin → Competitions**, or **Set up checks and agents** on the competition page's **Checks** tab), **Agents** tab, register an agent (needs `MANAGE_SCORING_AGENTS`). Copy the key: it is shown once.
+1. On the competition admin page (**Edit** in **Admin → Competitions → All competitions**, or **Set up checks and agents** on the competition page's **Checks** tab), **Agents** tab, register an agent (needs `MANAGE_SCORING_AGENTS`). Copy the key: it is shown once.
 2. Set up target hosts, scripts, checks and competitor variables there (needs `MANAGE_SCORING_CHECKS`). See [admin/running-a-competition.md](../admin/running-a-competition.md).
 3. Pick the agent host: a machine in the competition network that reaches the targets (directly or through their jump hosts) and Arbitaja's address over HTTPS, directly or through a web proxy.
 
@@ -58,7 +58,7 @@ Everything else the agent needs (checks, scripts, addresses, jump hosts, round i
 | `ssh.default` | The SSH login for every target host: `user`, `port` (22), `identity_files`, `password_file`. |
 | `ssh.default_jump` | The same, for every jump host. |
 | `ssh.hosts.<name>` | Overrides for one target host name as named in Arbitaja, with its own `jump` login. |
-| `allow_plain_http` | Allows an `http://` server URL. For tests only: the key then travels unencrypted. |
+| `allow_plain_http` | Allows an `http://` server URL, for tests, or the built-in agent on the Compose network: the key then travels unencrypted. |
 
 SSH keys with a passphrase aren't supported. Prefer keys to passwords; a password is answered to both password and keyboard-interactive logins. Keep the key file, the SSH keys and password files readable only by the agent's user.
 
@@ -130,3 +130,40 @@ With the bare binary, run it as an unprivileged user under systemd or a similar 
 ## At the end of the competition
 
 Cut competitors' access at the end time as usual. The agent keeps marking until an organiser closes agent scoring on the competition admin page (Agents tab), which Arbitaja reminds them to do. Then stop the agent and remove its key and SSH credentials from the host. See [troubleshooting.md](../troubleshooting.md) for common problems.
+
+## Server Built-in Agent
+
+The Compose stack can start one agent next to Arbitaja that every competition has among its agents, named **Server Built-in Agent** (spec 0042). It suits checks of what the Arbitaja server reaches: competitors' public services, a lab network the server sits in, practice competitions, trying out checks. Its SSH logins are set up in the browser, so nobody needs access to the server to use it. The risk this takes is in `.ai/decisions/0037.*`.
+
+### Turning it on
+
+1. In `app/.env` set `BUILTIN_AGENT_ENABLED=true` ([configuration.md](configuration.md)).
+2. Start the stack with the `agent` profile as well: `docker compose --profile prod --profile agent up -d --build` (or `--profile dev --profile agent`).
+
+The backend then gives every competition that isn't archived or deleted the built-in agent: new ones when they are created, existing ones at start-up. It writes the agent's keys and configuration itself; there is no file to edit. Without the setting nothing new appears in the browser, and without the profile no agent runs.
+
+### What people do in the browser
+
+- **Admins** (`MANAGE_BUILTIN_AGENT`), on **Admin → System → Built-in agent**: see whether it runs (the most recent poll and its version), set host key checking (`accept-new`, `strict` or `off`), the server's default login and default jump login, and the competitions allowed to use those default logins (none by default: whoever sets up checks in an allowed competition can point the default key at any address the server reaches).
+- **Organisers** (`MANAGE_SCORING_AGENTS`), on the competition's **Agents** tab: make it the default agent or a competitor's agent (it runs nothing until then), and set the competition's logins on its **SSH logins** card: the competition's default login and default jump login, one per target host, host key checking (`accept-new`, `strict` or the server's), and the known host keys. See [running-a-competition.md](../admin/running-a-competition.md#the-server-built-in-agent).
+
+Logins merge from least to most specific: the server's default (only for allowed competitions) < the competition's default < the host's own. A private key (unencrypted OpenSSH or PEM, at most 16 KB, no passphrase) or a password is never shown again after saving: the page shows its fingerprint, when and by whom.
+
+### How it runs
+
+- One container, `agent`, built from `app/agent/Dockerfile` with the stack, runs `arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json`. It serves each competition whose key file `<competition id>.key` is in the keys folder with its own runner, and looks at the folder every 30 seconds: a new file starts a competition, a removed one stops it, a changed one restarts it with the new key. Until the backend has written `config.json` the agent waits for it (logging `waiting for the configuration Arbitaja's backend writes` once), so starting it before the backend is fine. It reads the configuration again when it changes (checked every 5 seconds) and applies it from the next run; a configuration that doesn't load is logged and the previous one kept. Log lines carry `competition=<id>`.
+- It reaches Arbitaja through the stack's nginx on the Compose network `agent` (`http://frontend:8080/api/` in prod, `http://proxy/api/` in dev), never the database or the backend directly. It reaches competitors' machines from the server, so the server's firewall and routes decide what it can test.
+- The three volumes (mounted at the same paths in the backend and the agent, under `BUILTIN_AGENT_DIR`):
+
+| Volume | Holds | Backend | Agent |
+| :--- | :--- | :--- | :--- |
+| `agent-keys` | `<competition id>.key`, the agent keys | writes | reads |
+| `agent-config` | `config.json`, `secrets/` (SSH keys and passwords), `trusted/known_hosts-<id>` (host keys entered by hand), `forget/<id>` (learned keys to forget) | writes | reads |
+| `agent-state` | `known_hosts-<id>` (host keys learned under `accept-new`), `forget-applied-<id>` | reads | writes |
+
+- Each competition's section of the configuration and its host keys are used only by that competition's runner, so one competition's logins never reach another's checks, and two competitions may use the same address with different host keys.
+- The backend renews each agent key before it expires (every 5 minutes it checks, and at start-up), and removes the key file of a competition that is archived or deleted, or whose built-in agent is disabled.
+- Local checks run as the unprivileged user `scripts` (uid 10002). The agent itself runs as root, only to read the backend's files and hand scripts to that user: every capability is dropped except `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`, with `no-new-privileges`, a read-only image, a `tmpfs` `/tmp` and memory and PID limits. The folders on the three volumes are mode `0700`, so local scripts can't list or read them.
+- `docker compose exec agent arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json -check` prints every competition it serves, under `== competition <id>`, as `-check` does for one.
+
+SSH keys and passwords aren't in the database, so a database backup doesn't hold them: see [maintenance.md](maintenance.md#backups).

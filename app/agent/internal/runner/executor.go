@@ -35,7 +35,8 @@ type Job struct {
 	Target api.Target
 }
 
-// Executor runs jobs.
+// Executor runs jobs. Config, SSH and Local may be replaced while it runs with Update (the built-in agent
+// reloads its configuration, spec 0042); a run uses what was set when it started.
 type Executor struct {
 	Config *config.Config
 	SSH    *transport.SSH // nil under strict without known_hosts: ssh checks then report "error"
@@ -101,6 +102,9 @@ func (e *Executor) execute(ctx context.Context, job Job) (transport.Raw, error) 
 		return transport.Raw{}, err
 	}
 	vars := script.Env(job.Target.Address, job.Target.CompetitorID, job.Target.Variables)
+	e.mu.Lock()
+	local, sshRunner := e.Local, e.SSH
+	e.mu.Unlock()
 	switch job.Check.Transport {
 	case "local":
 		ext, before, err := script.LocalFile(interpreter)
@@ -111,12 +115,12 @@ func (e *Executor) execute(ctx context.Context, job Job) (transport.Raw, error) 
 		for i, v := range vars {
 			env[i] = v.Name + "=" + v.Value
 		}
-		return e.Local.Run(ctx, transport.LocalRun{
+		return local.Run(ctx, transport.LocalRun{
 			Interpreter: interpreter, Ext: ext, Before: before, Script: job.Script.Body,
 			Args: args, Env: env, Timeout: timeout(job.Check),
 		})
 	case "ssh":
-		if e.SSH == nil {
+		if sshRunner == nil {
 			return transport.Raw{}, transport.CannotRun("host_key_checking is strict: ssh checks need known_hosts in the agent's configuration")
 		}
 		remote, err := script.ForSSH(interpreter, job.Script.Body, vars, args)
@@ -133,12 +137,21 @@ func (e *Executor) execute(ctx context.Context, job Job) (transport.Raw, error) 
 				return transport.Raw{}, transport.CannotRun(err.Error())
 			}
 		}
-		return e.SSH.Run(ctx, transport.SSHRun{
+		return sshRunner.Run(ctx, transport.SSHRun{
 			Address: job.Target.Address, JumpAddress: job.Target.JumpAddress, Target: target, Jump: jump,
 			Command: remote.Command, Stdin: remote.Stdin, Timeout: timeout(job.Check),
 		})
 	}
 	return transport.Raw{}, fmt.Errorf("unknown transport %q", job.Check.Transport)
+}
+
+// Update replaces the configuration, the SSH runner and the local runner from the next run on, and forgets
+// the cached logins, so changed logins apply without a restart.
+func (e *Executor) Update(cfg *config.Config, sshRunner *transport.SSH, local *transport.Local) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.Config, e.SSH, e.Local = cfg, sshRunner, local
+	e.logins = nil
 }
 
 // login builds and caches the SSH login for a target host name or its jump host.

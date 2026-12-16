@@ -1,6 +1,6 @@
 # Scoring agents: the agent API
 
-Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `app/agent/` · Checked against code: 2026-12-14
+Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `BuiltinAgentControllerV2`, `app/agent/` · Checked against code: 2026-12-16
 
 A **scoring agent** runs a competition's checks inside the competition network and reports the outcomes to Arbitaja, which turns them into scores. Arbitaja ships one agent ([`app/agent/`](../../app/agent/), how to run it: [operations/scoring-agent.md](../operations/scoring-agent.md)), but any program that follows this page can be an agent, for example an Ansible playbook.
 
@@ -54,7 +54,7 @@ graph TB
     class Server,Network group
 ```
 
-The agent only connects out: to Arbitaja's `/api/` over HTTPS, and to targets over SSH. Arbitaja never connects into the competition network and never stores credentials for competitors' machines ([decision 0025](../../.ai/decisions/0025.accepted.outbound-only-scoring-agent.md)).
+The agent only connects out: to Arbitaja's `/api/` over HTTPS, and to targets over SSH. Arbitaja never connects into the competition network ([decision 0025](../../.ai/decisions/0025.accepted.outbound-only-scoring-agent.md)). The one exception to "Arbitaja never stores credentials for competitors' machines" is the [Server Built-in Agent](#the-server-built-in-agent), which runs next to Arbitaja with SSH logins set in the browser ([decision 0037](../../.ai/decisions/0037.accepted.server-built-in-agent-holds-credentials-from-the-browser.md)).
 
 ## Agent keys
 
@@ -229,3 +229,19 @@ The competition page and the competition admin page use these, with a login sess
 | `PUT`/`DELETE` `competitor/{competitorId}/criteria/{criterionId}/hold` | `RECORD_SCORING_RESULTS` |
 
 All of them are in the audit log; scripts with their SHA-256.
+
+## The Server Built-in Agent
+
+With `BUILTIN_AGENT_ENABLED` on, every competition that isn't archived or deleted has one more agent, **Server Built-in Agent** (`builtin: true` in `GET agents`, account `agent-<competition id>-builtin`), which the Compose stack runs next to Arbitaja (spec 0042, [operations/scoring-agent.md](../operations/scoring-agent.md#server-built-in-agent)). It speaks this API like any agent, with a key the backend manages.
+
+- It is **never the default agent by itself** ([decision 0038](../../.ai/decisions/0038.accepted.built-in-agent-is-never-default-by-itself.md)): the first agent a person registers becomes the default, and a competition with only the built-in agent has no default until someone chooses **Make default**. The default agent can't be deleted while other agents that aren't built-in exist.
+- Refused for it with `409`: `DELETE agents/{id}`, a new `name`, `POST agents/{id}/key`, and non-empty `allowed_addresses`. Its run settings, enabled, `competitor_ids` and **Make default** work as for any agent. `builtin` is refused as another agent's name (`409`).
+
+Its SSH logins and host keys have their own endpoints (all answer `404` while the setting is off; secrets are write-only, never returned):
+
+| Endpoint | Key |
+| :--- | :--- |
+| `GET`/`PUT /api/v2/scoring/builtin-agent` (host key checking, the default login and default jump login without secrets, the status), `PUT`/`DELETE /api/v2/scoring/builtin-agent/secret`, `PUT /api/v2/scoring/builtin-agent/competitions/{competitionId}` (body `{"use_server_logins": true}`) | `MANAGE_BUILTIN_AGENT` (global) |
+| `GET`/`PUT …/competition/{competitionId}/builtin-agent/logins` (host key checking, the competition's logins, the login used per target host), `PUT`/`DELETE …/builtin-agent/secret` (body `{"host_id", "jump", "kind": "private_key" or "password", "value"}`), `GET`/`POST`/`DELETE …/builtin-agent/host-keys` | `MANAGE_SCORING_AGENTS` in the competition |
+
+Changes are refused (`409`) while the competition is archived.

@@ -62,5 +62,12 @@ public enum AuditAction {
     // spec 0034
     COMPETITOR_UNLINKED_FROM_USER,
     // spec 0038
-    USER_EMAIL_CHANGED
+    USER_EMAIL_CHANGED,
+    // spec 0042: the Server Built-in Agent; details carry fingerprints, never secrets
+    BUILTIN_AGENT_SETTINGS_CHANGED,
+    BUILTIN_AGENT_LOGIN_CHANGED,
+    BUILTIN_AGENT_SECRET_SET,
+    BUILTIN_AGENT_SECRET_REMOVED,
+    BUILTIN_AGENT_HOST_KEY_ADDED,
+    BUILTIN_AGENT_HOST_KEY_REMOVED
 }
