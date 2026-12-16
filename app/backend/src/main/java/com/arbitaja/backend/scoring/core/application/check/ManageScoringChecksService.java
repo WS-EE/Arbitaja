@@ -1,5 +1,6 @@
 package com.arbitaja.backend.scoring.core.application.check;
 
+import com.arbitaja.backend.scoring.core.application.builtin.BuiltinAgentMaintenance;
 import com.arbitaja.backend.scoring.core.application.history.ScoreRecordingRules;
 import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
 import com.arbitaja.backend.scoring.core.domain.exception.DuplicateEntityException;
@@ -42,6 +43,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     private final ScoreRecordingRules rules;
     private final CheckSetupRepositoryPort setup;
     private final ScoringAuditPort audit;
+    private final BuiltinAgentMaintenance builtinAgent;
 
     // Target hosts
 
@@ -83,6 +85,8 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
         UniqueNames.assertFree(setup.findHosts(competitionId), TargetHost::getName, TargetHost::getId, "target host", host.getName(), hostId);
         TargetHost saved = setup.saveHost(host);
         audit.record(ScoringAuditAction.TARGET_HOST_CHANGED, competitionId, hostDetails(competition, saved));
+        // The built-in agent's configuration names the host's login by the host's name (spec 0042).
+        builtinAgent.reconcileAfterCommit();
         return saved;
     }
 
@@ -100,6 +104,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
         }
         setup.deleteHost(hostId);
         audit.record(ScoringAuditAction.TARGET_HOST_DELETED, competitionId, hostDetails(competition, host));
+        builtinAgent.reconcileAfterCommit();
     }
 
     // Scripts
