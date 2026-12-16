@@ -11,7 +11,7 @@ import DataTable from '@/components/generic/table/DataTable.vue'
 import SortHeader from '@/components/generic/table/SortHeader.vue'
 
 /**
- * The competitions whose admin page (spec 0030) the user may open, laid out like Admin → Competitions
+ * The competitions whose admin page (spec 0030) the user may open, laid out like Admin → Competitions → All competitions
  * (adminCompetitionsView.vue). Admins are sent there by the route; this list is for users who hold
  * ACCESS_COMPETITION_ADMIN only through competition roles, so it loads those few competitions and searches,
  * filters and sorts them in the browser. No Add or Delete: both need global keys.

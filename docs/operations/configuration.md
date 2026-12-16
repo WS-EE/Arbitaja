@@ -1,6 +1,6 @@
 # Configuration
 
-Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `common/config/StartupSafetyChecks`, `pam/adapter/config/ApiKeySettingsConfig`, `*/adapter/config/*DeletedDataConfig` · Checked against code: 2026-12-12
+Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `common/config/StartupSafetyChecks`, `pam/adapter/config/ApiKeySettingsConfig`, `*/adapter/config/*DeletedDataConfig`, `scoring/adapter/config/BuiltinAgentSettingsConfig` · Checked against code: 2026-12-16
 
 All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.env` and edit it. Docker Compose passes the file to the backend and the database. The frontend build reads the `VITE_*` values at build time. `app/.env` is gitignored; never commit it.
 
@@ -47,6 +47,8 @@ These have defaults in `application.yaml`. Add them to `.env` only to change the
 | `API_KEY_MAX_LIFETIME_DAYS` | `365` | the longest lifetime a new key may have; a later expiry date gets `400` |
 | `API_KEY_EXPIRY_WARNING_DAYS` | `14` | how many days before expiry a key shows "expires soon" |
 | `API_KEY_MAX_ACTIVE_PER_USER` | `10` | how many active keys one user may have; one more gets `409` |
+| `BUILTIN_AGENT_ENABLED` | `false` | `true` gives every competition the Server Built-in Agent, set up in the browser; start the stack with `--profile agent` too ([scoring-agent.md](scoring-agent.md#server-built-in-agent)). With it on, the backend refuses to start when it can't write the agent's `keys/` and `config/` folders. |
+| `BUILTIN_AGENT_DIR` | `/run/arbitaja-agent` | where the backend and the agent find the agent's `keys/`, `config/` and `state/` folders; the compose file mounts the three volumes there in both containers |
 | `DELETED_DATA_RETENTION_DAYS` | `90` | how many days a deleted competition or deleted scores can still be restored before the daily purge removes them for good ([maintenance.md](maintenance.md#the-purge-of-deleted-data)). At least 1, or the backend refuses to start. |
 
 The four `API_KEY_*` values must be whole numbers above 0, with the default lifetime no longer than the maximum. Otherwise the backend refuses to start and logs which setting is wrong. `.env-example` lists them commented out.
@@ -57,6 +59,8 @@ Settings that only exist in `application.yaml`:
 - logging levels
 - the database connection pool
 - `app.deleted-data.purge-cron`: when the daily purge runs (default `0 30 3 * * *`, 03:30 in the server's time zone)
+- `app.builtin-agent.server-url` (`BUILTIN_AGENT_SERVER_URL`): where the built-in agent reaches Arbitaja, `http://frontend:8080/api/`; the compose file sets `http://proxy/api/` for `backend-dev`
+- `app.builtin-agent.reconcile-interval`: how often the backend checks the built-in agent's accounts, keys and files (default `PT5M`), also once at start-up
 
 ## Running the backend outside Docker
 

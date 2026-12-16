@@ -1,5 +1,9 @@
 // Package config reads the agent's local configuration: where Arbitaja is, the agent key, an optional web
 // proxy, and the SSH logins per target host. None of it is ever sent to Arbitaja (spec 0023).
+//
+// The Server Built-in Agent (spec 0042, decisions/0037.*) serves every competition from one configuration that
+// Arbitaja's backend writes: the server-wide settings at the top, and a section per competition under
+// "competitions", applied only by that competition's runner (ForCompetition).
 package config
 
 import (
@@ -26,7 +30,8 @@ type Config struct {
 	ProxyURL string `json:"proxy_url"`
 	// CAFile adds a CA certificate (PEM) for Arbitaja's HTTPS certificate.
 	CAFile string `json:"ca_file"`
-	// AllowPlainHTTP allows an http:// server URL, for tests; the key then travels unencrypted.
+	// AllowPlainHTTP allows an http:// server URL, for tests, or the built-in agent on the Compose network;
+	// the key then travels unencrypted.
 	AllowPlainHTTP bool `json:"allow_plain_http"`
 	// KnownHosts is the known_hosts file for targets and jump hosts. Under accept-new, learned keys are
 	// appended to it (it needn't exist yet); under strict it is required for ssh checks.
@@ -39,6 +44,30 @@ type Config struct {
 	TempDir string `json:"temp_dir"`
 	// SSH holds the logins.
 	SSH SSH `json:"ssh"`
+	// Competitions holds, per competition id, that competition's own logins and host key checking. Only the
+	// agent run with -keys-dir reads it (spec 0042); without a section a competition has no logins of its own.
+	Competitions map[string]Competition `json:"competitions"`
+	// KnownHostsDir (with -keys-dir) holds the learned host keys, known_hosts-<competition id>.
+	KnownHostsDir string `json:"known_hosts_dir"`
+	// TrustedHostsDir (with -keys-dir) holds host keys entered by hand, known_hosts-<competition id>; they are
+	// checked before the learned ones and never written.
+	TrustedHostsDir string `json:"trusted_hosts_dir"`
+	// ForgetDir (with -keys-dir) holds <competition id> files listing learned host keys to forget, one
+	// "<name> <SHA256 fingerprint>" per line.
+	ForgetDir string `json:"forget_dir"`
+
+	// prefix is where Missing says the logins are set: empty for a standalone agent's file.
+	prefix string
+}
+
+// Competition is one competition's section in the built-in agent's configuration.
+type Competition struct {
+	SSH SSH `json:"ssh"`
+	// HostKeyChecking is strict or accept-new; empty takes the server's setting. Off is a server-wide choice only.
+	HostKeyChecking string `json:"host_key_checking"`
+	// UseServerLogins lets the competition use the server's default logins (ssh at the top), which an admin
+	// allows per competition: whoever sets a competition's target addresses could aim them at any machine.
+	UseServerLogins bool `json:"use_server_logins"`
 }
 
 // SSH holds the logins: Default for every target host, DefaultJump for every jump host, and per target
@@ -92,7 +121,7 @@ func (c *Config) Validate() error {
 		return errors.New("server_url must be Arbitaja's API address, such as https://arbitaja.example/api/")
 	}
 	if u.Scheme != "https" && !(u.Scheme == "http" && c.AllowPlainHTTP) {
-		return errors.New("server_url must use https (allow_plain_http allows http, for tests only)")
+		return errors.New("server_url must use https (allow_plain_http allows http, for tests, or the built-in agent on the Compose network)")
 	}
 	if c.ProxyURL != "" {
 		if p, err := url.Parse(c.ProxyURL); err != nil || p.Host == "" {
@@ -104,20 +133,71 @@ func (c *Config) Validate() error {
 	default:
 		return errors.New("host_key_checking must be strict, accept-new or off")
 	}
-	if c.SSH.Default.Port < 0 || c.SSH.Default.Port > 65535 {
-		return errors.New("ssh.default: port out of range")
+	if err := c.SSH.validate("ssh"); err != nil {
+		return err
 	}
-	if c.SSH.DefaultJump.Port < 0 || c.SSH.DefaultJump.Port > 65535 {
-		return errors.New("ssh.default_jump: port out of range")
+	for id, comp := range c.Competitions {
+		if id == "" || strings.Trim(id, "0123456789") != "" {
+			return fmt.Errorf("competitions: %q is not a competition id", id)
+		}
+		switch comp.HostKeyChecking {
+		case "", "strict", "accept-new":
+		default:
+			return fmt.Errorf("competitions.%s.host_key_checking must be strict or accept-new", id)
+		}
+		if err := comp.SSH.validate("competitions." + id + ".ssh"); err != nil {
+			return err
+		}
 	}
-	for name, h := range c.SSH.Hosts {
+	return nil
+}
+
+func (s SSH) validate(where string) error {
+	if s.Default.Port < 0 || s.Default.Port > 65535 {
+		return fmt.Errorf("%s.default: port out of range", where)
+	}
+	if s.DefaultJump.Port < 0 || s.DefaultJump.Port > 65535 {
+		return fmt.Errorf("%s.default_jump: port out of range", where)
+	}
+	for name, h := range s.Hosts {
 		for _, l := range []Login{h.Login, h.Jump} {
 			if l.Port < 0 || l.Port > 65535 {
-				return fmt.Errorf("ssh.hosts.%s: port out of range", name)
+				return fmt.Errorf("%s.hosts.%s: port out of range", where, name)
 			}
 		}
 	}
 	return nil
+}
+
+// ForCompetition is the configuration one competition's runner uses: the server's settings, with the logins
+// merged from least to most specific as the server's default (only with use_server_logins) < the
+// competition's default < the target host's own. The server's per-host logins count only with
+// use_server_logins too. The result has no competitions: one competition's section never reaches another.
+func (c *Config) ForCompetition(id string) *Config {
+	comp := c.Competitions[id]
+	out := *c
+	out.Competitions = nil
+	out.prefix = "competitions." + id + "."
+	var base SSH
+	if comp.UseServerLogins {
+		base = c.SSH
+	}
+	out.SSH = SSH{
+		Default:     merge(base.Default, comp.SSH.Default),
+		DefaultJump: merge(base.DefaultJump, comp.SSH.DefaultJump),
+		Hosts:       map[string]Host{},
+	}
+	for name, h := range base.Hosts {
+		out.SSH.Hosts[name] = h
+	}
+	for name, h := range comp.SSH.Hosts {
+		b := out.SSH.Hosts[name]
+		out.SSH.Hosts[name] = Host{Login: merge(b.Login, h.Login), Jump: merge(b.Jump, h.Jump)}
+	}
+	if comp.HostKeyChecking != "" {
+		out.HostKeyChecking = comp.HostKeyChecking
+	}
+	return &out
 }
 
 // Key reads the agent key: ARBITAJA_AGENT_KEY, else the key file.
@@ -160,9 +240,9 @@ func (c *Config) JumpLogin(hostName string) Login {
 // Missing says what a target host's login (or its jump host's) lacks, naming the settings to fill in; empty
 // when it has a user and a key or password file.
 func (c *Config) Missing(hostName string, jump bool) string {
-	l, where, own := c.TargetLogin(hostName), "ssh.default", "ssh.hosts."+hostName
+	l, where, own := c.TargetLogin(hostName), c.prefix+"ssh.default", c.prefix+"ssh.hosts."+hostName
 	if jump {
-		l, where, own = c.JumpLogin(hostName), "ssh.default_jump", "ssh.hosts."+hostName+".jump"
+		l, where, own = c.JumpLogin(hostName), c.prefix+"ssh.default_jump", c.prefix+"ssh.hosts."+hostName+".jump"
 	}
 	var lacks []string
 	if l.User == "" {

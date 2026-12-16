@@ -23,6 +23,10 @@ public class ScoringAgent {
     public static final int MIN_ROUND_INTERVAL_SECONDS = 30;
     public static final int DEFAULT_CONCURRENCY = 8;
     public static final int MAX_CONCURRENCY = 64;
+    /** The Server Built-in Agent's name (spec 0042); other names can't hold a space, so none can take it. */
+    public static final String BUILTIN_NAME = "Server Built-in Agent";
+    /** The built-in agent's account is agent-<competition id>-builtin, so no other agent may be named this. */
+    public static final String RESERVED_NAME = "builtin";
     /** Part of the account name {@code agent-<competition id>-<name>}, so it follows the username rule. */
     private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9_-]{0,39}");
 
@@ -39,8 +43,13 @@ public class ScoringAgent {
     private Instant lastSeenAt;
     private String agentVersion;
     private Instant createdAt;
-    /** The competition's default agent (spec 0030): exactly one per competition that has agents. */
+    /**
+     * The competition's default agent (spec 0030): exactly one per competition that has agents other than the
+     * built-in one (decisions/0038.*).
+     */
     private boolean defaultAgent;
+    /** The Server Built-in Agent (spec 0042, decisions/0037.*): one per competition, managed by the backend. */
+    private boolean builtin;
 
     public static void validateName(String name) {
         if (name == null || !NAME.matcher(name).matches()) {
@@ -50,7 +59,13 @@ public class ScoringAgent {
 
     /** Refuses settings the agent can't run with; CIDR ranges must parse. */
     public void validate() {
-        validateName(name);
+        if (builtin) {
+            if (!allowedAddresses.isEmpty()) {
+                throw new ValidationException("allowed_addresses: the built-in agent reaches Arbitaja inside the server");
+            }
+        } else {
+            validateName(name);
+        }
         if (roundIntervalSeconds < MIN_ROUND_INTERVAL_SECONDS) {
             throw new ValidationException("round_interval_seconds: must be at least " + MIN_ROUND_INTERVAL_SECONDS);
         }

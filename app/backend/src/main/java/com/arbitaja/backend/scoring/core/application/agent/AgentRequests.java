@@ -60,9 +60,13 @@ public class AgentRequests {
         return defaultAgentOf(setup.findAgents(competitionId));
     }
 
-    /** The agent marked default; the first one if none is (never after the 0030 migration). */
+    /**
+     * The agent marked default; else the first agent that isn't built-in (never after the 0030 migration). The
+     * built-in agent is the default only when someone made it so: never by falling back (decisions/0038.*).
+     */
     public static Integer defaultAgentOf(java.util.List<ScoringAgent> agents) {
         return agents.stream().filter(ScoringAgent::isDefaultAgent).map(ScoringAgent::getId).findFirst()
-            .orElseGet(() -> agents.stream().map(ScoringAgent::getId).min(Comparator.naturalOrder()).orElse(null));
+            .orElseGet(() -> agents.stream().filter(agent -> !agent.isBuiltin()).map(ScoringAgent::getId)
+                .min(Comparator.naturalOrder()).orElse(null));
     }
 }

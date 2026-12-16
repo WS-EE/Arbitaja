@@ -4,6 +4,7 @@ import lombok.NonNull;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The account behind an agent (spec 0023): a script user with the scorer role in the competition and agent
@@ -27,6 +28,15 @@ public interface AgentAccountPort {
     }
 
     Account create(@NonNull Integer competitionId, @NonNull String agentName, @NonNull Instant keyExpiresAt);
+
+    /** The built-in agent's account, created by the backend itself without an actor (spec 0042). */
+    Account createBuiltin(@NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+
+    /** A new key for the built-in agent's account, by the backend itself (spec 0042). */
+    Key renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+
+    /** When {@code secret} is an active agent key of the account: its expiry. */
+    Optional<Instant> activeKeyExpiry(@NonNull Integer userId, @NonNull String secret);
 
     Key renewKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
 

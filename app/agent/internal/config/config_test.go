@@ -110,3 +110,62 @@ func TestStartUpErrorsNameTheProblem(t *testing.T) {
 		t.Fatalf("trailing white space: %v", err)
 	}
 }
+
+// Spec 0042: a competition's section reaches only that competition, and the server's logins only the
+// competitions allowed to use them.
+func TestForCompetitionMergesServerCompetitionAndHost(t *testing.T) {
+	path := write(t, "config.json", `{
+		"server_url": "http://frontend:8080/api/", "allow_plain_http": true, "host_key_checking": "off",
+		"ssh": {"default": {"user": "root", "port": 2200, "identity_files": ["/secrets/server"]},
+		        "default_jump": {"user": "jump", "password_file": "/secrets/jump"}},
+		"competitions": {
+			"1": {"use_server_logins": true, "host_key_checking": "strict",
+			      "ssh": {"default": {"user": "admin"}, "hosts": {"dc1": {"password_file": "/secrets/dc1", "jump": {"port": 2222}}}}},
+			"2": {"ssh": {"default": {"user": "own", "identity_files": ["/secrets/own"]}}}
+		}
+	}`)
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := c.ForCompetition("1")
+	if got := one.TargetLogin("web"); !reflect.DeepEqual(got, Login{User: "admin", Port: 2200, IdentityFiles: []string{"/secrets/server"}}) {
+		t.Errorf("1 web = %+v", got)
+	}
+	if got := one.TargetLogin("dc1"); got.User != "admin" || got.PasswordFile != "/secrets/dc1" || got.IdentityFiles[0] != "/secrets/server" {
+		t.Errorf("1 dc1 = %+v", got)
+	}
+	if got := one.JumpLogin("dc1"); got.User != "jump" || got.Port != 2222 || got.PasswordFile != "/secrets/jump" {
+		t.Errorf("1 dc1 jump = %+v", got)
+	}
+	if one.HostKeyPolicy() != "strict" || one.Competitions != nil {
+		t.Errorf("1: policy %q, competitions %v", one.HostKeyPolicy(), one.Competitions)
+	}
+	two := c.ForCompetition("2")
+	if got := two.TargetLogin("web"); !reflect.DeepEqual(got, Login{User: "own", IdentityFiles: []string{"/secrets/own"}}) {
+		t.Errorf("2 web = %+v, want no server login", got)
+	}
+	if got := two.Missing("web", true); got != "no user and identity_files or password_file for the jump host of target host web: set it in competitions.2.ssh.default_jump or competitions.2.ssh.hosts.web.jump" {
+		t.Errorf("2 jump: %q", got)
+	}
+	if two.HostKeyPolicy() != "off" {
+		t.Errorf("2 takes the server's policy, got %q", two.HostKeyPolicy())
+	}
+	if got := c.ForCompetition("3").TargetLogin("web"); !reflect.DeepEqual(got, Login{}) {
+		t.Errorf("a competition without a section has no logins: %+v", got)
+	}
+}
+
+func TestCompetitionSectionsAreChecked(t *testing.T) {
+	bad := map[string]string{
+		"not an id":   `{"server_url": "https://a/api/", "competitions": {"x": {}}}`,
+		"off":         `{"server_url": "https://a/api/", "competitions": {"1": {"host_key_checking": "off"}}}`,
+		"port":        `{"server_url": "https://a/api/", "competitions": {"1": {"ssh": {"hosts": {"w": {"port": 99999}}}}}}`,
+		"unknown key": `{"server_url": "https://a/api/", "competitions": {"1": {"logins": {}}}}`,
+	}
+	for name, content := range bad {
+		if _, err := Load(write(t, "c.json", content)); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}

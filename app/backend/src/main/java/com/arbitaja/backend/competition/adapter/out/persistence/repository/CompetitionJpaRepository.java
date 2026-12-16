@@ -91,13 +91,22 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
     @Query(value = "DELETE FROM competition WHERE id = :competitionId", nativeQuery = true)
     void deleteRow(@Param("competitionId") Integer competitionId);
 
-    // PAM owns user_role and api_key; this module only counts and clears what points at a competition.
-    @Query(value = "SELECT COUNT(*) FROM user_role WHERE competition_id = :competitionId", nativeQuery = true)
+    // PAM owns user_role and api_key; this module only counts and clears what points at a competition. The
+    // Server Built-in Agent's account doesn't count: the backend made it, and it goes with the competition
+    // (spec 0042, specs/0041.*).
+    @Query(value = """
+        SELECT COUNT(*) FROM user_role ur
+        WHERE ur.competition_id = :competitionId
+          AND NOT EXISTS (SELECT 1 FROM scoring_agent a
+                          WHERE a.user_id = ur.user_id AND a.competition_id = :competitionId AND a.builtin)
+        """, nativeQuery = true)
     long countRoleAssignments(@Param("competitionId") Integer competitionId);
 
     @Query(value = """
-        SELECT COUNT(*) FROM api_key
-        WHERE competition_id = :competitionId AND revoked_at IS NULL AND expires_at > now()
+        SELECT COUNT(*) FROM api_key k
+        WHERE k.competition_id = :competitionId AND k.revoked_at IS NULL AND k.expires_at > now()
+          AND NOT EXISTS (SELECT 1 FROM scoring_agent a
+                          WHERE a.user_id = k.user_id AND a.competition_id = :competitionId AND a.builtin)
         """, nativeQuery = true)
     long countActiveApiKeys(@Param("competitionId") Integer competitionId);
 

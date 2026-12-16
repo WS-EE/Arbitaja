@@ -24,7 +24,7 @@ Each request adds one record to the scoring history. The competitor's current sc
 
 ## Finding the IDs
 
-- **In the admin panel:** open the competition under **Admin → Competitions**. Its **Edit** page (the competition admin page) shows the IDs of its competitors and criteria on the Competitors and Criteria tabs.
+- **In the admin panel:** open the competition under **Admin → Competitions → All competitions**. Its **Edit** page (the competition admin page) shows the IDs of its competitors and criteria on the Competitors and Criteria tabs.
 - **From the API, without logging in:**
   - `GET /api/v2/competition?search=<name>` lists competitions with their `id`, times and `competitors` (each with an `id`).
   - `GET /api/v2/competition/<id>` returns one competition.
@@ -170,7 +170,7 @@ When you create a key:
 - **Optionally limit it to one competition.** A limited key gets `403` in every other competition.
 - **It expires.** The default lifetime is 90 days and the maximum 365, unless the server's settings say otherwise ([../operations/configuration.md](../operations/configuration.md)). An "expires soon" badge shows on the profile 14 days before. To rotate without downtime, create the new key, switch the script to it, then revoke the old one.
 
-A key works only on this endpoint: it can't log in or call any other API. Revoke a key that may have leaked at once, on your profile or, for admins, under **Admin → Users → API keys**. A revoked or expired key stops working at once, and so does a key whose user loses `RECORD_SCORING_RESULTS` or is deleted.
+A key works only on this endpoint: it can't log in or call any other API. Revoke a key that may have leaked at once, on your profile or, for admins, under **Admin → Access → API keys**. A revoked or expired key stops working at once, and so does a key whose user loses `RECORD_SCORING_RESULTS` or is deleted.
 
 Each user may have 10 active keys at once by default. The old shared `API_KEY` setting no longer exists; a server that still sets it logs a warning at start-up and ignores it.
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -204,5 +205,116 @@ func TestStrictNeedsTheFileAndOffAcceptsAnything(t *testing.T) {
 	}
 	if algos := keys.Algorithms("a.ws.ee:22", ""); algos != nil {
 		t.Errorf("off asked for %v", algos)
+	}
+}
+
+// Spec 0042: hand-entered keys win over learned ones for the hosts they name.
+func TestTrustedKeysComeBeforeLearned(t *testing.T) {
+	dir := t.TempDir()
+	trustedKey, learnedKey, otherKey := newKey(t), newKey(t), newKey(t)
+	trusted := filepath.Join(dir, "trusted")
+	learned := filepath.Join(dir, "learned")
+	os.WriteFile(trusted, []byte(line("10.0.0.1", trustedKey)+"\n"), 0o600)
+	os.WriteFile(learned, []byte(line("10.0.0.1", learnedKey)+"\n"+line("10.0.0.2", otherKey)+"\n"), 0o600)
+	keys, err := LoadHostKeyFiles(trusted, learned, AcceptNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keys.Callback("")("10.0.0.1:22", nil, trustedKey); err != nil {
+		t.Errorf("trusted key refused: %v", err)
+	}
+	if err := keys.Callback("")("10.0.0.1:22", nil, learnedKey); err == nil {
+		t.Error("a learned key must not count where a hand-entered one names the host")
+	}
+	if err := keys.Callback("")("10.0.0.2:22", nil, otherKey); err != nil {
+		t.Errorf("learned key refused: %v", err)
+	}
+	if err := keys.Callback("")("10.0.0.3:22", nil, newKey(t)); err != nil {
+		t.Errorf("accept-new: %v", err)
+	}
+	data, _ := os.ReadFile(trusted)
+	if strings.Count(string(data), "\n") != 1 {
+		t.Error("learned keys must never go to the trusted file")
+	}
+	data, _ = os.ReadFile(learned)
+	if !strings.Contains(string(data), "10.0.0.3 ") {
+		t.Error("the new key should be appended to the learned file")
+	}
+	if _, err := LoadHostKeyFiles(filepath.Join(dir, "missing"), filepath.Join(dir, "missing-too"), Strict); err != nil {
+		t.Errorf("missing files are empty lists: %v", err)
+	}
+}
+
+func TestForgetRemovesOnlyTheNamedKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts-1")
+	old, current, other := newKey(t), newKey(t), newKey(t)
+	os.WriteFile(path, []byte(strings.Join([]string{
+		line("10.0.0.1", old), line("jump/10.0.0.1", current), line("10.0.0.2", other), "",
+	}, "\n")), 0o600)
+	forget := ParseForget([]byte("# rebuilt\n10.0.0.1 " + ssh.FingerprintSHA256(old) + "\njump/10.0.0.1 SHA256:someOtherKey\nbroken line here\n"))
+	removed, err := Forget(path, forget, nil)
+	if err != nil || removed != 1 {
+		t.Fatalf("removed %d, err %v", removed, err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(old)))) {
+		t.Error("the forgotten key is still there")
+	}
+	if !strings.Contains(string(data), "jump/10.0.0.1 ") || !strings.Contains(string(data), "10.0.0.2 ") {
+		t.Errorf("other keys must stay:\n%s", data)
+	}
+	// A key learned again after forgetting has another fingerprint: the old entry doesn't remove it.
+	keys, _ := LoadHostKeys(path, AcceptNew)
+	fresh := newKey(t)
+	if err := keys.Callback("")("10.0.0.1:22", nil, fresh); err != nil {
+		t.Fatalf("relearning after forget: %v", err)
+	}
+	if removed, _ := Forget(path, forget, nil); removed != 0 {
+		t.Error("forgetting again removed the newly learned key")
+	}
+	if removed, err := Forget(filepath.Join(t.TempDir(), "none"), forget, nil); removed != 0 || err != nil {
+		t.Errorf("missing file: %d %v", removed, err)
+	}
+}
+
+// Spec 0042: keys learned while Forget rewrites the file are kept, also by a HostKeys that a reload replaced.
+func TestForgetDoesNotLoseKeysLearnedMeanwhile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts-1")
+	gone := newKey(t)
+	os.WriteFile(path, []byte(line("10.0.0.1", gone)+"\n"), 0o600)
+	forget := ParseForget([]byte("10.0.0.1 " + ssh.FingerprintSHA256(gone) + "\n"))
+	keys, err := LoadHostKeys(path, AcceptNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const learned = 50
+	var wg sync.WaitGroup
+	for i := 0; i < learned; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if err := keys.Callback("")(fmt.Sprintf("10.1.0.%d:22", i), nil, newKey(t)); err != nil {
+				t.Errorf("learning: %v", err)
+			}
+		}(i)
+		if i%10 == 0 {
+			if _, err := Forget(path, forget, nil); err != nil {
+				t.Errorf("forget: %v", err)
+			}
+			// The forgotten key's line comes back each round, as a rebuilt machine would learn it again.
+			lock := fileLock(path)
+			lock.Lock()
+			f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+			f.WriteString(line("10.0.0.1", gone) + "\n")
+			f.Close()
+			lock.Unlock()
+		}
+	}
+	wg.Wait()
+	data, _ := os.ReadFile(path)
+	for i := 0; i < learned; i++ {
+		if !strings.Contains(string(data), fmt.Sprintf("10.1.0.%d ", i)) {
+			t.Fatalf("the key of 10.1.0.%d was lost:\n%s", i, data)
+		}
 	}
 }

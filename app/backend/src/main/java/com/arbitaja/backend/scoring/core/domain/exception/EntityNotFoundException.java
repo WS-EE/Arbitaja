@@ -11,6 +11,15 @@ public class EntityNotFoundException extends DomainException {
         super(message, HttpStatus.NOT_FOUND);
     }
 
+    /** Spec 0042: BUILTIN_AGENT_ENABLED is off, or the competition has no built-in agent (archived, deleted). */
+    public static EntityNotFoundException builtinAgentOff() {
+        return new EntityNotFoundException("The Server Built-in Agent isn't turned on on this server.");
+    }
+
+    public static EntityNotFoundException builtinAgentOf(Integer competitionId) {
+        return new EntityNotFoundException("Competition " + competitionId + " has no Server Built-in Agent.");
+    }
+
     public static EntityNotFoundException competition(Integer id) {
         return new EntityNotFoundException("Competition not found with id: " + id);
     }

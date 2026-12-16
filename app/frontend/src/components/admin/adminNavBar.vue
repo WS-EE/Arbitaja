@@ -1,17 +1,61 @@
 <script setup lang="ts">
-// active link handler
+import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useUserStore } from '@/stores/userStore';
-
-const store = useUserStore();
-
-// check the active link
-const route = useRoute();
-const isLinkActive = (routePath: string) => route.path === routePath
-
-// import logo
+import { apiClient } from '@/services/api';
 import logo from '@/assets/media/logo.svg'
 
+const store = useUserStore();
+const route = useRoute();
+
+// The Built-in agent link only where the agent is turned on (spec 0042): its settings answer 404 otherwise.
+const builtinAgentOn = ref(false);
+onMounted(async () => {
+    if (store.hasPrivilege('MANAGE_BUILTIN_AGENT')) {
+        builtinAgentOn.value = (await apiClient.scoring.builtinAgent.server()).success;
+    }
+});
+
+type MenuItem = {
+    label: string
+    to: string
+    /** Hidden when false; the route guard and the backend check the same keys. */
+    show?: () => boolean
+    /** Paths that also count as this page (its add and edit pages), besides those starting with `to`. */
+    alsoActive?: string[]
+}
+type MenuSection = { label: string; items: MenuItem[] }
+
+// The admin pages by what they hold: competitions and what is scored, the people, who may do what, and the
+// server itself. The routes stay where they are; only the menu groups them.
+const sections: MenuSection[] = [
+    { label: 'Competitions', items: [
+        { label: 'All competitions', to: '/admin/competitions', alsoActive: ['/admin/competition/', '/competition-admin'] },
+        { label: 'Criteria', to: '/admin/criteria' },
+    ] },
+    { label: 'People', items: [
+        { label: 'Users', to: '/admin/users/user' },
+        { label: 'Signup approvals', to: '/admin/users/signup' },
+        { label: 'Schools', to: '/admin/schools' },
+    ] },
+    { label: 'Access', items: [
+        { label: 'Roles', to: '/admin/users/role' },
+        { label: 'Separation of duties', to: '/admin/separation-of-duties', show: () => store.hasPrivilege('VIEW_ROLES') },
+        { label: 'API keys', to: '/admin/api-keys', show: () => store.hasPrivilege('MANAGE_API_KEYS') },
+    ] },
+    { label: 'System', items: [
+        { label: 'Built-in agent', to: '/admin/builtin-agent', show: () => builtinAgentOn.value },
+        { label: 'Audit log', to: '/admin/audit', show: () => store.hasPrivilege('VIEW_AUDIT_LOG') },
+    ] },
+];
+
+const isActive = (item: MenuItem) =>
+    [item.to, ...(item.alsoActive ?? [])].some(path => route.path.startsWith(path));
+
+// Only the sections with a page the user may open.
+const visibleSections = computed(() => sections
+    .map(section => ({ ...section, items: section.items.filter(item => !item.show || item.show()) }))
+    .filter(section => section.items.length > 0));
 </script>
 
 <template>
@@ -28,45 +72,13 @@ import logo from '@/assets/media/logo.svg'
                 </div>
                 <div class="offcanvas-body">
                     <ul class="navbar-nav">
-                        <li class="nav-item rounded m-1">
-                            <RouterLink 
-                            to="/admin/competitions" 
-                            :class="[
-                                isLinkActive('/admin/competitions') || route.path.startsWith('/competition-admin')
-                                    ? 'active-item' : '',
-                                'nav-link rounded text-center',
-                            ]" 
-                            >Competitions</RouterLink>
-                        </li>
-                        <li class="nav-item rounded m-1">
-                            <RouterLink
-                            to="/admin/criteria"
-                            :class="[
-                                isLinkActive('/admin/criteria')
-                                    ? 'active-item' : '',
-                                'nav-link rounded text-center',
-                            ]"
-                            >Criteria</RouterLink>
-                        </li>
-                        <li class="nav-item rounded m-1 dropdown text-center">
-                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                Users
-                            </a>
+                        <li v-for="section in visibleSections" :key="section.label" class="nav-item rounded m-1 dropdown text-center">
+                            <a :class="['nav-link dropdown-toggle rounded', section.items.some(isActive) ? 'active-item' : '']"
+                               href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">{{ section.label }}</a>
                             <ul class="dropdown-menu">
-                                <li><RouterLink class="dropdown-item" to="/admin/users/user">Users</RouterLink></li>
-                                <li><RouterLink class="dropdown-item" to="/admin/users/role">Roles</RouterLink></li>
-                                <li v-if="store.hasPrivilege('VIEW_ROLES')"><RouterLink class="dropdown-item" to="/admin/separation-of-duties">Separation of duties</RouterLink></li>
-                                <li><RouterLink class="dropdown-item" to="/admin/schools">Schools</RouterLink></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><RouterLink class="dropdown-item" to="/admin/users/signup">Signup Approve</RouterLink></li>
-                                <template v-if="store.hasPrivilege('MANAGE_API_KEYS')">
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><RouterLink class="dropdown-item" to="/admin/api-keys">API keys</RouterLink></li>
-                                </template>
-                                <template v-if="store.hasPrivilege('VIEW_AUDIT_LOG')">
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><RouterLink class="dropdown-item" to="/admin/audit">Audit log</RouterLink></li>
-                                </template>
+                                <li v-for="item in section.items" :key="item.to">
+                                    <RouterLink :class="['dropdown-item', isActive(item) ? 'active' : '']" :to="item.to">{{ item.label }}</RouterLink>
+                                </li>
                             </ul>
                         </li>
                     </ul>

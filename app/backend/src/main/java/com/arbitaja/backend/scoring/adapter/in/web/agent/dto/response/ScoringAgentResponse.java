@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * A scoring agent and its keys (spec 0023); whether it is the competition's default agent and whose
- * competitors' default it is (spec 0030).
+ * competitors' default it is (spec 0030); whether it is the Server Built-in Agent (spec 0042).
  */
 public record ScoringAgentResponse(
     @NotNull Integer id,
@@ -23,6 +23,8 @@ public record ScoringAgentResponse(
     @JsonProperty("created_at") Instant createdAt,
     @NotNull List<AgentKeyResponse> keys,
     @NotNull @JsonProperty("is_default") Boolean isDefault,
-    @NotNull @JsonProperty("competitor_ids") List<Integer> competitorIds
+    @NotNull @JsonProperty("competitor_ids") List<Integer> competitorIds,
+    /** The Server Built-in Agent (spec 0042): no rename, delete, new key or allowed addresses. */
+    @NotNull Boolean builtin
 ) {
 }

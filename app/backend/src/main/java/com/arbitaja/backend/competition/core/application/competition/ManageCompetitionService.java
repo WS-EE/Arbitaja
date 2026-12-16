@@ -1,5 +1,6 @@
 package com.arbitaja.backend.competition.core.application.competition;
 
+import com.arbitaja.backend.competition.core.port.out.scoring.BuiltinAgentGatewayPort;
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionAuditAction;
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionPermissionCode;
 import com.arbitaja.backend.competition.core.domain.exception.DuplicateEntityException;
@@ -52,6 +53,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     private final ScoringDataPurgePort scoringPurge;
     private final AccessDataPurgePort accessPurge;
     private final DeletedDataRetention retention;
+    private final BuiltinAgentGatewayPort builtinAgent;
     private final Clock clock;
 
     @Override
@@ -61,7 +63,9 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
 
         Competition competition = toDomain(null, command);
         competition.validateTimes();
-        return competitionRepository.save(competition);
+        Competition saved = competitionRepository.save(competition);
+        builtinAgent.ensureFor(saved.getId());
+        return saved;
     }
 
     @Override

@@ -64,6 +64,13 @@ const actions: { value: Action; label: string }[] = [
     { value: 'AGENT_SCORING_CLOSED', label: 'Agent scoring closed' },
     { value: 'AGENT_SCORING_REOPENED', label: 'Agent scoring reopened' },
     { value: 'SIGNUP_DECLINED', label: 'Signup declined' },
+    // Spec 0042: the Server Built-in Agent
+    { value: 'BUILTIN_AGENT_SETTINGS_CHANGED', label: 'Built-in agent settings changed' },
+    { value: 'BUILTIN_AGENT_LOGIN_CHANGED', label: 'Built-in agent logins changed' },
+    { value: 'BUILTIN_AGENT_SECRET_SET', label: 'Built-in agent key or password set' },
+    { value: 'BUILTIN_AGENT_SECRET_REMOVED', label: 'Built-in agent key or password removed' },
+    { value: 'BUILTIN_AGENT_HOST_KEY_ADDED', label: 'Built-in agent host key added' },
+    { value: 'BUILTIN_AGENT_HOST_KEY_REMOVED', label: 'Built-in agent host key removed' },
 ];
 const actionLabel = (action: Action) => actions.find(a => a.value === action)?.label ?? action;
 
@@ -161,6 +168,18 @@ const describe = (event: AuditEventResponse): string => {
             const email = detail(event, 'email');
             return email ? `${user} (${email})` : user;
         }
+        case 'BUILTIN_AGENT_SETTINGS_CHANGED':
+        case 'BUILTIN_AGENT_LOGIN_CHANGED':
+            return event.competition_id ? competition : 'server settings';
+        case 'BUILTIN_AGENT_SECRET_SET':
+        case 'BUILTIN_AGENT_SECRET_REMOVED': {
+            const fingerprint = detail(event, 'fingerprint');
+            const what = `${detail(event, 'kind').replace('_', ' ')} of ${detail(event, 'login')}${detail(event, 'jump') === 'true' ? ' (jump)' : ''}`;
+            return `${what}${fingerprint ? ' ' + fingerprint : ''}${event.competition_id ? inCompetition : ''}`;
+        }
+        case 'BUILTIN_AGENT_HOST_KEY_ADDED':
+        case 'BUILTIN_AGENT_HOST_KEY_REMOVED':
+            return `${detail(event, 'host_name')} ${detail(event, 'fingerprint')} (${detail(event, 'source')})${inCompetition}`;
         case 'USER_EMAIL_CHANGED':
             return `${user}: ${detail(event, 'old_email') || '—'} → ${detail(event, 'email') || '—'}`;
         default: return user;

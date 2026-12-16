@@ -1,5 +1,6 @@
 package com.arbitaja.backend.scoring.core.application.check;
 
+import com.arbitaja.backend.scoring.core.application.builtin.BuiltinAgentMaintenance;
 import com.arbitaja.backend.scoring.core.application.history.ScoreRecordingRules;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
 import com.arbitaja.backend.scoring.core.domain.model.check.TargetHost;
@@ -29,6 +30,8 @@ class ManageScoringChecksServiceTest {
     private CheckSetupRepositoryPort setup;
     @Mock
     private ScoringAuditPort audit;
+    @Mock
+    private BuiltinAgentMaintenance builtinAgent;
     @InjectMocks
     private ManageScoringChecksService service;
 

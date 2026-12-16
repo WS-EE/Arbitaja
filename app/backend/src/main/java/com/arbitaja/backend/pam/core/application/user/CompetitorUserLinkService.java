@@ -46,11 +46,21 @@ public class CompetitorUserLinkService implements CompetitorUserLinkUseCase {
             userRepository.findByFullNameIgnoreCase(fullName.trim())
                 .forEach(user -> found.putIfAbsent(user.getId(), toLinked(user)));
         }
+        // Agents' accounts can't be linked: not a hint.
+        found.keySet().removeIf(userId -> userRepository.findAgentOfAccount(userId).isPresent());
         return List.copyOf(found.values());
     }
 
     @Override
     public Optional<String> refusalToLink(@NonNull LinkedUser user) {
+        // A competitor linked to an agent's account would make the agent a competitor there, and the
+        // conflict-of-interest rule would take its RECORD_SCORING_RESULTS (decisions/0013.*).
+        Optional<UserRepositoryPort.AgentRef> agent = userRepository.findAgentOfAccount(user.userId());
+        if (agent.isPresent()) {
+            return Optional.of("User '" + user.username() + "' is the account of scoring agent '"
+                + agent.get().agentName() + "' in '" + agent.get().competitionName()
+                + "': a competitor can't be linked to an agent");
+        }
         return refusal(user, PermissionCode.ASSIGN_ROLES, "link a competitor to");
     }
 

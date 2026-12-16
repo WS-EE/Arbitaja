@@ -1,6 +1,6 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` volume), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-14
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` and `agent-config` volumes), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-16
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
@@ -26,6 +26,14 @@ To restore into an empty database:
 3. Start the backend again.
 
 Copying `app/database_data/` while the database is stopped also works, but only with the same PostgreSQL major version (19).
+
+**The Server Built-in Agent's SSH keys and passwords aren't in the database** (spec 0042), so a database backup doesn't hold them: after restoring onto a new server, enter them again in the browser, or back up the `agent-config` volume as well, which holds them (keep that copy as safe as the keys themselves):
+
+```bash
+docker run --rm -v app_agent-config:/data:ro -v "$PWD:/backup" alpine tar czf /backup/agent-config-$(date +%F).tgz -C /data .
+```
+
+The volume's name starts with the Compose project name (`app_` when run from `app/`; `docker volume ls` shows it). The agent keys need no backup: the backend makes new ones.
 
 ## Upgrading
 
@@ -89,7 +97,7 @@ When the app shows "An unexpected error occurred", the backend log has the real 
 
 ## The purge of deleted data
 
-Deleting a competition that has scores, or deleting scores, doesn't remove them at once (spec 0024, `decisions/0027.*`). Deleted score rows wait in `scoring_history_deleted` and can be restored on the competition's **Score history** tab; a deleted competition waits under **Admin → Competitions → Deleted** with everything it had. Rules and permissions are in [../admin/deleting-things.md](../admin/deleting-things.md).
+Deleting a competition that has scores, or deleting scores, doesn't remove them at once (spec 0024, `decisions/0027.*`). Deleted score rows wait in `scoring_history_deleted` and can be restored on the competition's **Score history** tab; a deleted competition waits under **Admin → Competitions → All competitions → Deleted** with everything it had. Rules and permissions are in [../admin/deleting-things.md](../admin/deleting-things.md).
 
 Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend removes for good what was deleted more than `DELETED_DATA_RETENTION_DAYS` days ago (default 90, [configuration.md](configuration.md#optional-backend-settings)): the deleted score rows, and each deleted competition with its scores, checks, scoring agents and their accounts and keys, role assignments, and the competitors and criteria no other competition uses. Each competition is purged on its own, with its own audit log entry (`DELETED_DATA_PURGED`, naming it); then the unused competitors and criteria and the old deleted score rows go, with one more entry. A competition that can't be purged is logged at ERROR (`Could not purge deleted competition <id>`, with the cause) and changes nothing: it stays deleted and restorable, the others are purged, and the next day's run tries it again. A run that fails as a whole is logged and tried again the next day.
 
@@ -100,9 +108,9 @@ Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend remove
 
 | What | How |
 | :--- | :--- |
-| A user's password, including the admin's | In the app: the user's profile page, or **Admin → Users** with `MANAGE_USERS`. Changing `ADMIN_PASSWORD` in `.env` after the first start does nothing. |
-| A personal API key | Keys expire (90 days by default). To rotate one without downtime, create a new key on the profile (or, for a script account, on its page under **Admin → Users**), switch the script to it, then revoke the old key. Revoke a leaked key at once; **Admin → Users → API keys** lists every key. See [../app/add_history.md](../app/add_history.md). |
-| A scoring agent's key | On the competition admin page (**Edit** in **Admin → Competitions**) → **Agents** → **New key** (`MANAGE_SCORING_AGENTS`). Put the new key into the agent's configuration and restart it; the old key stops working the first time the new one is used. Agent keys expire 7 days after the competition's end time. See [scoring-agent.md](scoring-agent.md). |
+| A user's password, including the admin's | In the app: the user's profile page, or **Admin → People → Users** with `MANAGE_USERS`. Changing `ADMIN_PASSWORD` in `.env` after the first start does nothing. |
+| A personal API key | Keys expire (90 days by default). To rotate one without downtime, create a new key on the profile (or, for a script account, on its page under **Admin → People → Users**), switch the script to it, then revoke the old key. Revoke a leaked key at once; **Admin → Access → API keys** lists every key. See [../app/add_history.md](../app/add_history.md). |
+| A scoring agent's key | On the competition admin page (**Edit** in **Admin → Competitions → All competitions**) → **Agents** → **New key** (`MANAGE_SCORING_AGENTS`). Put the new key into the agent's configuration and restart it; the old key stops working the first time the new one is used. Agent keys expire 7 days after the competition's end time. See [scoring-agent.md](scoring-agent.md). The Server Built-in Agent's key is renewed by the backend itself. |
 | `APP_REMEMBER_ME_KEY` | Edit `.env` (at least 32 random characters, `openssl rand -base64 48`) and restart the backend. Existing "remember me" cookies stop working, so users log in again. |
 | `POSTGRES_PASSWORD` | The database sets it only on first creation. Change it inside the database first (`docker exec -it postgresql psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`), then in `.env`, then restart the backend. |
 

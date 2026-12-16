@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Spec 0042: the Server Built-in Agent (decisions/0037.*, 0038.*). Every competition gets one scoring agent
+    marked builtin, never the default by itself. Its SSH logins are kept here without their secrets: a key or
+    password lives only in a file on the agent's volume, and this database holds only the generated file name,
+    the fingerprint, and who set it when. Admins change the server-wide settings with MANAGE_BUILTIN_AGENT.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="0042-01-built-in-agent-tables" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            ALTER TABLE scoring_agent ADD COLUMN builtin boolean NOT NULL DEFAULT false;
+            CREATE UNIQUE INDEX scoring_agent_one_builtin ON scoring_agent (competition_id) WHERE builtin;
+
+            -- One row: the server-wide settings.
+            CREATE TABLE builtin_agent_settings (
+              id integer PRIMARY KEY CHECK (id = 1),
+              host_key_checking varchar(16) NOT NULL DEFAULT 'accept-new'
+                CHECK (host_key_checking IN ('strict', 'accept-new', 'off')),
+              updated_at timestamptz,
+              updated_by_user_id integer
+            );
+            INSERT INTO builtin_agent_settings (id) VALUES (1);
+
+            -- A competition's own settings; no row: not allowed the server's logins, the server's host key checking.
+            CREATE TABLE builtin_agent_competition (
+              competition_id integer PRIMARY KEY REFERENCES competition (id),
+              use_server_logins boolean NOT NULL DEFAULT false,
+              host_key_checking varchar(16) CHECK (host_key_checking IN ('strict', 'accept-new'))
+            );
+
+            -- A login: the server's (competition_id NULL) or a competition's; its default (target_host_id NULL)
+            -- or a target host's; for the target or its jump host. Secrets only by generated file name.
+            CREATE TABLE builtin_agent_login (
+              id serial PRIMARY KEY,
+              competition_id integer REFERENCES competition (id),
+              target_host_id integer REFERENCES scoring_host (id),
+              jump boolean NOT NULL DEFAULT false,
+              ssh_user varchar(64),
+              port integer CHECK (port BETWEEN 1 AND 65535),
+              key_file varchar(80) UNIQUE,
+              key_fingerprint varchar(128),
+              key_set_at timestamptz,
+              key_set_by_user_id integer,
+              password_file varchar(80) UNIQUE,
+              password_set_at timestamptz,
+              password_set_by_user_id integer,
+              CONSTRAINT builtin_agent_login_one UNIQUE NULLS NOT DISTINCT (competition_id, target_host_id, jump),
+              CONSTRAINT builtin_agent_login_server_has_no_hosts CHECK (competition_id IS NOT NULL OR target_host_id IS NULL)
+            );
+
+            -- Host keys entered by hand for a competition, for host_key_checking strict.
+            CREATE TABLE builtin_agent_host_key (
+              id serial PRIMARY KEY,
+              competition_id integer NOT NULL REFERENCES competition (id),
+              host_name varchar(255) NOT NULL,
+              key_type varchar(64) NOT NULL,
+              key_data text NOT NULL,
+              fingerprint varchar(128) NOT NULL,
+              added_at timestamptz NOT NULL,
+              added_by_user_id integer,
+              CONSTRAINT builtin_agent_host_key_one UNIQUE (competition_id, host_name, fingerprint)
+            );
+
+            -- Learned host keys to forget (after a machine is rebuilt); the agent removes them from its state.
+            CREATE TABLE builtin_agent_forgotten_key (
+              id serial PRIMARY KEY,
+              competition_id integer NOT NULL REFERENCES competition (id),
+              host_name varchar(255) NOT NULL,
+              fingerprint varchar(128) NOT NULL,
+              forgotten_at timestamptz NOT NULL,
+              forgotten_by_user_id integer,
+              CONSTRAINT builtin_agent_forgotten_key_one UNIQUE (competition_id, host_name, fingerprint)
+            );
+        </sql>
+    </changeSet>
+
+    <changeSet id="0042-02-manage-builtin-agent-permission" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            INSERT INTO permission (key, name, operation, object_type, scopable, description) VALUES
+              ('MANAGE_BUILTIN_AGENT', 'Manage the built-in agent', 'manage', 'builtin_agent', false,
+               'Set the Server Built-in Agent''s default SSH logins and host key checking, and choose the competitions allowed to use those logins.')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM role r, permission p
+              WHERE r.name = 'admin' AND p.key = 'MANAGE_BUILTIN_AGENT'
+            ON CONFLICT (role_id, permission_id) DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <!--
+        Before spec 0042 a person could name an agent "builtin", and its account agent-<competition id>-builtin is
+        the name the Server Built-in Agent's account needs, so the built-in agent could never be created there.
+        Such agents and their accounts become builtin-<agent id> (a valid agent name; keys and roles are by id).
+    -->
+    <changeSet id="0042-03-rename-agents-named-builtin" author="andreas.vannas">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <sql>
+            UPDATE "user" u SET username = 'agent-' || a.competition_id || '-builtin-' || a.id
+            FROM scoring_agent a
+            WHERE a.user_id = u.id AND a.name = 'builtin' AND NOT a.builtin;
+
+            UPDATE scoring_agent SET name = 'builtin-' || id WHERE name = 'builtin' AND NOT builtin;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -26,9 +26,15 @@ services:
     volumes:
       - ./backend/src:/opt/arbitaja/src:z
       - ./backend/target:/opt/arbitaja/target:z
+      # The Server Built-in Agent's files (spec 0042); unused unless BUILTIN_AGENT_ENABLED=true.
+      - agent-keys:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/keys
+      - agent-config:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/config
+      - agent-state:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/state:ro
     env_file:
       - ./.env
     environment:
+      # The built-in agent reaches the dev stack through the proxy (spec 0042).
+      BUILTIN_AGENT_SERVER_URL: http://proxy/api/
       # Dev runs on plain http and needs the API docs for `npm run generate:api` (spec 0021).
       SESSION_COOKIE_SECURE: "false"
       API_DOCS_ENABLED: "true"
@@ -49,6 +55,7 @@ services:
       dockerfile: dev-proxy.dockerfile
     ports:
       - 3000:80
+    networks: [default, agent]
 
   # Prod docker compose
   frontend:
@@ -69,6 +76,7 @@ services:
         VITE_APP_API_ENDPOINT: ${VITE_APP_API_ENDPOINT:?set VITE_APP_API_ENDPOINT in app/.env}
     ports:
       - 8080:8080
+    networks: [default, agent]
 
   backend:
     image: arbitaja/prod/backend
@@ -84,6 +92,11 @@ services:
       dockerfile: ../docker-build/prod/prod-backend.dockerfile
     env_file:
       - ./.env
+    volumes:
+      # The Server Built-in Agent's files (spec 0042); unused unless BUILTIN_AGENT_ENABLED=true.
+      - agent-keys:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/keys
+      - agent-config:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/config
+      - agent-state:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/state:ro
     # The frontend starts once the backend answers /health (spec 0037).
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${SERVER_PORT:-8080}/health"]
@@ -91,6 +104,42 @@ services:
       timeout: 5s
       retries: 30
       start_period: 60s
+
+  # The Server Built-in Agent (spec 0042, decisions/0037): add --profile agent to prod or dev, with
+  # BUILTIN_AGENT_ENABLED=true in app/.env. It reaches Arbitaja only through the stack's nginx (frontend in prod,
+  # proxy in dev) on the agent network, never the database or the backend.
+  agent:
+    image: arbitaja/agent
+    container_name: agent
+    profiles:
+      - agent
+    restart: always
+    build:
+      context: ./agent
+      args:
+        VERSION: builtin
+    # Root only to read the backend's files and hand local scripts to the unprivileged user "scripts" (uid 10002):
+    # no other capability, no new privileges, a read-only image.
+    user: root
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, KILL, SETUID, SETGID]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    mem_limit: 512m
+    pids_limit: 256
+    networks: [agent]
+    volumes:
+      - agent-keys:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/keys:ro
+      - agent-config:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/config:ro
+      - agent-state:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/state
+    command:
+      - -keys-dir
+      - ${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/keys
+      - -config
+      - ${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/config/config.json
 
   # Generic Docker compose
   db:
@@ -116,3 +165,14 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
+
+networks:
+  default:
+  # Only the built-in agent and the stack's nginx (spec 0042).
+  agent:
+
+volumes:
+  # The built-in agent's keys and configuration, written by the backend, and the host keys it learned (spec 0042).
+  agent-keys:
+  agent-config:
+  agent-state:

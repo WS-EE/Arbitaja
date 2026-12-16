@@ -43,9 +43,17 @@ The variables are listed in `docs/operations/configuration.md`. Pitfalls when ch
 
 `--profile prod`, served on port 8080, meant to sit behind a separate SSL-terminating reverse proxy:
 
-- `backend`: multi-stage build, `./mvnw clean package -DskipTests` on `eclipse-temurin:25.0.5.1_2-jdk`, then `eclipse-temurin:25.0.5.1_2-jre-alpine` running `java -jar backend.jar` as the unprivileged user `arbitaja` (uid 10001, like the agent's image); the backend writes only to `/tmp`, so keep anything new it writes there or on a volume the user owns. A compose `healthcheck` calls `/health` with busybox `wget`, and `frontend` waits for it (`service_healthy`). It must stay `package`: since failsafe 3.6, `-DskipTests` no longer skips the integration tests, and `install`/`verify` would run the E2E tests without a database.
+- `backend`: multi-stage build, `./mvnw clean package -DskipTests` on `eclipse-temurin:25.0.5.1_2-jdk`, then `eclipse-temurin:25.0.5.1_2-jre-alpine` running `java -jar backend.jar` as the unprivileged user `arbitaja` (uid 10001, like the agent's image); the backend writes only to `/tmp` and, with the built-in agent, to the `agent-keys` and `agent-config` volumes (the image creates `/run/arbitaja-agent/keys`, `config` and `state` owned by `arbitaja`, mode `0700`, as the agent's image does, so new volumes take that owner and mode; Podman applies them again whenever an empty volume is mounted), so keep anything new it writes there or on a volume the user owns. A compose `healthcheck` calls `/health` with busybox `wget`, and `frontend` waits for it (`service_healthy`). It must stay `package`: since failsafe 3.6, `-DskipTests` no longer skips the integration tests, and `install`/`verify` would run the E2E tests without a database.
 - `frontend`: multi-stage build, `npm ci` (exactly `package-lock.json`) and `npm run build` with only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT`, passed as `build.args` from `app/.env` (compose reads it for interpolation, and refuses to build without them). Never `COPY .env` into the build: it holds the database and admin passwords, which would stay in the build stage's layers (spec 0037). Then `nginx:1.30.9-alpine` (the stable line; `decisions/0021.*`). `docker-build/prod/nginx.conf` serves the SPA with a `try_files … /index.html` fallback and proxies `/api/` → `backend:8080/`. It answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404 (the backend also has them off without `API_DOCS_ENABLED=true`), passes `Host`, `X-Real-IP`, `X-Forwarded-For` and the outer proxy's `X-Forwarded-Proto` (falling back to its own scheme through a `map`), and adds the security headers to every response. The CSP is enforced (`Content-Security-Policy`), checked on every page in Chromium; a frontend change that loads external resources must widen it. The `map` is at the top of the file, which nginx includes in its `http` block.
 - `db`: shared. It has a `pg_isready` healthcheck, and both backends wait for it (`depends_on … condition: service_healthy`), so nothing relies on `restart: always` at start (spec 0037).
+
+### agent profile (Server Built-in Agent)
+
+`--profile agent`, with `dev` or `prod`, and `BUILTIN_AGENT_ENABLED=true` (spec 0042, `decisions/0037.*`; operator guide in `docs/operations/scoring-agent.md#server-built-in-agent`):
+
+- `agent`: built from `app/agent/Dockerfile` (`VERSION=builtin`), `-keys-dir` mode. It joins **only** the network `agent`, which `frontend` and `proxy` also join (they keep `default`), and reaches Arbitaja through nginx (`BUILTIN_AGENT_SERVER_URL`, `http://proxy/api/` for `backend-dev`); never give it the `default` network, which reaches the database and the backend.
+- It runs as root only to read the backend's files and switch to `scripts` (uid 10002) for local checks: `cap_drop: ALL`, `cap_add` exactly `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID`, `SETGID`, `no-new-privileges`, `read_only`, `tmpfs /tmp`, `mem_limit`, `pids_limit`. Keep all of them; a new capability needs a decision.
+- Volumes `agent-keys`, `agent-config` (backend rw, agent ro) and `agent-state` (agent rw, backend ro), mounted at the same paths under `BUILTIN_AGENT_DIR` in both containers. They are top-level named volumes, so they exist with any profile. No `depends_on`: the agent retries.
 
 ### db service
 
@@ -55,7 +63,7 @@ Every bind mount carries an SELinux relabel flag (`:z`, and `:Z` on `database_da
 
 ### Containers and versions
 
-Container names: `dev_frontend`, `dev_backend`, `dev_proxy`, `frontend`, `backend`, `postgresql`. Useful commands: `docker logs -f dev_backend`, `docker exec -it postgresql psql -U postgres -d arbitaja`.
+Container names: `dev_frontend`, `dev_backend`, `dev_proxy`, `frontend`, `backend`, `agent` (profile `agent`), `postgresql`. Useful commands: `docker logs -f dev_backend`, `docker exec -it postgresql psql -U postgres -d arbitaja`.
 
 Every image pins an exact version, named in full (`docker.io/library/…`) where Podman has no short-name alias; Dependabot (`.github/dependabot.yml`) proposes updates against `devel`. Take only LTS majors of Java and Node, and keep the pom's `java.version` and the Temurin images on the same major. The Docker entry ignores non-LTS Java and Node majors, nginx mainline and PostgreSQL majors; never add `ignore` rules to the maven, npm or gomod entries, because they also hold back security updates (`decisions/0034.*`). Don't build the backend on the `maven` image again: Java's version sits in its tag suffix, where Dependabot can't be steered.
 

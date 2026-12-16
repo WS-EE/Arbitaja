@@ -271,6 +271,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/scoring/competition/{competitionId}/builtin-agent/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a private key or password of a competition's built-in agent login
+         * @description host_id null for the competition's default login. kind private_key (unencrypted OpenSSH or PEM, at most 16 KB, no passphrase) or password. Never shown again, only a key's fingerprint.
+         */
+        put: operations["setSecret"];
+        post?: never;
+        /** Remove a private key or password of a competition's built-in agent login */
+        delete: operations["removeSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/builtin-agent/logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The competition's built-in agent logins
+         * @description Its own logins without secrets, and the login the agent will use for each target host and its jump host, with where each part comes from and what is missing.
+         */
+        get: operations["getLogins"];
+        /**
+         * Change the competition's built-in agent logins
+         * @description host_key_checking strict, accept-new or null (the server's). logins replaces the user and port of every login; secrets stay until removed.
+         */
+        put: operations["updateLogins"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/scoring/competition/{competitionId}/agents/{agentId}": {
         parameters: {
             query?: never;
@@ -308,6 +353,71 @@ export interface paths {
          * @description The default agent runs the checks set to the competition's default agent, and the checks set to the competitor's default agent for competitors without one.
          */
         put: operations["makeDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/builtin-agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The built-in agent's server settings
+         * @description Whether it runs (the most recent poll over every competition and its version), host key checking, the default logins without secrets, and the competitions allowed to use them.
+         */
+        get: operations["getServer"];
+        /**
+         * Change the built-in agent's server settings
+         * @description Host key checking (strict, accept-new or off) and the user and port of the default login and default jump login. Their private keys and passwords are set with PUT /v2/scoring/builtin-agent/secret.
+         */
+        put: operations["updateServer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/builtin-agent/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a private key or password of a server default login
+         * @description kind private_key (unencrypted OpenSSH or PEM, at most 16 KB, no passphrase) or password. Written to the agent's volume; never shown again, only a key's fingerprint.
+         */
+        put: operations["setServerSecret"];
+        post?: never;
+        /** Remove a private key or password of a server default login */
+        delete: operations["removeServerSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/builtin-agent/competitions/{competitionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Allow a competition to use the server's default logins, or stop it
+         * @description Off by default. Refused while the competition is archived.
+         */
+        put: operations["setUseServerLogins"];
         post?: never;
         delete?: never;
         options?: never;
@@ -801,6 +911,34 @@ export interface paths {
          */
         post: operations["createCheck"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/scoring/competition/{competitionId}/builtin-agent/host-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The host keys the competition's built-in agent trusts
+         * @description Keys entered by hand (source entered) and keys it learned under accept-new (source learned).
+         */
+        get: operations["getHostKeys"];
+        put?: never;
+        /**
+         * Enter a host key for the competition's built-in agent
+         * @description For strict checking: trusted for the host name before any learned key.
+         */
+        post: operations["addHostKey"];
+        /**
+         * Remove an entered host key or forget a learned one
+         * @description A forgotten key is learned again on the next connection under accept-new.
+         */
+        delete: operations["removeHostKey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2190,7 +2328,7 @@ export interface components {
              */
             assignable_scope: "global" | "competition" | "any";
             /** @description Permission keys granted directly to the role */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN" | "MANAGE_BUILTIN_AGENT")[];
         };
         SchoolResponse: {
             /** Format: int32 */
@@ -2219,7 +2357,7 @@ export interface components {
             /** @description false: the user can't log in with a password (script accounts); personal API keys still work */
             login_enabled: boolean;
             /** @description The permission keys the user holds globally: their global roles' keys and those of every role below them in the hierarchy (competition roles don't count). Keys per competition, and those of the session's active roles: GET /v2/user/me/session */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN" | "MANAGE_BUILTIN_AGENT")[];
             /** @description Personal data of the user */
             personal_data: components["schemas"]["PersonalDataResponse"];
         };
@@ -2417,10 +2555,10 @@ export interface components {
             username: string;
             assignments: components["schemas"]["RoleAssignmentResponse"][];
             /** @description Effective permission keys in the global scope */
-            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
+            permissions: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN" | "MANAGE_BUILTIN_AGENT")[];
             /** @description Effective permission keys per competition id, for every competition where they differ from the global ones; use the global keys for any other competition */
             competition_permissions: {
-                [key: string]: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN")[];
+                [key: string]: ("ACCESS_ADMIN_PANEL" | "VIEW_USERS" | "MANAGE_USERS" | "ASSIGN_ROLES" | "MANAGE_API_KEYS" | "VIEW_SIGNUPS" | "APPROVE_SIGNUPS" | "VIEW_ROLES" | "MANAGE_ROLES" | "VIEW_PERMISSIONS" | "MANAGE_SOD_CONSTRAINTS" | "VIEW_AUDIT_LOG" | "VIEW_COMPETITIONS" | "MANAGE_COMPETITIONS" | "VIEW_COMPETITORS" | "MANAGE_COMPETITORS" | "VIEW_SCHOOLS" | "MANAGE_SCHOOLS" | "VIEW_SCORING_RESULTS" | "VIEW_UNPUBLISHED_RESULTS" | "MANAGE_SCORING_CRITERIA" | "RECORD_SCORING_RESULTS" | "VIEW_SCORING_HISTORY" | "EDIT_SCORING_HISTORY" | "DELETE_SCORING_RESULTS" | "ARCHIVE_COMPETITIONS" | "UNARCHIVE_COMPETITIONS" | "RESTORE_COMPETITIONS" | "VIEW_SCORING_CHECKS" | "MANAGE_SCORING_CHECKS" | "MANAGE_SCORING_AGENTS" | "ACCESS_COMPETITION_ADMIN" | "MANAGE_BUILTIN_AGENT")[];
             };
             /** @description Your roles from dynamic separation-of-duties sets: switch them on with PUT active-roles. Every other role is always active. */
             switchable_roles: components["schemas"]["RoleRefResponse"][];
@@ -2600,6 +2738,70 @@ export interface components {
             timeout_seconds: number;
             args?: string;
         };
+        BuiltinSecretRequest: {
+            /** Format: int32 */
+            host_id?: number;
+            jump?: boolean;
+            kind: string;
+            value: string;
+        };
+        BuiltinAgentCompetitionRequest: {
+            host_key_checking?: string;
+            logins?: components["schemas"]["BuiltinLoginRequest"][];
+        };
+        BuiltinLoginRequest: {
+            /** Format: int32 */
+            host_id?: number;
+            jump?: boolean;
+            user?: string;
+            /** Format: int32 */
+            port?: number;
+        };
+        BuiltinAgentCompetitionResponse: {
+            use_server_logins: boolean;
+            host_key_checking?: string;
+            server_host_key_checking: string;
+            logins: components["schemas"]["BuiltinLoginResponse"][];
+            hosts: components["schemas"]["BuiltinHostLoginResponse"][];
+        };
+        BuiltinEffectiveLoginResponse: {
+            user?: string;
+            user_from?: string;
+            /** Format: int32 */
+            port?: number;
+            port_from?: string;
+            key_fingerprint?: string;
+            key_from?: string;
+            password: boolean;
+            password_from?: string;
+            missing?: string;
+        };
+        BuiltinHostLoginResponse: {
+            /** Format: int32 */
+            host_id: number;
+            name: string;
+            has_jump: boolean;
+            target: components["schemas"]["BuiltinEffectiveLoginResponse"];
+            jump: components["schemas"]["BuiltinEffectiveLoginResponse"];
+        };
+        BuiltinLoginResponse: {
+            /** Format: int32 */
+            host_id?: number;
+            host_name?: string;
+            jump: boolean;
+            user?: string;
+            /** Format: int32 */
+            port?: number;
+            private_key: components["schemas"]["BuiltinSecretInfoResponse"];
+            password: components["schemas"]["BuiltinSecretInfoResponse"];
+        };
+        BuiltinSecretInfoResponse: {
+            set: boolean;
+            fingerprint?: string;
+            /** Format: date-time */
+            set_at?: string;
+            set_by?: string;
+        };
         ScoringAgentRequest: {
             name?: string;
             enabled?: boolean;
@@ -2642,6 +2844,38 @@ export interface components {
             keys: components["schemas"]["AgentKeyResponse"][];
             is_default: boolean;
             competitor_ids: number[];
+            builtin: boolean;
+        };
+        BuiltinAgentServerRequest: {
+            host_key_checking: string;
+            default_login?: components["schemas"]["BuiltinLoginRequest"];
+            default_jump_login?: components["schemas"]["BuiltinLoginRequest"];
+        };
+        BuiltinAgentServerResponse: {
+            /** Format: date-time */
+            last_seen_at?: string;
+            agent_version?: string;
+            /** Format: int32 */
+            competition_count: number;
+            /** Format: int32 */
+            enabled_count: number;
+            host_key_checking: string;
+            /** Format: date-time */
+            updated_at?: string;
+            updated_by?: string;
+            default_login: components["schemas"]["BuiltinLoginResponse"];
+            default_jump_login: components["schemas"]["BuiltinLoginResponse"];
+            competitions: components["schemas"]["BuiltinCompetitionChoiceResponse"][];
+        };
+        BuiltinCompetitionChoiceResponse: {
+            /** Format: int32 */
+            competition_id: number;
+            name: string;
+            archived: boolean;
+            use_server_logins: boolean;
+        };
+        BuiltinServerLoginsRequest: {
+            use_server_logins: boolean;
         };
         SchoolUpsertRequest: {
             name: string;
@@ -3019,6 +3253,19 @@ export interface components {
             ids: number[];
             /** @description Why, up to 500 characters; blank means none */
             reason?: string;
+        };
+        BuiltinHostKeyRequest: {
+            host_name: string;
+            key: string;
+        };
+        BuiltinHostKeyResponse: {
+            host_name: string;
+            key_type: string;
+            fingerprint: string;
+            source: string;
+            /** Format: date-time */
+            added_at?: string;
+            added_by?: string;
         };
         NewAgentKeyResponse: {
             /** Format: int32 */
@@ -3545,7 +3792,7 @@ export interface components {
             /** Format: int32 */
             actor_user_id?: number;
             /** @enum {string} */
-            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED" | "SIGNUP_DECLINED" | "COMPETITOR_UNLINKED_FROM_USER" | "USER_EMAIL_CHANGED";
+            action: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED" | "SIGNUP_DECLINED" | "COMPETITOR_UNLINKED_FROM_USER" | "USER_EMAIL_CHANGED" | "BUILTIN_AGENT_SETTINGS_CHANGED" | "BUILTIN_AGENT_LOGIN_CHANGED" | "BUILTIN_AGENT_SECRET_SET" | "BUILTIN_AGENT_SECRET_REMOVED" | "BUILTIN_AGENT_HOST_KEY_ADDED" | "BUILTIN_AGENT_HOST_KEY_REMOVED";
             /** Format: int32 */
             target_user_id?: number;
             /** Format: int32 */
@@ -4312,6 +4559,106 @@ export interface operations {
             };
         };
     };
+    setSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinSecretRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    removeSecret: {
+        parameters: {
+            query: {
+                host_id?: number;
+                jump?: boolean;
+                kind: string;
+            };
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    getLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuiltinAgentCompetitionResponse"];
+                };
+            };
+        };
+    };
+    updateLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinAgentCompetitionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuiltinAgentCompetitionResponse"];
+                };
+            };
+        };
+    };
     update_2: {
         parameters: {
             query?: never;
@@ -4373,6 +4720,123 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    getServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuiltinAgentServerResponse"];
+                };
+            };
+        };
+    };
+    updateServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinAgentServerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuiltinAgentServerResponse"];
+                };
+            };
+        };
+    };
+    setServerSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinSecretRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    removeServerSecret: {
+        parameters: {
+            query: {
+                jump?: boolean;
+                kind: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
+                };
+            };
+        };
+    };
+    setUseServerLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinServerLoginsRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -5497,6 +5961,79 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ScoringCheckResponse"];
+                };
+            };
+        };
+    };
+    getHostKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuiltinHostKeyResponse"][];
+                };
+            };
+        };
+    };
+    addHostKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinHostKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuiltinHostKeyResponse"];
+                };
+            };
+        };
+    };
+    removeHostKey: {
+        parameters: {
+            query: {
+                host_name: string;
+                fingerprint: string;
+            };
+            header?: never;
+            path: {
+                competitionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GeneralMessageResponse"];
                 };
             };
         };
@@ -6682,7 +7219,7 @@ export interface operations {
     getAuditEvents: {
         parameters: {
             query: {
-                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED" | "SIGNUP_DECLINED" | "COMPETITOR_UNLINKED_FROM_USER" | "USER_EMAIL_CHANGED";
+                action?: "USER_CREATED" | "USER_DELETED" | "ROLE_CREATED" | "ROLE_UPDATED" | "ROLE_DELETED" | "PERMISSION_GRANTED" | "PERMISSION_REVOKED" | "ROLE_ASSIGNED" | "ROLE_DEASSIGNED" | "USER_LOGIN_ENABLED" | "USER_LOGIN_DISABLED" | "API_KEY_CREATED" | "API_KEY_REVOKED" | "ROLE_INHERITANCE_ADDED" | "ROLE_INHERITANCE_REMOVED" | "SOD_CONSTRAINT_CREATED" | "SOD_CONSTRAINT_UPDATED" | "SOD_CONSTRAINT_DELETED" | "USER_PASSWORD_CHANGED" | "USER_PASSWORD_RESET" | "USER_RENAMED" | "COMPETITOR_LINKED_TO_USER" | "SCORE_ADDED_IN_APP" | "SCORE_CORRECTED" | "SCORES_DELETED" | "SCORES_RESTORED" | "COMPETITION_ARCHIVED" | "COMPETITION_UNARCHIVED" | "COMPETITION_DELETED" | "COMPETITION_RESTORED" | "DELETED_DATA_PURGED" | "SCORING_AGENT_REGISTERED" | "SCORING_AGENT_CHANGED" | "SCORING_AGENT_KEY_RENEWED" | "SCORING_AGENT_DELETED" | "SCORING_CHECK_CREATED" | "SCORING_CHECK_CHANGED" | "SCORING_CHECK_DELETED" | "CHECK_SCRIPT_CREATED" | "CHECK_SCRIPT_CHANGED" | "CHECK_SCRIPT_DELETED" | "TARGET_HOST_CREATED" | "TARGET_HOST_CHANGED" | "TARGET_HOST_DELETED" | "COMPETITOR_VARIABLES_CHANGED" | "SCORE_HELD" | "SCORE_RELEASED" | "AGENT_SCORING_CLOSED" | "AGENT_SCORING_REOPENED" | "COMPETITOR_AGENT_CHANGED" | "SIGNUP_DECLINED" | "COMPETITOR_UNLINKED_FROM_USER" | "USER_EMAIL_CHANGED" | "BUILTIN_AGENT_SETTINGS_CHANGED" | "BUILTIN_AGENT_LOGIN_CHANGED" | "BUILTIN_AGENT_SECRET_SET" | "BUILTIN_AGENT_SECRET_REMOVED" | "BUILTIN_AGENT_HOST_KEY_ADDED" | "BUILTIN_AGENT_HOST_KEY_REMOVED";
                 actor_user_id?: number;
                 target_user_id?: number;
                 role_id?: number;

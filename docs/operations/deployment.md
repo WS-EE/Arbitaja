@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-13
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-16
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -14,7 +14,7 @@ docker compose --profile prod up -d
 
 This serves the whole site on **port 8080**. It is meant to sit behind an SSL reverse proxy (see below).
 
-The **scoring agent** (`app/agent/`, spec 0023) isn't part of either profile: it runs inside the competition network, not next to Arbitaja, and only calls out to Arbitaja's address over HTTPS. Build and run it as described in [scoring-agent.md](scoring-agent.md). The reverse proxy must pass `/api/v2/scoring/agent/…` like any other API path; the address an agent's allowed addresses are checked against is the one this proxy reports in `X-Forwarded-For` ([../app/scoring-agents.md](../app/scoring-agents.md)).
+A **scoring agent** (`app/agent/`, spec 0023) usually runs inside the competition network, not next to Arbitaja, and only calls out to Arbitaja's address over HTTPS. Build and run it as described in [scoring-agent.md](scoring-agent.md). The [Server Built-in Agent](#server-built-in-agent) is the exception. The reverse proxy must pass `/api/v2/scoring/agent/…` like any other API path; the address an agent's allowed addresses are checked against is the one this proxy reports in `X-Forwarded-For` ([../app/scoring-agents.md](../app/scoring-agents.md)).
 
 ```mermaid
 ---
@@ -82,6 +82,22 @@ The backend starts in production mode and refuses the example `.env` until `ADMI
 
 The stack starts in order: the database, then the backend once PostgreSQL accepts connections, then the frontend once the backend answers `/health`. `docker compose ps` shows each service's health. The backend runs as the unprivileged user `arbitaja` (uid 10001) and writes nothing outside `/tmp`; its logs go to standard output.
 
+### Server Built-in Agent
+
+The profile `agent` adds the Server Built-in Agent (spec 0042), with either stack, when `BUILTIN_AGENT_ENABLED=true` is in `app/.env`:
+
+```bash
+docker compose --profile prod --profile agent up -d --build
+docker compose --profile dev --profile agent up -d --build
+```
+
+- Service `agent` (container `agent`), built from `app/agent/Dockerfile` with the stack, so its version always matches the server's. It joins only the network `agent`, shared with `frontend` (prod) or `proxy` (dev), and reaches Arbitaja through that nginx; it can't reach the database or the backend directly.
+- Three named volumes, `agent-keys`, `agent-config` and `agent-state`, mounted into the backend (`backend` and `backend-dev`) and the agent under `BUILTIN_AGENT_DIR` (`/run/arbitaja-agent`). Compose creates them with any profile, empty and unused while the setting is off. The prod backend image owns `keys/` and `config/` (uid 10001), so new volumes take that owner.
+- The backend refuses to start when the setting is on and it can't write `keys/` and `config/`.
+- The agent has no `depends_on`: it retries until nginx answers.
+
+What it does and how it is set up is in [scoring-agent.md](scoring-agent.md#server-built-in-agent).
+
 The frontend image is built with only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` from `app/.env`, passed as build arguments; the build stops if either is missing. The rest of `.env` (passwords, keys) never enters the build. Change either value, then rebuild the frontend (`docker compose --profile prod build frontend`).
 
 ## Development
@@ -100,6 +116,7 @@ This serves the site on **port 3000** at `http://localhost:3000/`, with live rel
 | `dev_frontend` | Vite dev server on port 3000 inside the compose network (not published), with `frontend/src` mounted |
 | `dev_backend` | Maven running the backend, with `backend/src` mounted. Restart the container to pick up Java changes. |
 | `postgresql` | the same database as in production |
+| `agent` | the Server Built-in Agent, with `--profile agent` ([above](#server-built-in-agent)); in dev it reaches Arbitaja at `http://proxy/api/` |
 
 To reach the dev stack through a public name (for example behind the [SSL reverse proxy](#ssl-reverse-proxy)), set `VITE_APP_BASE_URL` in `app/.env` to that URL and rebuild `frontend-dev`: the Vite dev server only answers its own container name and the host in `VITE_APP_BASE_URL`.
 

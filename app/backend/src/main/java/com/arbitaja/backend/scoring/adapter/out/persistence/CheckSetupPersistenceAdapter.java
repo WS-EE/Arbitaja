@@ -44,7 +44,8 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
 
     private static final String AGENT_COLUMNS = """
         a.id, a.competition_id, a.name, a.user_id, u.username, a.enabled, a.allowed_addresses,
-        a.round_interval_seconds, a.concurrency, a.last_seen_at, a.agent_version, a.created_at, a.is_default
+        a.round_interval_seconds, a.concurrency, a.last_seen_at, a.agent_version, a.created_at, a.is_default,
+        a.builtin
         """;
     private static final String AGENTS = "SELECT " + AGENT_COLUMNS + " FROM scoring_agent a LEFT JOIN \"user\" u ON u.id = a.user_id ";
     private static final String HOSTS = "SELECT id, competition_id, name, address, jump_address FROM scoring_host ";
@@ -82,11 +83,12 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
         if (agent.getId() == null) {
             Integer id = integer(entityManager.createNativeQuery("""
                     INSERT INTO scoring_agent (competition_id, name, user_id, enabled, allowed_addresses,
-                                               round_interval_seconds, concurrency, created_at, is_default)
+                                               round_interval_seconds, concurrency, created_at, is_default, builtin)
                     VALUES (:competitionId, :name, :userId, :enabled, :addresses, :interval, :concurrency, :createdAt,
-                            :isDefault)
+                            :isDefault, :builtin)
                     RETURNING id""")
                 .setParameter("isDefault", agent.isDefaultAgent())
+                .setParameter("builtin", agent.isBuiltin())
                 .setParameter("competitionId", agent.getCompetitionId())
                 .setParameter("name", agent.getName())
                 .setParameter("userId", agent.getUserId())
@@ -193,6 +195,8 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
 
     @Override
     public void deleteHost(@NonNull Integer hostId) {
+        // The built-in agent's login for the host goes with it; its secret files with the next reconcile (spec 0042).
+        update("DELETE FROM builtin_agent_login WHERE target_host_id = :id", hostId);
         update("DELETE FROM scoring_host WHERE id = :id", hostId);
     }
 
@@ -432,6 +436,7 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
             .agentVersion(text(row[10]))
             .createdAt(instant(row[11]))
             .defaultAgent(bool(row[12]))
+            .builtin(bool(row[13]))
             .build();
     }
 

@@ -47,7 +47,7 @@ const tab = computed<Tab | undefined>(() => {
     const asked = tabs.value.find(t => t.id === route.query.tab)
     return asked?.id ?? tabs.value[0]?.id
 })
-// Admins go back to Admin → Competitions, organisers to their own list.
+// Admins go back to Admin → Competitions → All competitions, organisers to their own list.
 const listPath = computed(() => (userStore.hasPrivilege('ACCESS_ADMIN_PANEL') ? '/admin/competitions' : '/competition-admin'))
 const open = (id: Tab) => router.replace({ query: { ...route.query, tab: id } })
 

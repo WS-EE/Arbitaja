@@ -1,19 +1,19 @@
 # Running a competition
 
-Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `GetCompetitionService.getScoresOutsideTimes`, `addEditCompetition.vue` (the organiser option, the scores-outside confirmation), `components/generic/competitions/competitionShow.vue` (with `competitionScoreHistory.vue`, `checks/*`, `competitionLifecycleActions.vue`), `competitionChartResults.vue`, `adminCompetitionsView.vue`, `views/competitionAdmin/*`, `ManageCompetitionService` (archive, delete, restore), `CloseAgentScoringService` · Checked against code: 2026-12-13
+Audience: admins · Describes: `app/frontend/src/components/admin/**`, `CompetitionControllerV2`, `ScoringCriterionControllerV2`, `ScoringDashboardControllerV2`, `GetScoringDashboardService`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `GetCompetitionService.getScoresOutsideTimes`, `addEditCompetition.vue` (the organiser option, the scores-outside confirmation), `components/generic/competitions/competitionShow.vue` (with `competitionScoreHistory.vue`, `checks/*`, `competitionLifecycleActions.vue`), `competitionChartResults.vue`, `adminCompetitionsView.vue`, `views/competitionAdmin/*`, `ManageCompetitionService` (archive, delete, restore), `CloseAgentScoringService`, `checks/builtin/*`, `views/adminViews/builtinAgent/*` · Checked against code: 2026-12-16
 
 This page takes a competition from nothing to published results. Every step uses the admin panel: log in, then choose **Admin** in the top bar. The admin panel requires the `ADMIN` permission key; the individual actions need the keys listed in [users-roles-permissions.md](users-roles-permissions.md).
 
 ## 1. Schools
 
-Choose **Admin → Schools** and add every school that competitors and users belong to. Competitors and users pick their school from this list.
+Choose **Admin → People → Schools** and add every school that competitors and users belong to. Competitors and users pick their school from this list.
 
 ## 2. Competitors
 
 Competitors are added on the **Competitors** tab of the competition admin page (step 4). Each competitor has:
 
 - a full name, email and school. These can be corrected later on the **Competitors** tab, even after scores were recorded.
-- if the competitor is also a user (a judge, scorer or admin taking part), a **link** to that user. Competitors and users are separate records; the link joins them and can be made at any time ([decision 0035](../../.ai/decisions/0035.accepted.competitors-link-to-users-explicitly.md)). The form shows **Possible user** when a user has the same email or full name (with `VIEW_USERS`), and offers **Link**. Linking and unlinking need `MANAGE_COMPETITORS`, `ASSIGN_ROLES` and every permission that user holds. Once linked, the [conflict-of-interest rule](users-roles-permissions.md#roles-in-one-competition) keeps that person from recording or seeing unpublished results in their own competition.
+- if the competitor is also a user (a judge, scorer or admin taking part), a **link** to that user. Competitors and users are separate records; the link joins them and can be made at any time ([decision 0035](../../.ai/decisions/0035.accepted.competitors-link-to-users-explicitly.md)). The form shows **Possible user** when a user has the same email or full name (with `VIEW_USERS`), and offers **Link**. Linking and unlinking need `MANAGE_COMPETITORS`, `ASSIGN_ROLES` and every permission that user holds. A scoring agent's account (`agent-…`) can't be linked and isn't offered: the link would make the agent a competitor and take its right to record scores. Once linked, the [conflict-of-interest rule](users-roles-permissions.md#roles-in-one-competition) keeps that person from recording or seeing unpublished results in their own competition.
 - a **public display name type**, which decides what the public sees on the results and on the competition pages: the full name (`1`), the school name (`2`) or an alias (`3`). Only people with `VIEW_COMPETITORS` see a competitor's full name and alias regardless of this setting.
 
 **What a linked competitor shows.** A linked competitor's name, email and school are the user's: the form shows them read-only, and they change on the user's profile. Before linking, the form says which fields differ and which competitions will keep the competitor's own data. Those are the competitions the competitor is already in **whose scores are published** (archived and deleted ones too): their results keep showing the competitor as they were. Every other competition, and every competition joined later, shows the user's current data. Turning Publish Scores off later doesn't change what was kept. **Unlink** removes the kept data, and every competition shows the competitor's own data again. The competitor list marks linked competitors with the username, and the user's profile lists them under **Competes as**.
@@ -22,7 +22,7 @@ Display names are not unique. Two competitors from the same school, shown by sch
 
 ## 3. Scoring criteria
 
-Choose **Admin → Criteria** and create the criteria. The ones that matter here:
+Choose **Admin → Competitions → Criteria** and create the criteria. The ones that matter here:
 
 - **name** and **description**: shown in results
 - **total points**: the maximum score for the criterion. Recording more than this, or a negative score, is refused. You can't lower it below a score already recorded for the criterion in any competition (409 names the competition).
@@ -32,7 +32,7 @@ The same criterion can be linked to several competitions.
 
 ## 4. The competition
 
-Choose **Admin → Competitions → new** and fill in:
+Choose **Admin → Competitions → All competitions → new** and fill in:
 
 | Field | Meaning |
 | :--- | :--- |
@@ -51,7 +51,7 @@ The server checks these times on every save, also when an organiser edits a comp
 
 The score history marks such scores **Outside competition time**. Only current scores are counted (a corrected score counts once), not deleted ones. Through the API, `GET /v2/competition/{id}/scores-outside?start_time=…&end_time=…` (`MANAGE_COMPETITIONS` in the competition) gives the same counts with the times, and the response of `PUT /v2/competition/{id}` carries `scores_before_start` and `scores_after_end`.
 
-Saving a new competition opens its **competition admin page** (`/competition-admin/<id>`); later, **Edit** on its row in **Admin → Competitions** opens it. Its tabs:
+Saving a new competition opens its **competition admin page** (`/competition-admin/<id>`); later, **Edit** on its row in **Admin → Competitions → All competitions** opens it. Its tabs:
 
 - **Details** (`MANAGE_COMPETITIONS` in the competition): the fields above. An organiser without `VIEW_USERS` can't change the organizer.
 
@@ -86,7 +86,7 @@ Each score records who sent it; the **Criteria** rows and the score history show
 
 A criterion that isn't marked manual can have one **check**: a script that tests the competitor's work and gives all or nothing. A **scoring agent**, a small program the organiser runs inside the competition network, runs every check for every competitor in rounds and reports the outcomes ([../app/scoring-agents.md](../app/scoring-agents.md), [../operations/scoring-agent.md](../operations/scoring-agent.md)).
 
-Checks and agents are set up on the **competition admin page**, `/competition-admin/<id>`, like the competitors and criteria. It needs `ACCESS_COMPETITION_ADMIN` in the competition (admins and organisers; [decision 0031](../../.ai/decisions/0031.accepted.scopable-competition-admin-access.md)). Admins reach it with **Edit** on a competition in **Admin → Competitions**; an organiser without the admin panel gets a **Competition admin** link in the main menu, which lists their competitions, and the pages open with the main menu rather than the admin panel's bar. The competition page's **Checks** tab links to it as **Set up checks and agents**.
+Checks and agents are set up on the **competition admin page**, `/competition-admin/<id>`, like the competitors and criteria. It needs `ACCESS_COMPETITION_ADMIN` in the competition (admins and organisers; [decision 0031](../../.ai/decisions/0031.accepted.scopable-competition-admin-access.md)). Admins reach it with **Edit** on a competition in **Admin → Competitions → All competitions**; an organiser without the admin panel gets a **Competition admin** link in the main menu, which lists their competitions, and the pages open with the main menu rather than the admin panel's bar. The competition page's **Checks** tab links to it as **Set up checks and agents**.
 
 1. **Agents** tab (`MANAGE_SCORING_AGENTS`). One form registers and edits an agent:
    - **Name**: the agent's account is named after it; renaming keeps its key working.
@@ -94,7 +94,7 @@ Checks and agents are set up on the **competition admin page**, `/competition-ad
    - **Allowed addresses**: CIDR ranges the agent may call from, as the backend sees it (behind a proxy, the proxy's forwarded address). Empty allows any address.
    - **Competitors**: the competitors whose own agent this is. Each competitor has at most one; the list shows which agent a competitor has now.
 
-   The first agent of a competition becomes its **default agent**. **Make default** moves that role to another agent; the default agent can't be deleted while other agents exist. Copy the key after registering: it is shown once. **New key** replaces the key. **Configuration** shows the agent's `config.json` as a code block to copy or download, with an SSH login entry for every target host its checks use, for the operator to fill in ([../operations/scoring-agent.md](../operations/scoring-agent.md)).
+   The first agent registered in a competition becomes its **default agent** (the [Server Built-in Agent](#the-server-built-in-agent) never becomes it by itself). **Make default** moves that role to another agent; the default agent can't be deleted while other agents that aren't built-in exist. Copy the key after registering: it is shown once. **New key** replaces the key. **Configuration** shows the agent's `config.json` as a code block to copy or download, with an SSH login entry for every target host its checks use, for the operator to fill in ([../operations/scoring-agent.md](../operations/scoring-agent.md)).
 2. **Checks setup** tab (`MANAGE_SCORING_CHECKS`):
    - **Target hosts**: a name (`web`), an address with placeholders (`10.0.{{team}}.10`) and optionally a jump host (`jump-{{team}}.ws.ee`).
    - **Scripts**: a name, an interpreter (`bash`, `sh`, `python3`, `powershell`, `cmd`, `pwsh`) and the body. The form shows how the chosen interpreter reads the values, and an example to insert (see [Writing check scripts](#writing-check-scripts)).
@@ -108,6 +108,18 @@ Checks and agents are set up on the **competition admin page**, `/competition-ad
 3. The competition page's **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check: pass, fail or error, and when. With `VIEW_SCORING_HISTORY` a cell shows the recorded score, and the agent's points beside it when they differ (a held score, or a newer run that changed nothing). Open a cell for the script's output.
 
 A pass gives the criterion's total points, a fail 0, and an **error** (the agent couldn't reach the machine) changes nothing. A score is recorded only when the points change. Whoever can edit checks can run commands on the agent host and on competitors' machines, so every change is in the audit log, with the script's SHA-256, and people competing in the competition can't hold these keys there.
+
+#### The Server Built-in Agent
+
+Where the server runs it (`BUILTIN_AGENT_ENABLED`, [../operations/scoring-agent.md](../operations/scoring-agent.md#server-built-in-agent)), every competition that isn't archived or deleted lists the **Server Built-in Agent** on its Agents tab, marked **built-in**. It runs on the Arbitaja server: it reaches only what the server reaches, and `local` checks run there (as an unprivileged user).
+
+- It runs nothing until chosen: **Make default**, a check naming it, or competitors whose own agent it is. Until then the tab says "Not used: choose it as the default agent or for a check".
+- **Edit** changes its round interval, how many checks run at once, **Enabled** (disable it to stop it in this competition) and its competitors. It can't be renamed, deleted, given a new key or limited to addresses, and has no **Configuration**: the backend manages its key and configuration.
+- **SSH logins**, below the agents table (`MANAGE_SCORING_AGENTS`): the competition's default login and default jump login, and a login per target host (with its jump host's when the host has one): user, port, a private key (paste or upload; unencrypted OpenSSH or PEM, at most 16 KB, no passphrase) and a password. **The agent uses** shows, per host, which login it will take and where each part comes from (the host's own, the competition's default, or the server's default if an admin allows this competition), and names hosts with no usable login. A key or password is never shown again after saving: the page shows "set", the key's fingerprint, when and by whom; **Replace** and **Remove** change it. Users and ports are saved with **Save users, ports and host key checking**.
+- **Host key checking**: the server's setting, `accept-new` (learn a new host's key, refuse a changed one) or `strict` (only the keys listed).
+- **Known host keys**: the keys the agent learned (**Forget** one after a machine is rebuilt: under `accept-new` the next connection learns the new key) and keys entered by hand for `strict` (paste a line from `ssh-keyscan`).
+
+Admins with `MANAGE_BUILTIN_AGENT` see **Admin → System → Built-in agent**: whether it runs (its most recent poll and version), the server-wide host key checking (`off` is offered only here), the server's default login and default jump login, and which competitions may use those default logins (none until allowed: whoever sets up checks in an allowed competition can point the default key at any address the server reaches).
 
 **Judges** can Set points over a check and later Release it back to the agent, on the competition page's Checks tab ([../judge/recording-points.md](../judge/recording-points.md)).
 
@@ -254,5 +266,5 @@ graph TB
 - With automatic checks, **close agent scoring** once the final round has run (section 5).
 - Turn on **Publish Scores** when results may be shown. From then on scores can't be added, corrected or deleted: turn Publish Scores off first if something must be fixed.
 - **Archive** (`ARCHIVE_COMPETITIONS`, admins and organisers) under **Archive or delete** on the competition admin page's **Details** tab, once it has ended and its scores are published. An archived competition stays visible with an **Archived** badge, and its times, name, Publish Scores, competitors, criteria links, scores, checks and agents can't change. Role assignments can, so access can still be reviewed. **Unarchive** is for admins only (`UNARCHIVE_COMPETITIONS`).
-- **Delete**, in the same place: a competition without scores can be deleted as before. One with scores must be archived first, and deleting it needs the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS` (admins) and its typed name. It disappears at once from every page, but **Admin → Competitions → Deleted** (`RESTORE_COMPETITIONS`) lists it, with its score count and purge date, and **Restore** brings it back archived. After `DELETED_DATA_RETENTION_DAYS` (90 by default) the daily purge removes it for good, with its scores and everything only it used. See [deleting-things.md](deleting-things.md) and [decision 0024](../../.ai/decisions/0024.accepted.scores-deleted-only-through-the-lifecycle.md).
+- **Delete**, in the same place: a competition without scores can be deleted as before. One with scores must be archived first, and deleting it needs the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS` (admins) and its typed name. It disappears at once from every page, but **Admin → Competitions → All competitions → Deleted** (`RESTORE_COMPETITIONS`) lists it, with its score count and purge date, and **Restore** brings it back archived. After `DELETED_DATA_RETENTION_DAYS` (90 by default) the daily purge removes it for good, with its scores and everything only it used. See [deleting-things.md](deleting-things.md) and [decision 0024](../../.ai/decisions/0024.accepted.scores-deleted-only-through-the-lifecycle.md).
 - API keys limited to an archived or deleted competition are refused there but not revoked.
