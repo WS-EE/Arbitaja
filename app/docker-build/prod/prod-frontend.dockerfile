@@ -1,5 +1,5 @@
 # build stage
-FROM node:26.15.0-alpine AS build-stage
+FROM node:26.15.1-alpine AS build-stage
 WORKDIR /app
 COPY ./frontend/package*.json ./
 # Exactly the locked dependencies (spec 0037).
