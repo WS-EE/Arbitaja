@@ -190,6 +190,8 @@ Content-Type: application/json
 
 At most 100 outcomes per request (`400` otherwise). The agent generates a UUID for `run_id`. Before storage, the server replaces each NUL (U+0000) in `stdout` and `stderr` with U+FFFD. It then limits each stream to 4,096 UTF-8 bytes without splitting a character. This does not change the outcome that the agent reported.
 
+JSON encoding can increase the size of the request. If a proxy returns HTTP 413, send fewer outcomes per request. Keep the original order, `run_id` and output of each outcome. If a later request fails, retry only the outcomes that the server has not yet acknowledged.
+
 | Outcome | When | Points |
 | :--- | :--- | :--- |
 | `pass` | the match rule holds | the criterion's `total_points` |
@@ -222,6 +224,7 @@ Each outcome is accepted or refused on its own; the rest of the batch counts. Ar
 | `401` | no key, an unknown, expired or revoked key, a personal key, or a login session |
 | `403` | `This key belongs to no scoring agent of its competition`, `Scoring agent '<name>' is disabled`, `Scoring agent '<name>' doesn't accept calls from <address>`, or the agent's account lost `RECORD_SCORING_RESULTS` |
 | `400` | a broken body, or more than 100 outcomes |
+| `413` | the request exceeds the proxy's size limit. See [agent operation](../operations/scoring-agent.md#what-it-does). |
 
 ## When agents score
 

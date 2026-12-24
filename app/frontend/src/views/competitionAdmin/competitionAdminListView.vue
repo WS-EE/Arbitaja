@@ -51,8 +51,9 @@ watch([() => userStore.permissions, () => userStore.competitionPermissions], asy
         const ids = Object.keys(scoped).map(Number).filter(canOpen)
         const responses = await Promise.all(ids.map(id => apiClient.competitions.details(id)))
         if (cancelled) return
-        const failure = responses.find(r => !r.success)
-        if (failure) failed(failure.error.message)
+        // A deleted competition keeps its assignments until the purge, but its details return 404.
+        const failure = responses.find(r => !r.success && r.error.status !== 404)
+        if (failure && !failure.success) failed(failure.error.message)
         competitions.value = responses.flatMap(r => (r.success ? [r.data] : []))
     }
     isLoading.value = false

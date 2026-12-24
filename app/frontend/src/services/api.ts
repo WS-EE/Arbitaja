@@ -2,8 +2,8 @@ import { api } from '@/services/http';
 import type { components } from './api-types';
 import axios, { type AxiosResponse } from 'axios';
 
-/** Error side of `ApiResponse`; `unwrap` always fills in both fields. */
-export type ApiError = Required<components['schemas']['ErrorResponse']>;
+/** Keep the HTTP status when available so callers need not parse messages. */
+export type ApiError = Required<components['schemas']['ErrorResponse']> & { status?: number };
 
 export type ApiResponse<T> =
   | { success: true; data: T }
@@ -33,11 +33,12 @@ export type PageParams = {
 const toErrorResponse = (error: unknown): ApiError => {
   if (axios.isAxiosError(error)) {
     const body = error.response?.data as Partial<ErrorResponse> | undefined
+    const status = error.response?.status
     if (body && typeof body === 'object' && (body.message || body.error)) {
-      return { error: body.error ?? 'Error', message: body.message ?? body.error ?? 'Unknown error' }
+      return { status, error: body.error ?? 'Error', message: body.message ?? body.error ?? 'Unknown error' }
     }
-    if (error.response) {
-      return { error: 'HTTP ' + error.response.status, message: `Request failed with status ${error.response.status}` }
+    if (status !== undefined) {
+      return { status, error: 'HTTP ' + status, message: `Request failed with status ${status}` }
     }
     return { error: 'Network error', message: 'Could not reach the server' }
   }

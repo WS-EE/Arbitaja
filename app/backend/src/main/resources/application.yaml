@@ -99,5 +99,6 @@ app:
     /v2/competition/**,
     /swagger-ui/**,
     /swagger/**,
-    /api-docs/**,
+    ${springdoc.api-docs.path},
+    ${springdoc.api-docs.path}/swagger-config,
     /health"

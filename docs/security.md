@@ -17,7 +17,7 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 | `/v2/signup` | anyone can ask for an account. Listing and approving signups needs a login and permission keys. |
 | `/v2/scoring/dashboard/**` | the public score chart. The per-criterion results under it still need a login and `VIEW_SCORING_RESULTS`. |
 | `/v2/competition/**` | anyone can list and open competitions. Competitors appear only by their public display name, and the organizer only by full name; full names, aliases and the organizer's username need `VIEW_COMPETITORS` and `VIEW_USERS`. Changing competitions needs a login and `MANAGE_COMPETITIONS`. |
-| `/swagger`, `/swagger-ui/**`, `/api-docs/**` | API documentation, served only when `API_DOCS_ENABLED=true` (the dev profile). In production the backend has them off, and the prod nginx answers them with 404. |
+| `/swagger/**`, `/swagger-ui/**`, `/api-docs`, `/api-docs/swagger-config` | The dev profile enables API documentation. `API_DOCS_ENDPOINT` replaces `/api-docs` in the last two paths. Other paths below that endpoint require a login. Production disables the documentation and nginx returns HTTP 404 for these API paths. |
 | `/health` | the health check |
 
 **On a public path, the endpoint's permission checks still apply.** Without a login, a check that needs a permission key answers `401 Authentication required`, the same as on any other path, in every module.

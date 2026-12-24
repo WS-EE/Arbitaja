@@ -136,8 +136,10 @@ public class SecurityConfig {
         HttpSecurity http,
         AuthenticationManager authenticationManager,
         UserDetailsService userDetailsService,
-        LoginThrottle loginThrottle
+        LoginThrottle loginThrottle,
+        @Value("${springdoc.api-docs.path}") String apiDocsPath
     ) throws Exception {
+        StartupSafetyChecks.assertApiDocsPathSafe(apiDocsPath);
         // Let Spring register this chain's remember-me provider and delegate password login
         // to the shared manager. Replacing the chain's manager would bypass that provider.
         http.getSharedObject(AuthenticationManagerBuilder.class).parentAuthenticationManager(authenticationManager);

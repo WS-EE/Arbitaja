@@ -23,6 +23,15 @@ public final class StartupSafetyChecks {
     private StartupSafetyChecks() {
     }
 
+    /** This path also becomes a public Spring Security matcher and a literal nginx location. */
+    public static void assertApiDocsPathSafe(String path) {
+        if (!path.matches("(/[A-Za-z0-9._~-]+)+") || path.matches(".*?/\\.{1,2}(/.*)?")
+            || path.matches("/(api|v2|swagger|swagger-ui)(/.*)?|/(login-user|logout|health|error)")) {
+            throw new UnsafeConfigurationException("API_DOCS_ENDPOINT", "The path is invalid or reserved.",
+                "Use a separate path such as /api-docs or /openapi.");
+        }
+    }
+
     /**
      * The key that signs remember-me cookies. In production it must be set, unknown and at least 32
      * characters; elsewhere a missing key becomes a random one (cookies then don't survive a restart).

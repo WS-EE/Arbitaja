@@ -56,4 +56,4 @@ Every value comes from an env var with a default. The settings, their defaults a
 - datasource URL is `jdbc:postgresql://${POSTGRES_URL}/${POSTGRES_DB}`, so **`POSTGRES_URL` is `host:port`**, not a JDBC URL
 - `spring.jpa.hibernate.ddl-auto: none`, `open-in-view: true`, SQL logging on
 - Liquibase master changelog `classpath:/db.changelog/db.changelog-master.xml`; its parameters (`adminUsername`, `adminPasswordPlain`, `competitorUsername`, `competitorPasswordPlain`) come from the env
-- springdoc: JSON at `/api-docs` (← `API_DOCS_ENDPOINT`), UI at `/swagger`
+- springdoc: JSON at `API_DOCS_ENDPOINT` (default `/api-docs`), UI at `/swagger`. Keep the two exact public paths for the schema and its `/swagger-config` in sync with nginx and the path checks in `StartupSafetyChecks`.

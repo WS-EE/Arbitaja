@@ -132,6 +132,7 @@ With the bare binary, run it as an unprivileged user under systemd or a similar 
 - Skips queued scripts when a poll reports closure or Arbitaja refuses the key. Scripts in progress can finish. Arbitaja refuses outcomes that arrive while scoring is closed. The agent continues to poll and resumes checks when scoring is open and the key is valid.
 - Runs each check for each competitor, at most `concurrency` at a time, then waits the round interval.
 - Reports outcomes in batches as runs finish, and keeps them (up to 10000) while Arbitaja can't be reached.
+- If a proxy returns HTTP 413, the agent retries with smaller batches. If a single outcome is still too large, the agent logs its run ID, skips it and continues. Check the proxy's request size limit if the log shows `dropping outcome rejected as too large`.
 - Reports up to 4096 bytes each for stdout and stderr. The [match rules](../app/scoring-agents.md#match-rules) give the limits for large outputs.
 - A failed SSH connection or login reports `error`, which changes no score; a script past its timeout reports `fail`.
 - Each run opens its own SSH connections. Keep `concurrency` under the jump hosts' `MaxStartups` (OpenSSH starts refusing at 10 unauthenticated connections).

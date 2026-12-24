@@ -24,6 +24,9 @@ Changes on `devel` since `v2.1.1-alpha`.
 
 ### Changes
 
+- The [competition form](admin/running-a-competition.md) updates the contact list when permissions change. Selecting another contact or using **Discard** cancels a pending role assignment. A warning identifies a failed role assignment after a successful save.
+- [Scoring agents](operations/scoring-agent.md#what-it-does) send smaller batches after HTTP 413. Both proxies accept up to 5 MiB on the agent outcomes path.
+- The development proxy and Swagger UI use the [configured OpenAPI path](operations/configuration.md). The production proxy blocks that path under `/api`.
 - [Remember me](security.md) can start a new session if the browser loses its session cookie within 150 seconds of login.
 - Switching roles clears previously loaded score history and check output when access changes. Losing access to [Competition admin](admin/running-a-competition.md) closes the page.
 - Archiving a competition now protects it from simultaneous edits and criterion changes. Unarchiving cannot undo a [deletion](admin/deleting-things.md).

@@ -3,7 +3,7 @@ Table "user" {
   "id" INTEGER [pk, increment]
   "username" varchar(255) [unique, not null]
   "salted_password" varchar(255) [not null, note: 'bcrypt hash (BCryptPasswordEncoder(10); the seed uses crypt(..., gen_salt(\'bf\')))']
-  "personal_data_id" integer
+  "personal_data_id" integer [unique]
   "login_enabled" boolean [not null, default: true, note: 'false: no password login (script accounts); API keys still work']
 }
 
@@ -147,7 +147,7 @@ Table "competitor" {
   "id" INTEGER [pk, increment]
   "public_display_name_type" integer [note: '1 - full_name, 2 - school, 3 - alias']
   "alias" varchar(255) [note: 'Public alias']
-  "personal_data_id" integer [note: 'the competitor\'s own data, never shared with a user (spec 0034)']
+  "personal_data_id" integer [unique, note: 'the competitor\'s own data, never shared with a user (spec 0034)']
   "user_id" integer [note: 'spec 0034: the linked user; their data shows unless the membership kept the competitor\'s']
 
   Indexes {
@@ -466,7 +466,7 @@ Table "scoring_hold" {
 }
 
 
-Ref:"personal_data"."id" < "user"."personal_data_id"
+Ref:"personal_data"."id" - "user"."personal_data_id"
 
 Ref:"school"."id" < "personal_data"."school_id"
 
@@ -493,7 +493,7 @@ Ref:"role"."id" < "sod_constraint_role"."role_id"
 
 Ref:"user"."id" < "competition"."organizer_id"
 
-Ref:"personal_data"."id" < "competitor"."personal_data_id"
+Ref:"personal_data"."id" - "competitor"."personal_data_id"
 
 Ref:"competition"."id" < "competitor_competition"."competition_id"
 
@@ -567,7 +567,7 @@ Ref:"competitor"."id" < "scoring_hold"."competitor_id"
 
 Ref:"scoring_criteria"."id" < "scoring_hold"."criterion_id"
 
-Ref:"competition"."id" < "builtin_agent_competition"."competition_id"
+Ref:"competition"."id" - "builtin_agent_competition"."competition_id"
 
 Ref:"competition"."id" < "builtin_agent_login"."competition_id"
 

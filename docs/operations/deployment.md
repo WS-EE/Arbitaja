@@ -71,7 +71,7 @@ graph TB
 | `backend` | the Spring Boot API, built from `app/backend` |
 | `postgresql` | PostgreSQL 19. Data is stored in `app/database_data/` (the files themselves in `database_data/19/docker`). |
 
-Swagger UI and the OpenAPI JSON are **not** served in production: the backend turns them off unless `API_DOCS_ENABLED=true` (only the dev profile sets it), and the prod nginx answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404.
+Swagger UI and the OpenAPI JSON are **not** served in production: the backend turns them off unless `API_DOCS_ENABLED=true` (only the dev profile sets it), and the prod nginx answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404. It also blocks the configured schema and its subpaths under `/api`.
 
 The prod nginx also:
 
@@ -113,7 +113,7 @@ This serves the site on **port 3000** at `http://localhost:3000/`, with live rel
 
 | Container | What it is |
 | :--- | :--- |
-| `dev_proxy` | nginx, published on host port 3000. It forwards `/` to the frontend (with WebSocket support for live reload), `/api/` to the backend, and `/swagger` and `/api-docs` to the backend's API docs. |
+| `dev_proxy` | nginx, published on host port 3000. It forwards `/` to the frontend (with WebSocket support for live reload), `/api/` to the backend, and `/swagger` and the schema path (default `/api-docs`) to the backend's API docs. |
 | `dev_frontend` | Vite dev server on port 3000 inside the compose network (not published), with `frontend/src` mounted |
 | `dev_backend` | Maven running the backend, with `backend/src` mounted. Restart the container to pick up Java changes. |
 | `postgresql` | the same database as in production |
@@ -125,14 +125,18 @@ The compose file works with Docker and with rootless Podman (`podman-compose`). 
 
 ## Routing
 
-Both profiles replace the public `/api` prefix with the internal path of the backend. At startup, nginx reads `SERVER_PORT` and `SERVER_BASE_PATH` from Compose. The backend health check uses the same settings. After a change to these settings, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. The images can stay the same.
+Both profiles replace the public `/api` prefix with the internal path of the backend. At startup, nginx reads `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` from Compose. The backend health check uses the same port and base path. After a change to these settings, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. The images can stay the same.
 
 With the default settings, the routes are as follows.
 
 - `https://yourdomain.ee/api/v2/scoring/history` reaches the backend at `/v2/scoring/history`
 - `/api/health` reaches the backend's `/health`
 
-With `SERVER_PORT=9110` and `SERVER_BASE_PATH=/arbitaja`, the public address stays `/api/health`. The production proxy sends this request to `http://backend:9110/arbitaja/health`. The development proxy uses `backend-dev` and keeps `/swagger` and `/api-docs` public. Both proxies set the cookie path to `/` for the browser.
+With `SERVER_PORT=9110` and `SERVER_BASE_PATH=/arbitaja`, the public address stays `/api/health`. The production proxy sends this request to `http://backend:9110/arbitaja/health`. The development proxy uses `backend-dev` and keeps `/swagger` and the configured schema public. Both proxies set the cookie path to `/` for the browser.
+
+For example, with `API_DOCS_ENDPOINT=/openapi`, open `/openapi` for the schema and `/openapi/swagger-config` for the Swagger configuration. Keep the path separate from the application routes. The startup checks reject empty segments, `.`, `..` and wildcards. The paths `/health`, `/error`, `/login-user` and `/logout` are reserved. The proxy also reserves `/50x.html`. Avoid `/api`, `/v2`, `/swagger`, `/swagger-ui` and their subpaths.
+
+Both profiles allow 5 MiB for `/api/v2/scoring/agent/outcomes`. A batch can contain 100 outcomes with 4,096 bytes in each output stream. JSON can use six bytes to represent one byte of output. Apply the same limit at the outer proxy to let a full batch through.
 
 ## Health check
 
@@ -192,6 +196,10 @@ server {
         ssl_certificate_key /etc/nginx/certs/web.key;
 
         location / {
+                location = /api/v2/scoring/agent/outcomes {
+                        client_max_body_size 5m;
+                        proxy_pass http://localhost:8080;
+                }
                 proxy_pass http://localhost:8080/;
                 proxy_set_header Host $host;
                 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

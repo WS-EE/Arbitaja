@@ -35,7 +35,7 @@ The variables are listed in `docs/operations/configuration.md`. Pitfalls when ch
   - `/` → `frontend-dev:3000`, with WebSocket upgrade headers so Vite's HMR socket works through the proxy
   - `/api/` → `backend-dev:8080/` by default (see Routing invariant)
   - `/swagger` → backend Swagger UI
-  - `/api-docs` → backend OpenAPI JSON
+  - `API_DOCS_ENDPOINT` (default `/api-docs`) → backend OpenAPI JSON
   - nginx resolves `backend-dev` once, at start. Under Podman a restarted `dev_backend` can get a new IP, and the proxy then answers 502 (`Host is unreachable` in its log) until `docker exec dev_proxy nginx -s reload`.
 - `db`: shared with prod.
 
@@ -72,4 +72,4 @@ Because the `VITE_*` values are baked in at build time, the prod frontend image 
 
 ## Routing invariant
 
-Compose supplies the same `SERVER_PORT` and `SERVER_BASE_PATH` to nginx and Spring. The nginx image sources `docker-build/19-backend.envsh` before it expands the templates. Keep the health check and the public cookie path in step with these routes (see `docs/operations/deployment.md`). Both nginx configs replace the public `/api` prefix with the internal context path, so controller paths stay prefix-free (`/v2/...`, `/login-user`, `/health`). A new backend path is reachable at `/api/<path>` without changing nginx. Only the public-path list (`app.public-apis`) and CORS care about exact paths.
+Compose supplies the same `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` to nginx and Spring. The nginx image sources `docker-build/19-backend.envsh` before it expands the templates. Keep the health check and the public cookie path in step with these routes (see `docs/operations/deployment.md`). Both nginx configs replace the public `/api` prefix with the internal context path, so controller paths stay prefix-free (`/v2/...`, `/login-user`, `/health`). A new backend path is reachable at `/api/<path>` without changing nginx. Check the public paths (`app.public-apis`) and CORS. Keep the 5 MiB limit on the exact agent outcomes path in both profiles. The nested location needs its own `proxy_pass`.
