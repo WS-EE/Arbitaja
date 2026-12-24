@@ -8,7 +8,7 @@ paths:
 
 # Code and reference pages
 
-Use the [page map](documentation.md#reference-pages) in both directions. Find each affected topic in the [decision index](../decisions/README.md#index). Read the applicable accepted records in full, including partial replacements.
+Use the [page map](documentation.md#reference-pages) from code to pages and from pages to code. Find each affected topic in the [decision index](../decisions/README.md#index). Read all applicable accepted records and their partial replacements in full.
 
 For wording alone, compare the original page with its source under **Describes**. Keep all conditions, limits, exceptions, examples, messages and step order.
 

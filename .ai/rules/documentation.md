@@ -45,7 +45,7 @@ On status change, rename and move as necessary. Update the folder's `README.md` 
 
 - Search for old names. Update all affected rules, pages, READMEs and specs with the code. Correct discrepancies to match code. Tell the user.
 - Set each updated page's `Checked against code` date. Add new pages here and in `docs/README.md`.
-- Keep code rules short. Link to facts. Do not copy them. Record choices others could reverse, safeguards, trade-offs and external limits. Link to each decision.
+- Keep code rules short. Link to facts. Do not copy them. Record choices others can reverse, safeguards, trade-offs and external limits. Link to each decision.
 - For a decision change, record the change and user risk acceptance in a new `accepted` record. Mark the old record `superseded`. Add `Superseded by: NNNN`. Move it to `inactive/`.
 - Mark completed spec items. Record deviations. Update status.
 - Follow `markdown-standards` and `mermaid-diagrams`. Use only Mermaid in `docs/`. Run the [Markdown and diagram checks](../../docs/README.md#writing-a-page).

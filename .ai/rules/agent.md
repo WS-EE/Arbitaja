@@ -45,7 +45,7 @@ app/agent/
 ### Scripts and logins
 
 - Keep variable data off command lines. Over SSH, `script.ForSSH` uses a fixed command for each interpreter. Send the script, values and arguments through standard input.
-- Local scripts get values through environment variables. SSH uses one quoting function per interpreter in `internal/script`. For each new interpreter, add the function and a round-trip test. Run the tests with each available interpreter.
+- Local scripts get values through environment variables. SSH uses one quoting function for each interpreter in `internal/script`. For each new interpreter, add the function and a round-trip test. Run the tests with each available interpreter.
 - For `pwsh` over SSH, send the names of empty variables with the script. If Linux PowerShell deletes empty variables, pass them through the environment of a child process. Keep the Windows PowerShell bootstrap compatible with version 5.1.
 - The agent environment contains its key. Give local scripts only `ARB_` variables, `PATH`, `LANG`, `LC_ALL`, `TZ` and basic Windows variables. As root, run local scripts as `local_user` or reject them.
 - Only a `local` check can omit the target host. Decode `null` values for `target_host` and `address` as empty strings. Set `ARB_TARGET` to an empty string.
@@ -64,16 +64,16 @@ Apply `host_key_checking` in `transport.HostKeys.Policy` (`decisions/0029.*`).
 ### Rounds and outcomes
 
 - Schedule rounds by Arbitaja time. `Runner.Now` corrects clock differences with `server_time` or the `Date` header for `304`.
-- Check the assignment revision again when a queued job gets an execution slot. Keep one `transport.HostKeys` instance per competition across file reloads. See [agent operation](../../docs/operations/scoring-agent.md#what-it-does).
+- Check the assignment revision again when a queued job gets an execution slot. Keep one `transport.HostKeys` instance for each competition across file reloads. See [agent operation](../../docs/operations/scoring-agent.md#what-it-does).
 - A connection, login or interpreter startup failure gives `error` without a score change. A timeout gives `fail`. In other cases, the match rule determines the outcome.
-- Do not report a run that shutdown interrupts. Limit report output to 4 KB per stream. The server returns lowercase statuses (`recorded`, `unchanged`, `held`, `refused`).
+- Do not report a run that shutdown interrupts. Limit each output stream in the report to 4 KB. The server returns lowercase statuses (`recorded`, `unchanged`, `held`, `refused`).
 
 ### Built-in mode
 
 These rules apply only with `-keys-dir` (spec 0042).
 
 - `builtin.Supervisor` waits for `config.json` at startup. An existing file that fails to load causes an error. Reload on changes. If a reload fails, keep the previous configuration. A connection setting change restarts all runners.
-- Start one runner per key file. Restart it when the key content changes. Stop it when the file disappears.
+- Start one runner for each key file. Restart it when the key content changes. Stop it when the file disappears.
 - Each runner uses only `cfg.ForCompetition(id)` and its own competition's host key files. Read manual entries in `trusted/known_hosts-<id>` before learned keys in `known_hosts-<id>` in the state directory. Write only to the learned host key file.
 - Each entry in `forget/<id>` has a `# forgotten at <instant>` line followed by `<name> <fingerprint>`. Compare each request with `forget-applied-<id>` before removal. A change to a different entry must not repeat a removal. Copy the list after successful removals.
 - As root, give the keys directory owner (the backend user) ownership of the state directory and all files you write. Keep the state directory at `0700`.

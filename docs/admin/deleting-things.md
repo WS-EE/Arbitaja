@@ -2,7 +2,7 @@
 
 Audience: admins and developers who change deletion rules · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `BuiltinAgentService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-24
 
-Arbitaja blocks deletions that would also delete scores or leave broken references. It deletes nothing. The app identifies the cause. The API returns `409 Conflict` with the same message.
+Arbitaja blocks deletions that can also delete scores or break references. It deletes nothing. The app identifies the cause. The API returns `409 Conflict` with the same message.
 
 ```json
 {"error": "Domain error", "message": "School 'Tallinn Polytechnic' is used by 3 people (competitors, users or signups) and cannot be deleted. Move them to another school first."}
@@ -42,13 +42,13 @@ Scores cannot be reconstructed. Use the [score and competition deletion procedur
 | User | Organizer of a deleted competition | `User '<username>' is the organizer of the deleted competition '<name>'. It is removed by the purge on <date>, or restore it and choose another organizer.` | Wait for the purge or restore the competition under **Admin → Competitions → All competitions → Deleted**. To delete it again, first change the organizer. |
 | User | Scoring agent account (`agent-<competition>-<name>`) | `User '<username>' is the account of scoring agent '<name>' in competition '<competition>'. Delete the agent on the competition admin page instead.` | Delete the agent on the competition admin page (**Agents**). This removes its account and keys. Renames also fail on **Users** (`… Rename the agent instead.`). |
 | User | The user recorded scores | `User '<username>' has recorded scores and cannot be deleted` | Keep the account. To prevent access, remove roles, revoke API keys or disable password login as applicable. |
-| User | Last user who can assign and manage roles | `This change would leave no user who can both assign roles and manage roles (ASSIGN_ROLES and MANAGE_ROLES). …` | Give both permissions to another user first. |
+| User | Last user who can assign and manage roles | `This change would leave no user who can both assign roles and manage roles (ASSIGN_ROLES and MANAGE_ROLES). …` | Give the two permissions to another user first. |
 
 ## What a delete removes when it is allowed
 
 | Item | Data that Arbitaja also removes |
 | :--- | :--- |
-| Competition without scores | Competitor and criterion links, expired or revoked competition keys, runs, checks, scripts, target hosts and holds (including holds after a score purge). Competitors and criteria remain. Delete registered standalone agents first because their role assignments block deletion. The Server Built-in Agent does not block deletion. Its account, key, key file, logins and host keys go with the competition. |
+| Competition without scores | Competitor and criterion links, expired or revoked competition keys, runs, checks, scripts, target hosts and holds (also after a score purge). Competitors and criteria remain. Delete registered standalone agents first because their role assignments block deletion. The Server Built-in Agent does not block deletion. Its account, key, key file, logins and host keys go with the competition. |
 | Competitor | Competition links, runs and holds |
 | Scoring agent | Script account, role assignment and API keys |
 | Target host | Its Server Built-in Agent logins, key files and password files |

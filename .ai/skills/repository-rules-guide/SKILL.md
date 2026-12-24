@@ -38,7 +38,7 @@ Lock the competition row before a membership change.
 Use paths from the repository root. Only `documentation.md` has no filter and applies to each session. Get approval for policy changes.
 
 1. Match implementation files and tests by area. Add the rule to `AGENTS.md`.
-2. Keep the corresponding code and `docs/` paths in [the shared rule](../../rules/contracts.md). Update its topic table. This lets a page load its area requirements without all implementation details (`decisions/0047.*`).
+2. For an area with reference pages, put its code and `docs/` paths in `<area>-reference.md` (0008). Keep implementation details in `<area>.md` with the same code paths (0047). Update the [shared table](../../rules/contracts.md) and the path tests.
 3. Add each code and page pair to the [page map](../../rules/documentation.md#reference-pages).
 4. When code moves, update each affected `paths:` list and cross-reference.
 
@@ -47,4 +47,4 @@ Use paths from the repository root. Only `documentation.md` has no filter and ap
 1. Run `python3 -B -m unittest discover -s .ai/tools` from the repository root. Check that each pattern matches tracked files. For example, run `git ls-files ':(glob)app/backend/src/*/java/com/arbitaja/backend/competition/**'`.
 2. Search `.ai/rules/` for conflicting requirements (`grep -rn "<topic>" .ai/rules`).
 3. Compare each rule with the code, `AGENTS.md` and accepted decisions. On conflict, follow `documentation.md` before changes.
-4. Check links and run markdownlint (`markdown-standards`). Verify that `.claude/rules` still links to `../.ai/rules`.
+4. Check links. Run markdownlint (`markdown-standards`). Make sure that `.claude/rules` links to `../.ai/rules`.

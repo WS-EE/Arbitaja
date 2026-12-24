@@ -15,7 +15,7 @@ The owner must have `RECORD_SCORING_RESULTS` in the competition, for example thr
 | `X-API-KEY` header | Personal key with prefix `arb_` |
 | Content type | `Content-Type: application/json` |
 | JSON IDs | `competition_id`, `competitor_id`, `criteria_id` |
-| `points` | Number from `0` to the criterion maximum, including decimals |
+| `points` | Number from `0` to the criterion maximum. Decimals are permitted |
 
 Each request adds a history entry. Only the **latest** score for each competitor and criterion counts. Send the full score. To correct a mistake, send the correct total.
 
@@ -101,7 +101,7 @@ graph TB
 | `400 Bad Request` | Points below 0 or above the maximum | `Points given have to be between 0 and <total>` |
 | `400 Bad Request` | Negative points without a maximum | `Points given can't be negative` |
 | `400 Bad Request` | Outside competition times | `Competition is not active` |
-| `409 Conflict` | Archived competition. The key stays valid but cannot score here. | `Competition is archived` |
+| `409 Conflict` | Archived competition. The archive blocks the key here but does not revoke it. | `Competition is archived` |
 | `409 Conflict` | [Published scores](../../.ai/decisions/0041.accepted.published-scores-refuse-every-new-score.md), even before the end | `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` |
 | `404 Not Found` | Unknown ID | `Competition not found with id: <id>`, `Scoring criterion not found with id: <id>` or `Competitor not found with id: <id>` |
 | `404 Not Found` | Unlinked criterion | `Scoring criterion <id> is not part of competition <id>` |
@@ -158,11 +158,11 @@ Keep the key outside the playbook. Store `arbitaja_api_key` in Ansible Vault or 
 
 Name the key for its use, for example `Ansible network checks`. If necessary, limit the key to one competition. Other competitions then return `403`. **Copy the key immediately.** Arbitaja shows it once and stores its hash and display prefix (`arb_…`).
 
-Check the [key lifetime, expiry warning and account limit](../operations/configuration.md#api-key-limits). The profile shows “expires soon” before expiry. Active personal and agent keys count together. At the limit (HTTP 409), revoke an unused key or wait for expiry.
+The [default settings](../operations/configuration.md#api-key-limits) give keys a lifetime of 90 days and a maximum of 365 days. The profile shows “expires soon” 14 days before expiry. The default limit of 10 active keys for each account includes personal and agent keys. At the limit (HTTP 409), revoke an unused key or wait for expiry.
 
-To rotate without interruption, make sure the account permits another key. Create the replacement. Switch the script to it. Revoke the previous key.
+To rotate without interruption, make sure that the account permits another key. Create the replacement. Switch the script to it. Revoke the previous key.
 
-A personal key works only here. It cannot log in. If a key could have leaked, revoke it immediately on your profile or as administrator under **Admin → Access → API keys**. Expiry, revocation, user deletion or loss of `RECORD_SCORING_RESULTS` stops access immediately.
+A personal key works only here. It cannot log in. If you suspect a key leak, revoke it immediately on your profile or as administrator under **Admin → Access → API keys**. Expiry, revocation, user deletion or loss of `RECORD_SCORING_RESULTS` stops access immediately.
 
 If `API_KEY` is set, the server logs a warning at startup and ignores the shared key.
 

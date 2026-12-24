@@ -5,7 +5,7 @@ description: Check changed files before completion or on request. Include simpli
 
 # Quality check
 
-Inspect `git status --short` and the applicable diff, including new files. Check the requested PR against its base. If nothing substantive changed, stop. Check repository instructions and configuration for additional checks.
+Examine `git status --short`, the applicable diff and new files. Check the requested PR against its base. If nothing substantive changed, stop. Check repository instructions and configuration for additional checks.
 
 ## Documentation only
 
@@ -27,4 +27,4 @@ Use these steps for text alone. Also run the full review for code, configuration
 1. Correct clear findings. Ask before broad refactors, behavior changes, API or authentication changes and ambiguous trade-offs.
 2. Check all affected rules, pages, READMEs, specs and decisions against `.ai/rules/documentation.md`. Include `Checked against code` dates, tasks and status.
 3. Run the [applicable checks](../../../AGENTS.md#checks-before-finishing). Follow `markdown-standards` for Markdown and `mermaid-diagrams` for diagrams. Review available editor diagnostics. Correct local errors and repeat affected checks.
-4. Report simplifications, security and review fixes, results, unresolved issues and checks that could not run. Give the reason for each gap.
+4. Report simplifications, security and review fixes, results, unresolved issues and checks that did not run. Give the reason for each gap.

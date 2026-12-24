@@ -1,5 +1,6 @@
 """Check section boundaries and rule coverage against tracked repository paths."""
 
+import fnmatch
 import re
 import subprocess
 import unittest
@@ -68,9 +69,27 @@ class RuleTest(unittest.TestCase):
         return {name for name, paths in self.matches.items() if path in paths}
 
     def test_reference_pages(self):
-        for page in (ROOT / "docs").rglob("*.md"):
-            path = page.relative_to(ROOT).as_posix()
-            self.assertEqual(self.rules(path), {"contracts"}, path)
+        # Decision 0008. A page can cover more than one area.
+        areas = {
+            "agent": ("docs/app/scoring-agents.md", "docs/operations/scoring-agent.md"),
+            "backend-common": ("docs/security.md", "docs/operations/configuration.md"),
+            "backend-hexagonal": ("docs/admin/**", "docs/app/**"),
+            "database": ("docs/database/**",),
+            "deployment": ("docs/operations/**",),
+            "frontend": ("docs/admin/**", "docs/judge/**"),
+        }
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-z", "docs"], cwd=ROOT, text=True
+        )
+        pages = set(tracked.rstrip("\0").split("\0"))
+        for path in pages:
+            expected = {"contracts"}
+            for area, patterns in areas.items():
+                if any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns):
+                    expected.add(area + "-reference")
+            self.assertEqual(self.rules(path), expected, path)
+        for area in areas:
+            self.assertEqual(self.matches[area + "-reference"] - pages, self.matches[area], area)
 
     def test_backend_modules_and_tests(self):
         files = subprocess.check_output(
@@ -95,4 +114,5 @@ class RuleTest(unittest.TestCase):
         ):
             rules = self.rules("app/frontend/src/" + path)
             self.assertTrue({"frontend", "frontend-" + topic} <= rules, path)
-        self.assertEqual(self.rules("app/frontend/src/utils/errors.ts"), {"contracts", "frontend"})
+        self.assertEqual(self.rules("app/frontend/src/utils/errors.ts"),
+                         {"contracts", "frontend", "frontend-reference"})

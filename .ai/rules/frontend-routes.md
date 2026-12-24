@@ -11,7 +11,7 @@ paths:
 
 # Routes and menus
 
-Apply [route protection](frontend.md#route-protection) to all routes in `src/router/index.ts`. Load only login and home immediately. Use `component: () => import(...)` for all other routes, including new ones. This keeps ECharts and admin pages in separate chunks.
+Apply [route protection](frontend.md#route-protection) to all routes in `src/router/index.ts`. Load only login and home immediately. Use `component: () => import(...)` for all other current and new routes. This keeps ECharts and admin pages in separate chunks.
 
 ## Public and user layouts
 
@@ -37,9 +37,9 @@ Keep admin pages under `/admin/`. In `adminNavBar.vue` add each page to its task
 
 ## Competition administration
 
-`/competition-admin/` requires `requiresAuth` (spec 0030, `decisions/0031.*`). `competitionAdminLayout.vue` uses `adminNavBar` for `ACCESS_ADMIN_PANEL` and `navBar` otherwise.
+`/competition-admin/` requires `requiresAuth` (spec 0030, `decisions/0031.*`). `competitionAdminLayout.vue` uses `adminNavBar` for `ACCESS_ADMIN_PANEL` and `navBar` for users without that permission.
 
 - `''` opens `competitionAdminListView.vue` with `ACCESS_COMPETITION_ADMIN` in any scope. List only permitted competitions. Follow `adminCompetitionsView` layout with client search, status filter, sort, View and Edit only. Send admins to `/admin/competitions`.
 - `:id` opens `competitionAdminView.vue` with that key in the competition. Show each tab only with the keys its calls require. Keep the tab in `?tab=` (`details`, `competitors`, `criteria`, `agents`, `setup`).
-- **Details** uses `addEditCompetition.vue` with `embedded`. Hide heading, competitor and criteria lists and Go Back. Emit `saved`. **Competitors** uses `editCompetitorsMain.vue` and **Criteria** uses `editCriteriasMain.vue`. Both use `embedded` to hide the heading and Go Back. See `frontend-competition.md` for **Agents** and **Checks setup**.
+- **Details** uses `addEditCompetition.vue` with `embedded`. Hide heading, competitor and criteria lists and Go Back. Emit `saved`. **Competitors** uses `editCompetitorsMain.vue` and **Criteria** uses `editCriteriasMain.vue`. Each uses `embedded` to hide the heading and Go Back. See `frontend-competition.md` for **Agents** and **Checks setup**.
 - Highlight **Competitions** in `adminNavBar` (`alsoActive`). Without admin panel access, show **Competition admin** in `navBar` for key holders in any competition. Link to `/competition-admin`.

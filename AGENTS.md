@@ -10,7 +10,7 @@ Keep agent documents in `.ai/`. Use only links in `.claude/` (decision 0009).
 
 Claude Code uses `.claude/rules` and `.claude/skills`.
 
-Areas include `contracts`, `backend-` (hexagonal, pam, competition, scoring, common, testing), `frontend` (also routes, competition and accounts), `database`, `database-model`, `agent` (Go) and `deployment`.
+Areas include `contracts`, `backend-` (hexagonal, pam, competition, scoring, common, testing), `frontend` (routes, competition, accounts), `database`, `database-model`, `agent` (Go) and `deployment`. Pages also match `*-reference.md`.
 
 ## Project
 

@@ -71,7 +71,7 @@ graph TB
 | `backend` | Spring Boot API from `app/backend` |
 | `postgresql` | PostgreSQL 19 in `app/database_data/` (files in `database_data/19/docker`) |
 
-The production frontend build requires both `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` from `app/.env` as arguments. Other values, including passwords and keys, stay outside the build. After a change to either argument, run `docker compose --profile prod build frontend`.
+The production frontend build requires `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` from `app/.env` as arguments. The build excludes all other values, such as passwords and keys. After a change to either argument, run `docker compose --profile prod build frontend`.
 
 The production backend rejects the example [configuration](configuration.md) until you change `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY`. It starts when PostgreSQL accepts connections. The frontend starts when the backend answers `/health`. Check service health with `docker compose ps`.
 
@@ -95,7 +95,7 @@ docker compose --profile dev --profile agent up -d --build
 - Compose builds the `agent` service and container from `app/agent/Dockerfile` with the server for version compatibility.
 - The agent joins only the `agent` network. It connects through nginx (`frontend` in prod or `proxy` in dev), without direct database or backend access. It retries until nginx responds and needs no `depends_on`.
 - Compose mounts `agent-keys`, `agent-config` and `agent-state` under `BUILTIN_AGENT_DIR` (`/run/arbitaja-agent`) in the agent and backend (`backend` or `backend-dev`). All profiles define these volumes. They stay unused when the setting is off.
-- New `keys/` and `config/` volumes inherit UID 10001 from the production backend image. With the agent enabled, the backend requires write access to both to start.
+- New `keys/` and `config/` volumes inherit UID 10001 from the production backend image. With the agent enabled, the backend requires write access to the two volumes to start.
 - After an upgrade, recreate the agent with the applicable `up` command above. A restart alone cannot add the [init process](scoring-agent.md#how-it-runs).
 
 See [Server Built-in Agent setup](scoring-agent.md#server-built-in-agent).
@@ -124,7 +124,7 @@ Compose supports Docker and rootless Podman (`podman-compose`). The bind mounts 
 
 ## Routing
 
-Both profiles replace `/api` with the internal backend path and set the browser cookie path to `/`. At startup, nginx reads `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` from Compose. The backend health check uses the same port and base path. After changes, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. No rebuild is necessary.
+The two profiles replace `/api` with the internal backend path and set the browser cookie path to `/`. At startup, nginx reads `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` from Compose. The backend health check uses the same port and base path. After changes, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. No rebuild is necessary.
 
 | Public request | Backend destination |
 | :--- | :--- |
@@ -136,7 +136,7 @@ Development keeps `/swagger` and the configured schema public. With `API_DOCS_EN
 
 Keep the schema path separate from app routes. Startup checks reject empty segments, `.`, `..` and wildcards. Reserved paths include `/health`, `/error`, `/login-user`, `/logout` and, at the proxy, `/50x.html`. Avoid `/api`, `/v2`, `/swagger`, `/swagger-ui` and their subpaths.
 
-Both profiles allow 5 MiB for `/api/v2/scoring/agent/outcomes`. Set the same limit on the outer proxy. A batch can include 100 outcomes with 4,096 bytes per output stream. JSON can use six bytes per output byte.
+The two profiles permit 5 MiB for `/api/v2/scoring/agent/outcomes`. Set the same limit on the outer proxy. A batch can include 100 outcomes with 4,096 bytes for each output stream. JSON can use six bytes for each output byte.
 
 ## Health check
 

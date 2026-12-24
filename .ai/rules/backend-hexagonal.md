@@ -18,7 +18,7 @@ The backend has three modules and one shared package.
 | `scoring` | scoring criteria, scoring history (corrections, deletes), dashboards, checks, scoring agents and holds, the Server Built-in Agent | `/v2/scoring/criteria`, `/v2/scoring/history`, `/v2/scoring/dashboard`, `/v2/scoring/agent`, `/v2/scoring/builtin-agent`, `/v2/scoring/competition/{competitionId}/…` |
 | `common` | `PagedResponse<T>`, `SecurityConfig`, `/health`, `ErrorResponse`, OpenAPI config (see backend-common.md) | `/health` |
 
-`competition/README.md` and `scoring/README.md` list endpoints. Read and update the applicable [admin guides](../../docs/README.md#pages) on permissions, deletion and competitions. Read and update both public contracts for applicable changes. See [the score API](../../docs/app/add_history.md) and [the agent API](../../docs/app/scoring-agents.md).
+`competition/README.md` and `scoring/README.md` list endpoints. Read and update the applicable [admin guides](../../docs/README.md#pages) on permissions, deletion and competitions. For applicable changes, read the [score API](../../docs/app/add_history.md) and [agent API](../../docs/app/scoring-agents.md) contracts. Update the two contracts.
 
 ## Package layout (the same in every module)
 
@@ -42,7 +42,7 @@ The backend has three modules and one shared package.
     util/                web mappers (domain <-> DTO, command builders)
 ```
 
-Run `./mvnw test`. ArchUnit checks these rules in `src/architectureTest` (`HexagonalArchitectureTest` per module). `CommonArchitectureTest` prevents dependencies from `common` to modules.
+Run `./mvnw test`. ArchUnit checks these rules in `src/architectureTest` (one `HexagonalArchitectureTest` for each module). `CommonArchitectureTest` prevents dependencies from `common` to modules.
 
 | Package | Prohibited dependencies |
 | :--- | :--- |
@@ -68,7 +68,7 @@ Prevent cycles between `application`, `port.in` and `port.out`. Only gateway ada
 ## Requests and responses
 
 - Annotate request DTOs with `jakarta.validation`. Use `@Valid` on bodies (`spring-boot-starter-validation`). Before the permission aspect runs, `common/web/RequestErrorHandler` returns 400 `<json_field>: <reason>` for invalid input. This includes users without permission (400 before 403).
-- Do not duplicate domain checks with annotations for negative points, competition times or other checks with documented messages. The annotation replaces the message with a generic error. Check the form in a browser after adding an annotation. It can reject frontend input.
+- Do not duplicate domain checks with annotations for negative points, competition times or other checks with documented messages. The annotation replaces the message with a generic error. After you add an annotation, examine the form in a browser. It can reject frontend input.
 - Use `UpdateUserRequest.USERNAME_PATTERN` for signup and edits. Use records for responses and the module's `GeneralMessageResponse` for acknowledgments.
 - Log the username or ID only for a request or command with a secret. Do not log the full object. Override `toString` in secret records (`ChangePasswordRequest`, `UserCredentials`, agent and API key records). Exclude secret fields from Lombok `@ToString` (`SignupRequest.password`).
 - Add springdoc `@Operation` to controllers. Use `@Parameters` for headers such as `X-API-KEY`. Frontend TypeScript types come from OpenAPI. Keep DTO names stable (`components['schemas']['CompetitionResponse']`).
@@ -89,23 +89,23 @@ Throw module domain exceptions from `core`. Extend `common/web/ModuleExceptionHa
 
 Check dependencies before deletion. If they prevent deletion, throw the module's `EntityInUseException` (409) with the cause. Update [deletion messages](../../docs/admin/deleting-things.md). Foreign keys use "no action". Use the database constraint handler only as a fallback.
 
-Count `scoring_history_deleted` too (`UNION ALL` in `CheckSetupPersistenceAdapter`). That table has no foreign keys. A missing reference prevents restoration. Do not cascade score deletion. Follow spec 0024 for append-only corrections and the publication lock. Archive competitions with scores before deletion. Permit restoration until purge (`decisions/0024.*`, `decisions/0027.*`).
+Count `scoring_history_deleted` too (`UNION ALL` in `CheckSetupPersistenceAdapter`). This table has no foreign keys, but a missing reference prevents restoration. Do not cascade score deletion. Follow spec 0024 for append-only corrections and the publication lock. Archive competitions with scores before deletion. Permit restoration until purge (`decisions/0024.*`, `decisions/0027.*`).
 
 ## Permissions
 
 - Match `ScoringPermissionCode` and `CompetitionPermissionCode` to `pam.core.domain.enums.PermissionCode` exactly. Gateways use `PermissionCode.valueOf(name())`.
-- Use one `OPERATION_OBJECT` key per operation and object type (spec `0005.*`, `decisions/0011.*`). Only code and Liquibase define permissions. There is no write API.
+- Use one `OPERATION_OBJECT` key for each operation and object type (spec `0005.*`, `decisions/0011.*`). Only code and Liquibase define permissions. There is no write API.
 - Always call `CheckAccessService` through `pam/core/port/in/permission/CheckAccessUseCase`. Use `checkAccess(username, keys[], competitionId)` or the module's `out/security` gateway (`assertUserHasPermissions(username, keys, competitionId)`). Require **all** keys in scope. Set `competitionId` to `null` for global objects.
-- Use `@RequiresPermission(VIEW_USERS)` or a module annotation such as `@RequiresScoringPermission(ScoringPermissionCode.VIEW_SCORING_RESULTS)`. Require one key unless the endpoint reads several object types. Without authentication, the aspect throws `AuthenticationRequiredException` (401), including on public paths. Refusal gives `ForbiddenException` (403).
+- Use `@RequiresPermission(VIEW_USERS)` or a module annotation such as `@RequiresScoringPermission(ScoringPermissionCode.VIEW_SCORING_RESULTS)`. Require one key unless the endpoint reads several object types. Without authentication, the aspect throws `AuthenticationRequiredException` (401). This also applies to public paths. Refusal gives `ForbiddenException` (403).
 - Name the competition path variable in `@RequiresCompetitionPermission(value = MANAGE_COMPETITIONS, competitionParam = "id")` or `@RequiresScoringPermission`. The aspect reads `common/web/RequestPathVariables.integer(name)`. Without `competitionParam` the check is global. See [scope](../../docs/admin/users-roles-permissions.md#roles-in-one-competition).
 - Use active session roles for access. Use authorized roles for escalation and lockout checks. Apply scope and conflict exclusions. Do not call `PermissionRepositoryPort.findEffectivePermissionKeys` directly. No key grants superuser access. Do not check "is admin".
 - For a new key, update `PermissionCode` and the applicable module enum. Add a Liquibase changeset under `db.changelog/migration/`. Insert `permission` (`key`, `name`, `operation`, `object_type`, `scopable`, `description`) and the applicable `role_permission` rows. Guard the frontend route or button with the same key. Update the [key and role table](../../docs/admin/users-roles-permissions.md) for new keys or changed annotations.
 
 ## Changes across modules
 
-Read each affected module rule, including for tests, gateways and shared tables.
+Read each affected module rule. Do this for tests, gateways and shared tables too.
 
 - `backend-pam.md` covers access, roles, keys, audit and user or agent accounts.
-- `backend-competition.md` covers links, memberships, times, locks, archive, deletion and purge. Each ordinary competition lookup must exclude `deleted_at` rows, including PAM and scoring.
+- `backend-competition.md` covers links, memberships, times, locks, archive, deletion and purge. All ordinary competition lookups must exclude `deleted_at` rows. This also applies to PAM and scoring.
 - `backend-scoring.md` covers scores, criteria, dashboards, checks, agents, holds, publication and locks.
 - For changes to the schema or shared mappings, read `database.md` and `database-model.md`. Check each module that maps the table.

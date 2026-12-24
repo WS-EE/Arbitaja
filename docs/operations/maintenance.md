@@ -25,7 +25,7 @@ To restore data into an empty database, use this procedure.
 
 You can also copy `app/database_data/` with PostgreSQL stopped. This requires the same major version (19).
 
-**Database backups exclude the Server Built-in Agent's SSH keys and passwords** (spec 0042). Enter them again in the browser after restoration on a new server. Alternatively, back up `agent-config` separately. Protect this copy like the keys.
+**Database backups exclude the Server Built-in Agent's SSH keys and passwords** (spec 0042). Enter them again in the browser after restoration on a new server. You can also make a separate backup of `agent-config`. Protect this copy like the keys.
 
 ```bash
 docker run --rm -v app_agent-config:/data:ro -v "$PWD:/backup" alpine tar czf /backup/agent-config-$(date +%F).tgz -C /data .
@@ -43,11 +43,11 @@ docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
-For the [Server Built-in Agent](deployment.md#server-built-in-agent), add `--profile agent` to both `--profile prod` commands. Compose must recreate the container to apply the init setting.
+For the [Server Built-in Agent](deployment.md#server-built-in-agent), add `--profile agent` to the two `--profile prod` commands. Compose must recreate the container to apply the init setting.
 
 - `git pull` updates version pins in `app/docker-build/` and `app/backend/pom.xml`. The build gets those versions. Occasionally use `--no-cache` to get newer base images with the same tag.
 - Liquibase applies changes in sequence at startup. It stops at the first failure. Earlier changes can remain. Read the backend log before you try again.
-- The upgrade disables password login for registered scoring agents. Each change produces a `USER_LOGIN_DISABLED` audit event. Personal keys on those accounts stop working. You can still revoke them. Agent keys, scores and ordinary script account settings stay intact.
+- The upgrade disables password login for registered scoring agents. Each change produces a `USER_LOGIN_DISABLED` audit event. Personal keys on those accounts stop working. You can revoke them after the upgrade. Agent keys, scores and ordinary script account settings stay intact.
 - Later changes to `ADMIN_USERNAME` have no effect on the administrator name or initial roles. Production disables sample account logins only on databases that received sample data. Disabled accounts stay disabled.
 
 ## Moving from PostgreSQL 17 to 19

@@ -43,18 +43,18 @@ For PostgreSQL 19 storage and major upgrades, see [`.ai/rules/deployment.md`](de
 | `migration/0024-score-history-and-archiving.xml` | Six keys, organizer change, corrections, deleted score archive, batches, competition archive and soft deletion marks |
 | `migration/0023-scoring-agents.xml` | Remove obsolete tables and columns. Add target hosts, scripts, agents, checks, runs, holds, agent keys and three agent and check permissions. |
 | `migration/0030-agent-routing-and-competition-admin.xml` | `scoring_agent.is_default`, `scoring_check.agent_mode` and scopable `ACCESS_COMPETITION_ADMIN` for `admin` and `organiser` |
-| `migration/0035-score-output-and-reasons.xml` | Add `result_stderr`, `check_run_id`, `check_run_started_at` and `reason` to `scoring_history` and `scoring_history_deleted`. Add `reason` to change batches. Recover output if the agent run is still the latest. |
-| `migration/0034-competitor-user-link.xml` | Add `competitor.user_id`, `competitor_competition` columns `kept_*` and views `competitor_person` and `competition_competitor_person`. Copy shared `personal_data` for each competitor. Halt if a competitor and user still share a row. |
+| `migration/0035-score-output-and-reasons.xml` | Add `result_stderr`, `check_run_id`, `check_run_started_at` and `reason` to `scoring_history` and `scoring_history_deleted`. Add `reason` to change batches. Recover output only if the agent run remains the latest. |
+| `migration/0034-competitor-user-link.xml` | Add `competitor.user_id`, `competitor_competition` columns `kept_*` and views `competitor_person` and `competition_competitor_person`. Copy shared `personal_data` for each competitor. After the copy, stop if a competitor and user share a row. |
 | `migration/required-user-passwords.xml` | Set `user.salted_password` and `signup_user.salted_password` to `NOT NULL`. Replace `NULL` with `'!'` (cannot match). For affected users, set `login_enabled` to `false`. |
 | `migration/0042-built-in-agent.xml` | `scoring_agent.builtin`, five `builtin_agent_*` tables and global `MANAGE_BUILTIN_AGENT` for `admin` |
 | `migration/0043-agent-login.xml` | Disable agent password login. Record audit entries (decision 0033). |
 
 ## Context and checksums
 
-- Set `spring.liquibase.contexts` to `APP_ENVIRONMENT` (`production` by default, `dev` or `test`, `decisions/0019.*`). An empty `contexts` runs **all** changesets, including sample accounts.
+- Set `spring.liquibase.contexts` to `APP_ENVIRONMENT` (`production` by default, `dev` or `test`, `decisions/0019.*`). An empty `contexts` runs **all** changesets. This includes sample accounts.
 - Omit the context for schema, permissions, roles, admin and other data necessary in production. These changesets run everywhere. Use `context="dev,test"` for samples. A change to `context` alone preserves the checksum.
 - Password substitution changes the admin and competitor seed checksums. `<validCheckSum>ANY</validCheckSum>` prevents startup failure after `ADMIN_PASSWORD` changes. Later changes do not reset the password. Add the same element to each new changeset that substitutes a setting.
-- Keep existing files and stored checksums intact. `common/config/SeedChangeLogCustomizer` permits checksum differences only for the two other `ADMIN_USERNAME` inserts (013 and 019). It verifies the sample seed before migration 0018 can disable logins.
+- Keep existing files and stored checksums intact. `common/config/SeedChangeLogCustomizer` permits checksum differences only for the two other `ADMIN_USERNAME` inserts (013 and 019). It examines the sample seed before migration 0018 can disable logins.
 - Use `crypt('...', gen_salt('bf'))` in SQL to hash seed passwords. This needs `pgcrypto` (`seed-basic-000`). `application.yaml` supplies `${adminUsername}`, `${adminPasswordPlain}`, `${competitorUsername}` and `${competitorPasswordPlain}` from the environment.
 
 ## Seeded data (`seed-basic-data.xml`)

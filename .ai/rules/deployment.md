@@ -28,7 +28,7 @@ Select services by profile in `app/docker-compose.yaml`. Run commands from `app/
 
 ### dev profile
 
-Use `--profile dev` on host port 3000. Port 80 on Linux would require administrator rights. Development and production share `app/.env` and `db`.
+Use `--profile dev` on host port 3000. On Linux, you need administrator rights for port 80. Development and production share `app/.env` and `db`.
 
 #### Backend development
 
@@ -45,7 +45,7 @@ Use `--profile dev` on host port 3000. Port 80 on Linux would require administra
 
 #### Development proxy
 
-`proxy` uses `arbitaja/dev/proxy` from `nginx:1.30.9-alpine`. Publish only proxy port 80 as host port 3000. Publishing `frontend-dev` on that port would cause a conflict. `dev-proxy.dockerfile` copies `docker-build/dev/nginx.conf` into the image. After changes, run `docker compose --profile dev build proxy`.
+`proxy` uses `arbitaja/dev/proxy` from `nginx:1.30.9-alpine`. Publish only proxy port 80 as host port 3000. If you publish `frontend-dev` on that port, the ports conflict. `dev-proxy.dockerfile` copies `docker-build/dev/nginx.conf` into the image. After changes, run `docker compose --profile dev build proxy`.
 
 | Path | Destination |
 | :--- | :--- |
@@ -62,7 +62,7 @@ Use `--profile prod` on port 8080 behind a separate SSL reverse proxy.
 
 #### Production backend
 
-- Build `backend` in stages. Run `./mvnw clean package -DskipTests` on `eclipse-temurin:25.0.5.1_2-jdk`. Keep `package`. Since Failsafe 3.6, `-DskipTests` does not skip integration tests. With `install` or `verify`, E2E tests would run without a database.
+- Build `backend` in stages. Run `./mvnw clean package -DskipTests` on `eclipse-temurin:25.0.5.1_2-jdk`. Keep `package`. Since Failsafe 3.6, `-DskipTests` does not skip integration tests. With `install` or `verify`, E2E tests run without a database.
 - On `eclipse-temurin:25.0.5.1_2-jre-alpine`, run `java -jar backend.jar` as unprivileged user `arbitaja` (UID 10001, as in the agent image).
 - The backend writes only to `/tmp` and optional volumes `agent-keys` and `agent-config`. Keep new writes there or on a volume that the user owns.
 - The backend and agent images give UID 10001 ownership of `/run/arbitaja-agent/keys`, `config` and `state` with mode `0700`. New volumes inherit these settings. Podman applies them at each mount of an empty volume.
@@ -71,7 +71,7 @@ Use `--profile prod` on port 8080 behind a separate SSL reverse proxy.
 #### Production frontend
 
 - Run `npm ci` with `package-lock.json`, then `npm run build`. Compose reads `app/.env` for interpolation. Pass only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` as `build.args`. The build stops if a value is missing. Rebuild the image when `VITE_*` values change.
-- Do not use `COPY .env` in the build. Its layers would retain the database and administrator passwords (spec 0037).
+- Do not use `COPY .env` in the build. The resulting layers contain the database and administrator passwords (spec 0037).
 - Use stable `nginx:1.30.9-alpine` for the runtime stage (`decisions/0021.*`). `docker-build/prod/nginx.conf` serves the SPA with `try_files … /index.html` as fallback. It forwards `/api/` to `backend:8080/` by default.
 - Return 404 for `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs`. The backend disables these paths unless `API_DOCS_ENABLED=true`.
 - Forward `Host`, `X-Real-IP`, `X-Forwarded-For` and the outer proxy's `X-Forwarded-Proto`. Keep the `map` for fallback to the local scheme first in the file. nginx includes it in the `http` block.
@@ -95,7 +95,7 @@ For the [Server Built-in Agent](../../docs/operations/scoring-agent.md#server-bu
 - Keep the port internal. For local backend or E2E tests from the host, you can add `ports: ["5432:5432"]` locally.
 - Each backend waits for `pg_isready` (`depends_on … condition: service_healthy`, spec 0037). Startup does not depend on `restart: always`. Liquibase creates the schema at backend startup.
 
-Keep SELinux relabel flags on all bind mounts, including new ones. Use `:z` and, for `database_data`, `:Z`. Without them, rootless Podman on RHEL or Fedora with SELinux gives `Permission denied`. PostgreSQL repeats `chown` and the backend cannot write `target/` or start Liquibase. Docker ignores the flags on hosts without SELinux.
+Keep SELinux relabel flags on all current and new bind mounts. Use `:z` and, for `database_data`, `:Z`. Without them, rootless Podman on RHEL or Fedora with SELinux gives `Permission denied`. PostgreSQL repeats `chown` and the backend cannot write `target/` or start Liquibase. Docker ignores the flags on hosts without SELinux.
 
 ### Containers and versions
 

@@ -37,7 +37,7 @@ Audience: <who> · Describes: <source files or settings> · Checked against code
 ```
 
 - List the applicable code under **Describes**. Compare the page with that code after each change. Correct differences in the page. Put the date of the last comparison under **Checked against code**.
-- Write in plain English. Include exact terms for searches. For example, if a school still has people, Arbitaja rejects deletion (`409`).
+- Write in plain English. Include exact terms for searches. For example, if a school has people, Arbitaja rejects deletion (`409`).
 - Keep agent instructions in `.ai/rules/`. Link to reasons in `.ai/decisions/NNNN.*`.
 - Do not use screenshots. They become obsolete and are difficult to compare with code.
 - Put Mermaid diagrams in the page as text for readers and agents. Follow `.ai/skills/mermaid-diagrams/SKILL.md`. Use a `---` title, emojis and `«stereotypes»` on nodes, light fills, top-to-bottom layout and final `classDef` styles.

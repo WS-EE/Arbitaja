@@ -2,7 +2,7 @@
 
 Audience: developers · Describes: repository conventions, `.ai/tools/`, `.github/workflows/documentation.yml`, `.github/dependabot.yml`, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-24
 
-## How the code is organised
+## How the code is organized
 
 | Area | Components |
 | :--- | :--- |
@@ -105,7 +105,7 @@ node --test tests/competitionAdmin.mjs
 
 ## Updating dependencies
 
-Each Monday, Dependabot examines Maven, npm, Go modules, GitHub Actions, Docker images and the Python documentation tools. It groups minor and patch updates per ecosystem in PRs to `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for `main`.
+Each Monday, Dependabot examines Maven, npm, Go modules, GitHub Actions, Docker images and the Python documentation tools. It groups minor and patch updates for each ecosystem in PRs to `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for `main`.
 
 Before a merge, compare each version with decisions 0021 and 0034.
 
@@ -135,7 +135,7 @@ Keep [requests and responses](app/add_history.md) for `POST /v2/scoring/history`
 
 ## Agent docs and symlinks
 
-Claude Code uses `.claude/rules` and `.claude/skills` symlinks to `.ai/`. On Windows, enable Developer Mode or use an administrator shell. Before cloning, run `git config --global core.symlinks true`. Otherwise, Git writes text files and Claude Code loads no project rules.
+Claude Code uses `.claude/rules` and `.claude/skills` symlinks to `.ai/`. On Windows, enable Developer Mode or use an administrator shell. Before you clone the repository, run `git config --global core.symlinks true`. Without symlinks, Git writes text files and Claude Code loads no project rules.
 
 ## Documentation
 
@@ -153,7 +153,7 @@ The [documentation workflow](../.github/workflows/documentation.yml) checks path
 | :--- | ---: |
 | `AGENTS.md` and `documentation.md` together | 1,500 |
 | Each area rule | 3,000 |
-| Each decision, including superseded decisions | 750 |
+| Each decision (also superseded decisions) | 750 |
 | Documentation checks (`quality-check` and `markdown-standards` together) | 1,500 |
 
 Run `python3 -B -m unittest discover -s .ai/tools` for the checks. For the report, use a Python 3.9 or later virtual environment. Run `python3 -m pip install -r .ai/tools/requirements.txt`. Run `python3 .ai/tools/tokens.py`. The first run downloads the encoding. The tool counts text locally.

@@ -1,6 +1,6 @@
 # Specs: what to build next
 
-Before work starts, copy `_template.md` to one file per feature or change. Agree on the acceptance criteria with the user.
+Before work starts, copy `_template.md` to one file for each feature or change. Agree on the acceptance criteria with the user.
 
 ## File names carry the status
 

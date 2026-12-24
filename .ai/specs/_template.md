@@ -15,7 +15,7 @@ Give the expected result in one or two sentences.
 
 List the changes to exclude.
 
-## Behaviour
+## Behavior
 
 What will users see? Include screens, API calls, permissions (`PermissionCode` keys) and errors.
 

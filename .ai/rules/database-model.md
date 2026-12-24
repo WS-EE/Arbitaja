@@ -71,8 +71,8 @@ Use only the two views from spec 0034 for `display_name`. Do not calculate names
 
 - `scoring_host` holds the target `address` and `jump_address` with `{{placeholders}}`.
 - `script` stores the interpreter in `type`, the body in `script` (`TEXT`) and the hash in `sha256`.
-- `scoring_agent` stores the script account `user_id`, `enabled`, `allowed_addresses`, `round_interval_seconds` ≥ 30, `concurrency` from 1 to 64, `last_seen_at` and `agent_version`. The partial unique index `scoring_agent_one_default` permits at most one `is_default` agent per competition (spec 0030).
-- `scoring_check` permits one row per competition and criterion. Keep `script_id`, `transport`, `match_rule`, `expected_output`, `timeout_seconds` from 1 to 300 and `args`. `target_host_id` can be null except for `ssh` (`CHECK scoring_check_ssh_has_target`).
+- `scoring_agent` stores the script account `user_id`, `enabled`, `allowed_addresses`, `round_interval_seconds` ≥ 30, `concurrency` from 1 to 64, `last_seen_at` and `agent_version`. The partial unique index `scoring_agent_one_default` permits at most one `is_default` agent for each competition (spec 0030).
+- `scoring_check` permits one row for each competition and criterion pair. Keep `script_id`, `transport`, `match_rule`, `expected_output`, `timeout_seconds` from 1 to 300 and `args`. `target_host_id` can be null except for `ssh` (`CHECK scoring_check_ssh_has_target`).
 - Set `agent_mode` to `competitor_default`, `competition_default` or `agent` (spec 0030, `decisions/0032.*`). Set `agent_id` if and only if the mode is `agent` (`CHECK scoring_check_agent_mode_agent`).
 - `scoring_check_run` keeps only the latest run for each check and competitor. Keep `run_id` unique. Store `outcome`, `points`, `stdout`, `stderr` and times.
 - `scoring_hold` permits at most one open hold for each competitor and criterion in a competition. Keep the partial unique index on `released_at IS NULL`.
@@ -81,10 +81,10 @@ Use only the two views from spec 0034 for `display_name`. Do not calculate names
 
 See spec 0042, `decisions/0037.*` and `0038.*`.
 
-**Never store a private SSH key or password in the database.** Keep these files only on `agent-config` through `BuiltinAgentFilesPort`. Database dumps and backups must exclude them.
+**Do not store private SSH keys or passwords in the database.** Keep these files only on `agent-config` through `BuiltinAgentFilesPort`. Database dumps and backups must exclude them.
 
-- `scoring_agent.builtin` uses the partial unique index `scoring_agent_one_builtin` for at most one built-in agent per competition.
+- `scoring_agent.builtin` uses the partial unique index `scoring_agent_one_builtin` for at most one built-in agent for each competition.
 - `builtin_agent_settings` stores server `host_key_checking` in one row (`id = 1`). `builtin_agent_competition` stores the competition setting. A null value selects the server setting. Only an admin can set `use_server_logins`.
-- `builtin_agent_login` stores server logins for null `competition_id`. For a competition, a null `target_host_id` selects the default. Otherwise the login applies to one host. The IDs and `jump` form a unique combination with `NULLS NOT DISTINCT`.
+- `builtin_agent_login` stores server logins for null `competition_id`. For a competition, a null `target_host_id` selects the default. A non-null value limits the login to one host. The IDs and `jump` form a unique combination with `NULLS NOT DISTINCT`.
 - Keep `ssh_user` and `port`. For credentials, store only generated filenames (`key_file` and `password_file`), the key fingerprint and who set each secret and when.
 - `builtin_agent_host_key` stores manual host key entries. `builtin_agent_forgotten_key` lists learned keys to remove until the agent confirms removal.

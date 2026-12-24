@@ -34,4 +34,4 @@ From the repository root, run [markdownlint with Docker](../../../docs/README.md
 podman run --rm -v "$PWD:/w:Z" -w /w docker.io/davidanson/markdownlint-cli2:v0.17.2
 ```
 
-For automatic spacing repairs, put `-u "$(id -u):$(id -g)"` before the image and `--fix` after it. Correct the remaining problems manually, including fence languages, list numbers and headings.
+For automatic spacing repairs, put `-u "$(id -u):$(id -g)"` before the image and `--fix` after it. Correct other problems manually. Examine fence languages, list numbers and headings.

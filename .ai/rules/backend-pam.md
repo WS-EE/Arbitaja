@@ -13,12 +13,12 @@ Use `backend-hexagonal.md` for common checks and annotations. See [users, roles 
 - CheckAccess and `GET /v2/user/me/session` use only **active** roles through `SessionPermissions.keysOf` (`decisions/0015.*`). For dynamic separation of duties (DSD), include all assignments outside dynamic sets and only selected roles inside them. `PUT /v2/user/me/session/active-roles` sets an `HttpSession` attribute through `SessionRolesPort`. Check selections against current assignments, scopes and inheritance on each request.
 - Without dynamic sets or for API keys, all roles are active. The result equals `EffectivePermissions.keysOf`. For escalation and lockout checks, use all authorized roles (`EffectivePermissions`).
 - `PermissionPersistenceAdapter.findEffectivePermissionKeys(userId, competitionId)` uses one native query (`user_role → role_permission → permission.key`). Follow `role_hierarchy` recursively to each junior in the assignment scope. Include global grants and applicable competition grants. Keep the result in `EffectivePermissionsRequestCache` for the HTTP request.
-- Populate `UserProfileResponse.permissions` from `GetUserUseCase.globalPermissionKeys`. Use one query per list page (`findGlobalPermissionKeysOfUsers`). Include inherited keys. `admin` has each key.
-- `findKeysOfRole` gives direct keys only. For escalation, use `findEffectiveKeysOfRole` globally or `findScopableKeysOfRole` in the competition. Both include juniors.
+- Populate `UserProfileResponse.permissions` from `GetUserUseCase.globalPermissionKeys`. Use one query for each list page (`findGlobalPermissionKeysOfUsers`). Include inherited keys. `admin` has each key.
+- `findKeysOfRole` gives direct keys only. For escalation, use `findEffectiveKeysOfRole` globally or `findScopableKeysOfRole` in the competition. The two escalation queries include juniors.
 
 ## Roles and assignments
 
-- Before grant checks or assignment changes, call `SeparationOfDuties.lockForAssignment()`. Use the same transaction lock for hierarchy and set changes (`RoleHierarchyRepositoryPort.lockForEdit`). After additions, call `assertAssignmentsAllowed`. After adding juniors, check users of the senior role and its ancestors. Count inherited roles per scope for static sets and for dynamic sets with all switches off (`decisions/0045.*`).
+- Before grant checks or assignment changes, call `SeparationOfDuties.lockForAssignment()`. Use the same transaction lock for hierarchy and set changes (`RoleHierarchyRepositoryPort.lockForEdit`). After additions, call `assertAssignmentsAllowed`. After you add juniors, examine users of the senior role and its ancestors. Count inherited roles in each scope for static sets and for dynamic sets with all switches off (`decisions/0045.*`).
 - Before a save or deletion, `ManageSodConstraintsService` checks the proposed sets. Leaving the last dynamic set automatically activates a role. For existing conflicts, stop inheritance at the affected juniors in that scope. See [separation of duties](../../docs/admin/users-roles-permissions.md#separation-of-duties).
 - `core/application/role/ManageRoleHierarchyService` uses `RoleHierarchyRepositoryPort` for `PUT /v2/roles/{id}/juniors`. Reject self-links (400), cycles and implied pairs (409, `HierarchyException`). Check escalation with the junior's effective keys. Apply removals first. Then check lockout. Audit `ROLE_INHERITANCE_ADDED`/`REMOVED` (`decisions/0014.*`).
 - Give roles a unique name, optional description, `is_system` and `assignable_scope`. Do not rename or delete system roles (409). `roleRepository.findDefaultRole()` selects the system role named `Role.DEFAULT_ROLE_NAME` for new users (`decisions/0010.*`).
@@ -29,11 +29,11 @@ Use `backend-hexagonal.md` for common checks and annotations. See [users, roles 
 
 ## Administration and audit
 
-Use `core/application/access` for all administrative actions, including assignments, grants and changes to users and roles. `CurrentActor` gets the requester from `CurrentUserPort`. Use `AccessAdministrationRules` (`decisions/0040.*`).
+Use `core/application/access` for all administrative actions. These include assignments, grants and changes to users and roles. `CurrentActor` gets the requester from `CurrentUserPort`. Use `AccessAdministrationRules` (`decisions/0040.*`).
 
 - Require each key the actor grants. Prevent self-assignment.
-- After each change, keep at least one user with both `ASSIGN_ROLES` and `MANAGE_ROLES`. Check inside the transaction so a refusal rolls back the change.
-- For changes to another account, `assertActorOutranks` requires all global permissions of that user. Before removing another user's assignment, call `assertActorHolds` with the permissions it grants. Before creating or revoking another user's key, call `assertActorHolds` with the owner's permissions in that key's scope.
+- After each change, keep at least one user with `ASSIGN_ROLES` and `MANAGE_ROLES` together. Check inside the transaction so a refusal rolls back the change.
+- For changes to another account, `assertActorOutranks` requires all global permissions of that user. Before you remove another user's assignment, call `assertActorHolds` with the permissions it grants. Before you create or revoke another user's key, call `assertActorHolds` with all owner permissions in scope.
 - Call `AuditTrail.record(AuditEvent.builder()...)` in each action's transaction. Store `username`, `role_name` and `permission_key` as applicable in `details`. IDs have no foreign keys and can refer to deleted rows. Add actions to `AuditAction` and the frontend audit labels. Do not rename constants. Storage uses their names.
 
 ## Accounts

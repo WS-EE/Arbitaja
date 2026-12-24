@@ -45,7 +45,7 @@ Add a variable to `.env` only to change its `application.yaml` default.
 | `SERVER_BASE_PATH` | `/` | Internal backend path, for example `/` or `/arbitaja`. Start with a slash. Use letters, digits, periods, hyphens, underscores or tildes in each part. Keep the public prefix `api/`. |
 | `API_DOCS_ENDPOINT` | `/api-docs` | Development OpenAPI JSON path, for example `/openapi` or `/specs/openapi`. Use a separate path with the same characters as `SERVER_BASE_PATH`. Omit the final slash. Use this path for `npm run generate:api`. |
 | `API_DOCS_ENABLED` | `false` | Swagger UI and OpenAPI JSON. The dev profile sets `true` for `npm run generate:api`. Keep it off in production. |
-| `SESSION_COOKIE_SECURE` | `true` | `Secure` limits session and remember-me cookies to HTTPS. For [plain HTTP](deployment.md#ssl-reverse-proxy) only, set `false` as in dev. Otherwise, users lose their sessions. |
+| `SESSION_COOKIE_SECURE` | `true` | `Secure` limits session and remember-me cookies to HTTPS. For [plain HTTP](deployment.md#ssl-reverse-proxy) only, set `false` as in dev. With `true` over HTTP, users lose their sessions. |
 | `APP_ENVIRONMENT` | `production` | `production`, `dev` or `test`. Other values stop the backend. **Leave unset on a live server.** |
 | `COMPETITOR_USERNAME`, `COMPETITOR_PASSWORD` | `competitor` / `123` | Sample account (dev and test only) |
 | `BUILTIN_AGENT_ENABLED` | `false` | `true` adds the [Server Built-in Agent](scoring-agent.md#server-built-in-agent) to each competition except archived or deleted competitions. Configure it in the browser. Include `--profile agent` at startup. The backend must have write access to `keys/` and `config/` to start. |
@@ -61,9 +61,9 @@ The dev profile, `dev.env` and E2E tests set `APP_ENVIRONMENT`. The `dev` and `t
 | `API_KEY_DEFAULT_LIFETIME_DAYS` | `90` | Personal key lifetime in days if you omit the expiry date |
 | `API_KEY_MAX_LIFETIME_DAYS` | `365` | Maximum key lifetime in days. A later expiry gives HTTP `400`. |
 | `API_KEY_EXPIRY_WARNING_DAYS` | `14` | Days before expiry for the “expires soon” message on the profile |
-| `API_KEY_MAX_ACTIVE_PER_USER` | `10` | Active personal and agent keys per user, combined. One more gives HTTP `409`. |
+| `API_KEY_MAX_ACTIVE_PER_USER` | `10` | Active personal and agent keys for each user, combined. One more gives HTTP `409`. |
 
-The four `API_KEY_*` settings in `.env-example` are comments. Use positive integers. Keep the default lifetime at or below the maximum. Otherwise, the backend logs the incorrect setting and stops.
+The four `API_KEY_*` settings in `.env-example` are comments. Use positive integers. Keep the default lifetime at or below the maximum. The backend logs incorrect settings and stops.
 
 ### Other settings
 

@@ -24,15 +24,15 @@ A session cannot replace an [API key](#the-api-keys). If a required login is mis
 | `/swagger/**`, `/swagger-ui/**`, `/api-docs`, `/api-docs/swagger-config` | Development API documentation. `API_DOCS_ENDPOINT` replaces `/api-docs` in the last two paths. Other subpaths require login. Production disables the documentation and nginx returns HTTP 404. |
 | `/health` | Health check |
 
-Endpoint permissions still apply on public paths. A missing login for a permission check gives `401 Authentication required`.
+Endpoint permissions also apply on public paths. A missing login for a permission check gives `401 Authentication required`.
 
 ## Logins and cookies
 
 - Submit a form to `/login-user` by POST (`username`, `password`, `rememberMe`). The session cookie uses `Secure; HttpOnly; SameSite=Lax`. Only `SESSION_COOKIE_SECURE=false` removes `Secure`. With CSRF tokens off, the app relies on `SameSite=Lax` to restrict authenticated cross-site requests.
 - A password reset, rename or login deactivation by another user ends all sessions for that account. The next request gets `401 Your session was ended. Log in again.`
-- **Remember me** signs a `remember-me` cookie with `APP_REMEMBER_ME_KEY`. For 150 seconds after login, it can replace a lost session cookie by starting a new session. Logout clears it. It cannot replace an API key. Production requires [at least 32 characters](operations/configuration.md). It rejects example keys.
+- **Remember me** signs a `remember-me` cookie with `APP_REMEMBER_ME_KEY`. For 150 seconds after login, the remember-me cookie can start a new session if you lose the session cookie. Logout clears it. It cannot replace an API key. Production requires [a minimum of 32 characters](operations/configuration.md). It rejects example keys.
 - [Dynamic role limits](admin/users-roles-permissions.md#separation-of-duties) apply even without selected roles. For existing conflicts, the session excludes inheritance through conflicting junior roles. Direct permissions remain available for repairs.
-- With **Can log in with a password** off (`login_enabled = false` for script accounts), login returns `401`. API keys still work.
+- With **Can log in with a password** off (`login_enabled = false` for script accounts), login returns `401`. API keys continue to work.
 
 The session registry and failure counts use memory on one backend instance. A restart clears the counts. In 15 minutes, any of these limits blocks the applicable logins for 15 minutes.
 
@@ -44,18 +44,20 @@ The session registry and failure counts use memory on one backend instance. A re
 
 The response is `429 Too many failed logins. Try again in 15 minutes.` Success clears only the account and address pair. The backend reads `X-Forwarded-For` from the right and trusts only private network proxies (`.ai/decisions/0019.*`).
 
-The backend stores bcrypt password hashes. Use a minimum of 8 characters for signup, direct creation, changes and resets. Existing passwords still work. Login logs contain the username and address. User creation logs only the username. Current logs exclude passwords and full API and agent keys.
+The backend stores bcrypt password hashes. Use a minimum of 8 characters for signup, direct creation, changes and resets. Existing passwords stay valid. Login logs contain the username and address. User creation logs only the username. Current logs exclude passwords and full API and agent keys.
 
-**Older logs can contain passwords.** From January 2026 until the December fix (spec 0031), `POST /v2/user/create` and `/v2/user/admin-create` could log plain text passwords. Delete those logs. Ask affected users to change their passwords.
+**Older logs can contain passwords.** From January 2026 until the December fix (spec 0031), this risk applied to `POST /v2/user/create` and `/v2/user/admin-create`. Delete those logs. Ask affected users to change their passwords.
 
 ## The API keys
 
 Arbitaja has no shared server key (`.ai/decisions/0020.*`). Each key acts as its owner. The server checks `RECORD_SCORING_RESULTS` on each request. Score history identifies the owner.
 
-- **Authentication.** For both [key paths](#how-requests-are-let-in), `SecurityConfig` selects a separate filter chain. `ApiKeyAuthenticationFilter` reads `X-API-KEY` for one request. A missing or incorrect key type gives HTTP 401 even with a login cookie. Other paths ignore this header. Key authentication creates no session and preserves any browser session ID. Password login changes the ID.
+- **Authentication.** For the two [key paths](#how-requests-are-let-in), `SecurityConfig` selects a separate filter chain. `ApiKeyAuthenticationFilter` reads `X-API-KEY` for one request. A missing or incorrect key type gives HTTP 401 even with a login cookie. Other paths ignore this header.
+- **Session ID.** Password login changes the session ID. Key authentication keeps the ID and creates no session.
 - **Storage.** The server shows the full key once at creation. It stores the SHA-256 hash and first 12 characters for display.
-- **[Lifetimes and limits](operations/configuration.md#api-key-limits).** You can restrict a personal key to one competition. Active personal and agent keys count together. Revoked and expired keys do not count.
-- **Management.** Users with `RECORD_SCORING_RESULTS` can create personal keys. Users can revoke their own keys. Administrators with `MANAGE_API_KEYS` see all keys under **Admin → Access → API keys**. To create or revoke another user's key, they must also have all owner permissions in that scope (`403` otherwise, `.ai/decisions/0040.*`). The audit log records creation and revocation.
+- **[Lifetimes and limits](operations/configuration.md#api-key-limits).** You can restrict a personal key to one competition. The default lifetime is 90 days and the maximum is 365 days. The default limit of 10 active keys for each user includes personal and agent keys. Revoked and expired keys do not count.
+- **Management.** Users with `RECORD_SCORING_RESULTS` can create personal keys. Users need only a login to list or revoke their own keys.
+- **Administrator access.** With `MANAGE_API_KEYS`, administrators see all keys under **Admin → Access → API keys**. To create or revoke another user's key, they must also hold all the owner's permissions in the key's scope. Missing permissions give `403` (`.ai/decisions/0040.*`). The audit log records creation and revocation.
 - **Access ends immediately** on expiry, revocation or loss of `RECORD_SCORING_RESULTS`. Deletion of a user removes the user's keys.
 
 Each registered agent uses a script account with `scorer` in one competition. Only agent keys work. Standalone registration requires `MANAGE_SCORING_AGENTS` in that competition. The backend creates the Server Built-in Agent account automatically.
@@ -66,7 +68,7 @@ Each registered agent uses a script account with `scorer` in one competition. On
 | Password reset, login activation or new personal key | HTTP 409 |
 | Request from a disabled agent or outside allowed addresses | HTTP 403 |
 
-Keep each agent key on its host. The key exposes assigned checks, scripts and expected output in one competition. By default, it expires 7 days after competition end, subject to the maximum lifetime.
+Keep each agent key on its host. Protect it as a secret for **all checks, scripts and expected output in that competition**. The server sends only the checks in the agent's assignment. It can assign all checks to one agent. The key expires 7 days after competition end by default, subject to the maximum lifetime.
 
 - **Renewal.** Older keys work until expiry or first use of the new key. Each counts toward `API_KEY_MAX_ACTIVE_PER_USER`. At the limit, manual renewal gives HTTP 409. The built-in agent keeps its working key. The server retries at the next check.
 - **Built-in key recovery.** If the key file is missing or has no active key, the server creates a replacement. At the limit, it revokes only enough active agent keys for one replacement, oldest first, for that account and competition. The audit log records each revocation. A file read error delays recovery until the next check.
@@ -77,16 +79,16 @@ Agents initiate all connections (`.ai/decisions/0025.*`). The backend does not r
 
 - [Host key checks](operations/scoring-agent.md#host-keys-and-jump-hosts) follow `host_key_checking` (`.ai/decisions/0029.*`). The default trusts the first key and rejects changes. `strict` rejects unknown hosts. `off` skips checks.
 - After a wait for a score, the server checks the current [assignment](app/scoring-agents.md#report-outcomes), agent status and allowed addresses again. It rejects outcomes from a previous agent after reassignment.
-- **Check editors can run commands** on the agent host and over SSH on competitor machines. This requires a separate permission, `MANAGE_SCORING_CHECKS`. The audit log records changes and script SHA-256 values. Competitors, including administrators, lose `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS` and `MANAGE_SCORING_AGENTS` in their competition.
+- **Check editors can run commands** on the agent host and over SSH on competitor machines. This requires a separate permission, `MANAGE_SCORING_CHECKS`. The audit log records changes and script SHA-256 values. All competitors (also administrators) lose `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS` and `MANAGE_SCORING_AGENTS` in their competition.
 - The app shows output from competitor machines only as plain text (`.ai/decisions/0006.*`).
-- **Set points** (`PUT`, JSON only) and **Release** (`DELETE …/hold`, no body required) use login sessions. Other sites cannot submit these operations through a standard HTML form.
+- **Set points** and **Release** use the login session. Use only JSON for request bodies. **Set points** requires a JSON body (`PUT`). **Release** needs no body (`DELETE …/hold`). A standard HTML form on another site cannot send these requests.
 
 **Server Built-in Agent** (spec 0042, `.ai/decisions/0037.*`). Browser setup sends SSH credentials to the server. A compromise of the server or backend can expose all competition SSH keys and passwords.
 
-- The backend writes secrets directly to generated files on `agent-config` (mode `0600`). They do not enter the database, database backups, responses, logs or audit records. After saving, the page shows only the fingerprint, user and time.
+- The backend writes secrets directly to generated files on `agent-config` (mode `0600`). They do not enter the database, database backups, responses, logs or audit records. After a save, the page shows only the fingerprint, user and time.
 - The agent processes each host key removal request once. Requests for other hosts cannot remove a key that the agent learned again.
 - Each competition uses only its own logins and server defaults that an administrator permits (`MANAGE_BUILTIN_AGENT`). Check editors select the target addresses.
-- The container shares a network only with nginx. Local scripts run without privileges or access to the three volume directories. Check editors can still run commands as that user and reach systems accessible from the server. Restrict access with the server firewall.
+- The container shares a network only with nginx. Local scripts run without privileges or access to the three volume directories. Check editors can run commands as that user and reach systems accessible from the server. Restrict access with the server firewall.
 - The backend creates each account and key without a user action. The account has only `scorer` in one competition and cannot log in.
 
 ## CORS
