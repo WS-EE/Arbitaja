@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.arbitaja</groupId>
@@ -33,11 +33,11 @@
         <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
         <maven-failsafe-plugin.version>3.6.1</maven-failsafe-plugin.version>
         <project-lombok.version>1.18.48</project-lombok.version>
-        <springdoc-openapi-starter-webmvc-ui.version>3.2.1</springdoc-openapi-starter-webmvc-ui.version>
+        <springdoc-openapi-starter-webmvc-ui.version>3.3.0</springdoc-openapi-starter-webmvc-ui.version>
         <archunit.version>1.5.1</archunit.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <jacoco.version>0.8.16</jacoco.version>
-        <pitest.version>1.30.2</pitest.version>
+        <pitest.version>1.31.0</pitest.version>
         <pitest.junit5.plugin.version>1.2.3</pitest.junit5.plugin.version>
     </properties>
     <dependencies>
@@ -62,7 +62,7 @@
         <dependency>
             <groupId>com.google.re2j</groupId>
             <artifactId>re2j</artifactId>
-            <version>1.8</version>
+            <version>1.9</version>
         </dependency>
 
         <dependency>
