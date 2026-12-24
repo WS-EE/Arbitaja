@@ -76,6 +76,7 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionJpaEnti
                 SELECT rh.junior_role_id, a.competition_id
                 FROM authorized a
                 JOIN role_hierarchy rh ON rh.senior_role_id = a.role_id
+                WHERE rh.junior_role_id <> ALL(CAST(:blockedJuniors AS integer[]))
             )
             SELECT DISTINCT p.key
             FROM authorized a
@@ -85,7 +86,8 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionJpaEnti
         """, nativeQuery = true)
     List<String> findActivePermissionKeys(@Param("userId") Integer userId,
                                           @Param("competitionId") Integer competitionId,
-                                          @Param("activeRoleIds") java.util.Collection<Integer> activeRoleIds);
+                                          @Param("activeRoleIds") java.util.Collection<Integer> activeRoleIds,
+                                          @Param("blockedJuniors") String blockedJuniors);
 
     /**
      * The keys a competition-scoped assignment of the role gives: the scopable keys of the role

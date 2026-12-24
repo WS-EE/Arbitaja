@@ -68,6 +68,9 @@ public interface CheckSetupRepositoryPort {
 
     // Checks
 
+    /** Only the check and criterion ids needed to take a batch's score locks. */
+    Map<Integer, Integer> findCheckCriteria(@NonNull Integer competitionId);
+
     List<ScoringCheck> findChecks(@NonNull Integer competitionId);
 
     Optional<ScoringCheck> findCheck(@NonNull Integer competitionId, @NonNull Integer checkId);

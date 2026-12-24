@@ -50,6 +50,14 @@ public class ScoreRecordingRules {
         return competition;
     }
 
+    /** Lock before reading or writing any check, agent or membership that decides who runs a check. */
+    public ScoringCompetition competitionForRoutingChange(@NonNull Integer competitionId) {
+        ScoringCompetition competition = competitionLookup.findForRoutingChange(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+        competition.assertNotArchived();
+        return competition;
+    }
+
     /** The criterion exists and is linked to the competition (spec 0017). */
     public ScoringCriterion linkedCriterion(@NonNull Integer competitionId, @NonNull Integer criterionId) {
         ScoringCriterion criterion = criterionRepository.findById(criterionId)

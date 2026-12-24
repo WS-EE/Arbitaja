@@ -47,7 +47,8 @@ public class GetAgentAssignmentService implements GetAgentAssignmentUseCase {
     @Override
     @Transactional
     public AgentAssignment assignment(@NonNull AgentRequest request) {
-        AgentRequests.Authorized authorized = agentRequests.authorize(request);
+        agentRequests.authorize(request);
+        AgentRequests.Authorized authorized = agentRequests.lockAssignment(request);
         ScoringAgent agent = authorized.agent();
         ScoringCompetition competition = authorized.competition();
         Integer competitionId = competition.getId();

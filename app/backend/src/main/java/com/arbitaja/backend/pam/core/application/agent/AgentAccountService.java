@@ -123,6 +123,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .competitionId(competitionId)
             .details(AuditEvent.details("username", username, "via", "scoring agent")));
 
+        separationOfDuties.lockForAssignment();
         userRoleRepository.assign(user.getId(), scorer.getId(), competitionId, actorId);
         auditTrail.record(AuditEvent.builder()
             .action(AuditAction.ROLE_ASSIGNED)
@@ -131,7 +132,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .competitionId(competitionId)
             .details(AuditEvent.details("username", username, "role_name", scorer.getName(),
                 "competition_name", competitionName)));
-        separationOfDuties.assertStaticSetsHold(List.of(user.getId()));
+        separationOfDuties.assertAssignmentsAllowed(user.getId());
 
         AgentKey key = createKey(user.getId(), username, competitionId, competitionName, keyExpiresAt, actorId);
         log.info("Scoring agent account {} created in competition {}", username, competitionId);

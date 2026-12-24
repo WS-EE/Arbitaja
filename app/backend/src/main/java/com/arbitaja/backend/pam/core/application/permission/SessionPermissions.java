@@ -29,11 +29,12 @@ public class SessionPermissions {
 
     /** Use one checked role selection for the global and competition permissions of a session response. */
     public Function<Integer, Set<String>> keysByCompetition(@NonNull Integer userId) {
-        Set<Integer> active = separationOfDuties.activeAssignedRoleIds(userId);
+        var active = separationOfDuties.activeAssignedRoleIds(userId);
         if (active == null) {
             return competitionId -> effectivePermissions.keysOf(userId, competitionId);
         }
         return competitionId -> effectivePermissions.withoutConflicts(userId, competitionId,
-            permissionRepository.findActivePermissionKeys(userId, competitionId, active));
+            permissionRepository.findActivePermissionKeys(userId, competitionId, active.assigned(),
+                active.blockedJuniors(competitionId)));
     }
 }

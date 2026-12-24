@@ -1,5 +1,6 @@
 package com.arbitaja.backend.pam.core.application.user;
 
+import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
 import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.PersonalData;
@@ -50,6 +51,9 @@ class CreateUserServiceTest {
 
     @Mock
     private UserRoleRepositoryPort userRoleRepository;
+
+    @Mock
+    private SeparationOfDuties separationOfDuties;
 
     @Mock
     private PasswordEncoderPort passwordEncoder;
@@ -133,6 +137,7 @@ class CreateUserServiceTest {
         assertEquals("approved", result.getUsername());
         verify(userRepository, times(2)).save(any(User.class));
         verify(userRoleRepository).saveUserRole(any(UserRole.class));
+        verify(separationOfDuties).assertAssignmentsAllowed(20);
         verify(signupUserRepository).delete(signupUser);
     }
 

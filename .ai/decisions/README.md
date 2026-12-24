@@ -91,3 +91,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0042 | The purge removes each deleted competition in its own transaction, and a competition is deleted outright through the purge's ports | accepted |
 | 0043 | The criterion maximum must cover each score that can count again | accepted |
 | 0044 | The built-in agent needs five Linux capabilities | accepted |
+| 0045 | A session must satisfy dynamic role limits with all role switches off | accepted |

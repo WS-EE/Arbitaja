@@ -32,6 +32,8 @@ The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins
 
 ## Automatic checks
 
+If an organiser transfers a check to another agent, the server verifies the assignment before it accepts a pending report. A refused report from the previous agent changes neither the latest run nor the score.
+
 A criterion can have an automatic check that a scoring agent runs for every competitor in rounds. A pass records the criterion's total points, a fail 0, and an error (the agent couldn't reach the machine) changes nothing. The **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check; open a cell to see what the script printed on standard output and standard error. With `VIEW_SCORING_HISTORY` as well, each cell shows the **score that counts** (`10 / 20`, who recorded it on hover), and `agent: 20` in grey when the latest run measured something else (the criterion is held, or the scores are published or closed); `no score` means nothing is recorded yet. The opened run shows both: `Score: …, set by …` and `Latest run: …`.
 
 - **Set points** (`RECORD_SCORING_RESULTS`) records your points, partial points too, and **holds** the criterion for that competitor: the agent's later outcomes are kept as runs but record nothing. Held cells are marked with who holds them. The box starts with the current score. The opened run stays on screen while the tab refreshes, and your score keeps its output. When a newer run arrives, the panel says so, **Set points** waits until you open it with **Show the newer run**, and if it arrived just as you saved you get `A newer run arrived for this check. Look at its output and set the points again.` (`409`).

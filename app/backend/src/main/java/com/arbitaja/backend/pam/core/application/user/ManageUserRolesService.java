@@ -66,6 +66,7 @@ public class ManageUserRolesService implements ManageUserRolesUseCase {
 
     private User apply(Integer userId, List<Assignment> wantedList, boolean removeOthers) {
         CurrentActor.Actor actor = currentActor.require();
+        separationOfDuties.lockForAssignment();
         User user = userRepository.findById(userId)
             .orElseThrow(() -> EntityNotFoundException.user(userId));
 
@@ -125,7 +126,7 @@ public class ManageUserRolesService implements ManageUserRolesUseCase {
                     "competition_name", assignment.competitionName())));
         }
         if (!toAdd.isEmpty()) {
-            separationOfDuties.assertStaticSetsHold(List.of(userId));
+            separationOfDuties.assertAssignmentsAllowed(userId);
         }
         if (!toRemove.isEmpty()) {
             rules.assertNotLockedOut();

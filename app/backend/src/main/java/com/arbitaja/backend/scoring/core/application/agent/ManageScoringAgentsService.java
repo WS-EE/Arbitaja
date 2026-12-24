@@ -57,7 +57,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public RegisteredAgent registerAgent(@NonNull Integer competitionId, @NonNull AgentCommand command) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         List<ScoringAgent> existingAgents = setup.findAgents(competitionId);
         // The built-in agent doesn't count: the first agent a person registers becomes the default
         // (decisions/0038.*), unless someone already made the built-in agent the default.
@@ -97,7 +97,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Transactional
     public AgentView updateAgent(@NonNull Integer competitionId, @NonNull Integer agentId,
                                     @NonNull AgentCommand command) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringAgent existing = agent(competitionId, agentId);
         String name = command.name() == null ? existing.getName() : command.name().trim();
         boolean renamed = !name.equals(existing.getName());
@@ -156,7 +156,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public void makeDefault(@NonNull Integer competitionId, @NonNull Integer agentId) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringAgent agent = agent(competitionId, agentId);
         setup.setDefaultAgent(competitionId, agentId);
         Map<String, Object> details = details(competition, agent);
@@ -205,7 +205,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public void deleteAgent(@NonNull Integer competitionId, @NonNull Integer agentId) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringAgent agent = agent(competitionId, agentId);
         if (agent.isBuiltin()) {
             throw StateConflictException.builtinAgent("can't be deleted: disable it instead");
@@ -239,7 +239,7 @@ public class ManageScoringAgentsService implements ManageScoringAgentsUseCase {
     @Override
     @Transactional
     public void setCompetitorAgent(@NonNull Integer competitionId, @NonNull Integer competitorId, Integer agentId) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         rules.enrolledCompetitor(competitionId, competitorId);
         ScoringAgent agent = agentId == null ? null : agent(competitionId, agentId);
         setup.saveCompetitorAgent(competitionId, competitorId, agentId);

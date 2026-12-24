@@ -328,6 +328,49 @@ func TestReloadRetriesUnreadableHostKeysWithoutLosingLearnedKeys(t *testing.T) {
 	}
 }
 
+func TestOverlappingForgetRequests(t *testing.T) {
+	s := &Supervisor{cfg: &config.Config{KnownHostsDir: t.TempDir(), ForgetDir: t.TempDir()}}
+	r := &competitionRunner{id: "3", exec: &runner.Executor{}, log: slog.Default()}
+	_, learned, forget := s.paths(r.id)
+	a, b := newHostKey(t), newHostKey(t)
+	lineA := "host-a " + ssh.FingerprintSHA256(a) + "\n"
+	lineB := "host-b " + ssh.FingerprintSHA256(b) + "\n"
+	first := "# forgotten at 2026-12-24T11:00:00Z\n" + lineA
+	second := "# forgotten at 2026-12-24T11:01:00Z\n" + lineB
+	writeFile(t, learned, "host-a "+string(ssh.MarshalAuthorizedKey(a))+"host-b "+string(ssh.MarshalAuthorizedKey(b)))
+	writeFile(t, forget, first)
+	s.refreshFiles(r, true)
+	if err := r.exec.SSH.HostKeys.Callback("")("host-a:22", nil, a); err != nil {
+		t.Fatal(err)
+	}
+
+	// The backend adds B before pruning A. Even a restarted runner must recognise the acknowledgement for A.
+	writeFile(t, forget, first+second)
+	r = &competitionRunner{id: "3", exec: &runner.Executor{}, log: slog.Default()}
+	s.refreshFiles(r, true)
+	if data, err := os.ReadFile(learned); err != nil || string(data) != "host-a "+string(ssh.MarshalAuthorizedKey(a)) {
+		t.Fatalf("want only A after the request for B, got %q, %v", data, err)
+	}
+	check := r.exec.SSH.HostKeys.Callback("")
+	if check("host-a:22", nil, newHostKey(t)) == nil {
+		t.Fatal("the request for B removed A again")
+	}
+	if err := check("host-b:22", nil, b); err != nil {
+		t.Fatal(err)
+	}
+	// Pruning just A must not apply B again. A new request for B must still work.
+	writeFile(t, forget, second)
+	s.refreshFiles(r, false)
+	if check("host-b:22", nil, newHostKey(t)) == nil {
+		t.Fatal("pruning A removed B again")
+	}
+	writeFile(t, forget, "# forgotten at 2026-12-24T11:01:00.000001Z\n"+lineB)
+	s.refreshFiles(r, false)
+	if err := check("host-b:22", nil, newHostKey(t)); err != nil {
+		t.Fatalf("a new request for B did not remove its key: %v", err)
+	}
+}
+
 func TestForgetIsAppliedOnceAndReported(t *testing.T) {
 	dir := t.TempDir()
 	state, forget := filepath.Join(dir, "state"), filepath.Join(dir, "forget")

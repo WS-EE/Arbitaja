@@ -7,6 +7,7 @@ import com.arbitaja.backend.scoring.core.port.out.agent.AgentAccountPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentFilesPort.Area;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.BuiltinAgentRef;
+import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.ForgottenKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -177,26 +178,40 @@ class BuiltinAgentMaintenanceTest {
     }
 
     @Test
-    void aForgetListGoesOnceTheAgentHasAppliedIt() {
+    void pruneOnlyAcknowledgedRequestsWhenAnotherHostWasAdded() {
         when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, false, true)));
-        List<BuiltinAgentRepositoryPort.ForgottenKey> entries = List.of(
-            new BuiltinAgentRepositoryPort.ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW));
-        when(repository.findAllForgottenKeys()).thenReturn(entries);
+        var first = new ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW);
+        var second = new ForgottenKey(5, "10.0.0.2", "SHA256:def", NOW.plusSeconds(5));
+        when(repository.findAllForgottenKeys()).thenReturn(List.of(first, second));
 
         maintenance.reconcile();
-        verify(repository, never()).deleteForgottenKeys(5);
+        verify(repository, never()).deleteForgottenKey(any());
 
-        files.files.put("STATE/forget-applied-5", BuiltinAgentMaintenance.forgetContent(entries));
+        files.files.put("STATE/forget-applied-5", BuiltinAgentMaintenance.forgetContent(List.of(first)));
         maintenance.reconcile();
-        verify(repository).deleteForgottenKeys(5);
+        verify(repository).deleteForgottenKey(first);
+        verify(repository, never()).deleteForgottenKey(second);
+        assertEquals("# forgotten at " + NOW + "\n10.0.0.1 SHA256:abc\n# forgotten at " + NOW.plusSeconds(5)
+                + "\n10.0.0.2 SHA256:def\n",
+            new String(BuiltinAgentMaintenance.forgetContent(List.of(first, second)), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aLegacyAcknowledgementCoversListedKeysOnlyUpToItsTimestamp() {
+        var earlier = new ForgottenKey(5, "a", "SHA256:abc", NOW.minusSeconds(1));
+        var again = new ForgottenKey(5, "b", "SHA256:def", NOW.plusSeconds(1));
+        var absent = new ForgottenKey(5, "c", "SHA256:ghi", NOW);
+        files.files.put("STATE/forget-applied-5",
+            ("# forgotten up to " + NOW + "\na SHA256:abc\nb SHA256:def\n").getBytes(StandardCharsets.UTF_8));
+        assertEquals(Set.of(earlier), BuiltinAgentMaintenance.acknowledged(files, 5, List.of(earlier, again, absent)));
     }
 
     @Test
     void forgettingTheSameKeyAgainChangesTheForgetFile() {
         var first = BuiltinAgentMaintenance.forgetContent(List.of(
-            new BuiltinAgentRepositoryPort.ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW)));
+            new ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW)));
         var again = BuiltinAgentMaintenance.forgetContent(List.of(
-            new BuiltinAgentRepositoryPort.ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW.plusSeconds(60))));
+            new ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW.plusSeconds(60))));
         assertFalse(java.util.Arrays.equals(first, again));
         assertTrue(new String(first, StandardCharsets.UTF_8).endsWith("\n10.0.0.1 SHA256:abc\n"));
     }

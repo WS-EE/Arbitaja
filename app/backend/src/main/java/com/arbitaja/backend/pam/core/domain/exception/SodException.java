@@ -27,6 +27,12 @@ public class SodException extends DomainException {
             + constraintName + "' allows fewer than " + cardinality + " of its roles in one session", HttpStatus.CONFLICT);
     }
 
+    public static SodException automaticBreach(String username, String constraintName, List<RoleRef> roles) {
+        return new SodException("User '" + username + "' would automatically activate " + names(roles)
+            + ". This exceeds the limit of dynamic set '" + constraintName
+            + "'. Change the role assignments or inheritance first.", HttpStatus.CONFLICT);
+    }
+
     public static SodException brokenByUsers(String constraintName, Collection<String> usernames) {
         return new SodException("Separation-of-duties set '" + constraintName + "' is already broken by "
             + String.join(", ", usernames) + ". Change their roles first.", HttpStatus.CONFLICT);

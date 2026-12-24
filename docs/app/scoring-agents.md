@@ -70,7 +70,7 @@ An agent authenticates every request with its **agent key** in the `X-API-KEY` h
 
 ## Get the assignment
 
-When the assignment revision changes, the agent discards queued checks from the previous revision. A check in progress can finish. The next round uses the new assignment.
+When the assignment revision changes, the agent discards queued checks from the previous revision. A check in progress can finish. The server verifies the [current assignment](#report-outcomes) before it accepts the report. The next round uses the new assignment.
 
 ```http
 GET /api/v2/scoring/agent/assignment
@@ -145,6 +145,8 @@ The assignment never holds competitors' names or emails, only their ids and vari
 | `ARB_COMPETITOR_ID` | the competitor's id |
 | `ARB_VAR_<NAME>` | each competitor variable, name in capitals (`ARB_VAR_TEAM`) |
 
+On Linux, `pwsh` receives an empty variable as an empty string. See [PowerShell on Linux](../operations/scoring-agent.md#powershell-on-linux).
+
 The agent splits `args` at spaces, tabs and line breaks outside quotation marks. A backslash outside quotation marks keeps the next character in the argument. The agent does not expand variables. Use single quotes for literal text. Inside double quotes, only `\"` and `\\` use the backslash as an escape. For example, `"C:\Program Files\Example"` gives the script one argument with both backslashes.
 
 ### Match rules
@@ -207,6 +209,8 @@ The answer (`200`) has one result per outcome, in order:
 | `held` | a judge holds the criterion for this competitor; the run is stored, no score |
 | `refused` | not accepted, with the reason: the check isn't in this competition or another agent runs it for this competitor, the criterion is manual or unlinked, the competitor isn't enrolled, the competition hasn't started, is archived, or agent scoring is closed |
 
+If a report waits for a score, the server checks the assignment again after the wait. This includes the competition default and the competitor's default. If another agent now runs the check, the outcome is `refused`. The server saves no run or score for that outcome. If the server has already locked the assignment, a change waits until the report finishes.
+
 Each outcome is accepted or refused on its own; the rest of the batch counts. Arbitaja keeps only the latest run per check and competitor, shown in the competition page's Checks tab. A score the run records keeps the run's `stdout`, `stderr` (each cut to 4 KB), `run_id` and `started_at`, so the Score history shows what the score was based on after later runs have replaced the run.
 
 ## Errors
@@ -251,5 +255,7 @@ Its SSH logins and host keys have their own endpoints (all answer `404` while th
 | :--- | :--- |
 | `GET`/`PUT /api/v2/scoring/builtin-agent` (host key checking, the default login and default jump login without secrets, the status), `PUT`/`DELETE /api/v2/scoring/builtin-agent/secret`, `PUT /api/v2/scoring/builtin-agent/competitions/{competitionId}` (body `{"use_server_logins": true}`) | `MANAGE_BUILTIN_AGENT` (global) |
 | `GET`/`PUT …/competition/{competitionId}/builtin-agent/logins` (host key checking, the competition's logins, the login used per target host), `PUT`/`DELETE …/builtin-agent/secret` (body `{"host_id", "jump", "kind": "private_key" or "password", "value"}`), `GET`/`POST`/`DELETE …/builtin-agent/host-keys` | `MANAGE_SCORING_AGENTS` in the competition |
+
+A request to forget a learned host key applies only to the specified host and fingerprint. If the agent learns that key again, send another request to forget it.
 
 Changes are refused (`409`) while the competition is archived.

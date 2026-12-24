@@ -167,7 +167,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public ScoringCheck createCheck(@NonNull Integer competitionId, @NonNull CheckCommand command) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringCriterion criterion = checkableCriterion(competitionId, command.criterionId());
         if (setup.findCheckOfCriterion(competitionId, criterion.getId()).isPresent()) {
             throw DuplicateEntityException.checkOfCriterion(criterion.getName());
@@ -183,7 +183,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Transactional
     public ScoringCheck updateCheck(@NonNull Integer competitionId, @NonNull Integer checkId,
                                     @NonNull CheckCommand command) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringCheck existing = check(competitionId, checkId);
         if (command.criterionId() != null && !command.criterionId().equals(existing.getCriterionId())) {
             throw new ValidationException("criterion_id: a check keeps its criterion; delete it and create another");
@@ -197,7 +197,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public void deleteCheck(@NonNull Integer competitionId, @NonNull Integer checkId) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringCheck check = check(competitionId, checkId);
         ScoringCriterion criterion = rules.criterion(check.getCriterionId()).orElse(null);
         String criterionName = criterion == null ? String.valueOf(check.getCriterionId()) : criterion.getName();

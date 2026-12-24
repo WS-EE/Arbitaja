@@ -89,6 +89,10 @@ jump-8.ws.ee/10.0.0.10 ssh-ed25519 AAAA…team8
 
 For a target reached through a jump host, lines in this form are used when there are any; otherwise the plain address counts.
 
+### PowerShell on Linux
+
+For an SSH check, the agent sends a list of the variables that have empty values. Some versions of `pwsh`, including 7.4.2, remove a variable when the script assigns an empty string. In this case the agent starts a child PowerShell process on the target. The child inherits the empty variables and returns the script output and exit code. The agent sends the script and arguments through standard input.
+
 ### Windows targets
 
 Windows hosts are reached over OpenSSH Server, with `powershell`, `pwsh` or `cmd` scripts. The agent runs `powershell -NoProfile -NonInteractive -EncodedCommand` (or `pwsh`) with a short bootstrap that reads the script from standard input; a `cmd` script is written to a temporary `.cmd` file and deleted after the run. In a `cmd` script, a variable holding a double quote or a line break, or an argument with anything but letters, digits and `_ . : / = , @ + -`, is refused (the run reports `error`), because cmd can't receive it safely. How scripts read values and arguments on Windows is in [../admin/running-a-competition.md](../admin/running-a-competition.md#writing-check-scripts).
@@ -122,7 +126,7 @@ With the bare binary, run it as an unprivileged user under systemd or a similar 
 
 - Polls the assignment every 30 seconds (an unchanged one costs a `304`).
 - Starts rounds at the competition start time by Arbitaja's clock. Rounds continue after the end time until an organiser closes agent scoring.
-- Discards queued checks when the assignment revision changes. A script in progress can finish. The next round uses the new assignment.
+- Discards queued checks when the assignment revision changes. A script in progress can finish. The server [refuses the outcome](../app/scoring-agents.md#report-outcomes) if another agent now has the check. The next round uses the new assignment.
 - Skips queued scripts when a poll reports closure or Arbitaja refuses the key. Scripts in progress can finish. Arbitaja refuses outcomes that arrive while scoring is closed. The agent continues to poll and resumes checks when scoring is open and the key is valid.
 - Runs each check for each competitor, at most `concurrency` at a time, then waits the round interval.
 - Reports outcomes in batches as runs finish, and keeps them (up to 10000) while Arbitaja can't be reached.
@@ -165,7 +169,8 @@ Logins merge from least to most specific: the server's default (only for allowed
 | `agent-state` | `known_hosts-<id>` (host keys learned under `accept-new`), `forget-applied-<id>` | reads | writes |
 
 - Each competition's section of the configuration and its host keys are used only by that competition's runner, so one competition's logins never reach another's checks, and two competitions may use the same address with different host keys.
-- When settings change, checks in progress and new checks use the same list of learned host keys for their competition. A completed request to forget a key stays complete after a reload or restart. To remove a key that the agent learned again, send a new request.
+- When settings change, checks in progress and new checks use the same list of learned host keys for their competition. The agent checks each request to forget a key by host, fingerprint and request time. A reload, a restart or a request for another host cannot repeat a completed removal. To remove a key that the agent learned again, send a new request.
+- **Upgrade the backend and the built-in agent together.** Older files have one time for the complete list. If the agent cannot identify a repeated request in an old list, it keeps the key. After the upgrade, check **Known host keys** and repeat **Forget** for that key if necessary.
 - The backend renews each agent key before it expires (every 5 minutes it checks, and at start-up), and removes the key file of a competition that is archived or deleted, or whose built-in agent is disabled.
 - Local checks run as the unprivileged user `scripts` (uid 10002). The agent itself runs as root, only to read the backend's files and hand scripts to that user: every capability is dropped except `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`, with `no-new-privileges`, a read-only image, a `tmpfs` `/tmp` and memory and PID limits. [Decision 0044](../../.ai/decisions/0044.accepted.built-in-agent-capabilities.md) explains the five capabilities. The folders on the three volumes are mode `0700`, so local scripts can't list or read them.
 - `docker compose exec agent arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json -check` prints every competition it serves, under `== competition <id>`, as `-check` does for one.

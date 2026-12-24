@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -416,15 +417,49 @@ func matchesForget(hosts []string, key ssh.PublicKey, forgotten map[string][]str
 	return false
 }
 
-// ParseForget reads a forget file: "<name> <SHA256 fingerprint>" per line; blank lines and # comments skipped.
-func ParseForget(data []byte) map[string][]string {
-	out := map[string][]string{}
+type forgottenKey struct {
+	host, fingerprint string
+}
+
+const legacyForgetHeader = "# forgotten up to "
+
+// Each host and fingerprint pair has its own request time. Earlier files had one time for the list.
+func forgetTimes(data []byte) map[forgottenKey]time.Time {
+	out := map[forgottenKey]time.Time{}
+	var at time.Time
 	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, legacyForgetHeader) || strings.HasPrefix(line, "# forgotten at ") {
+			at, _ = time.Parse(time.RFC3339Nano, line[strings.LastIndexByte(line, ' ')+1:])
+			continue
+		}
 		fields := strings.Fields(line)
 		if len(fields) != 2 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
-		out[fields[0]] = append(out[fields[0]], fields[1])
+		out[forgottenKey{fields[0], fields[1]}] = at
 	}
 	return out
+}
+
+// PendingForget excludes requests that the agent already acknowledged, including after a restart.
+func PendingForget(request, applied []byte) map[string][]string {
+	previous := forgetTimes(applied)
+	current := forgetTimes(request)
+	oldAck := bytes.HasPrefix(applied, []byte(legacyForgetHeader))
+	oldList := bytes.HasPrefix(request, []byte(legacyForgetHeader))
+	pending := map[string][]string{}
+	for key, at := range current {
+		if done, ok := previous[key]; ok {
+			if at.Equal(done) || (oldAck && !at.After(done)) {
+				continue
+			}
+			// A legacy list with several entries cannot identify the one request that
+			// changed. Keep keys learned again until a per-key request identifies them.
+			if oldList && len(current) > 1 {
+				continue
+			}
+		}
+		pending[key.host] = append(pending[key.host], key.fingerprint)
+	}
+	return pending
 }

@@ -99,8 +99,7 @@ public class ManageRoleHierarchyService implements ManageRoleHierarchyUseCase {
             audit(AuditAction.ROLE_INHERITANCE_ADDED, senior, junior.getId(), junior.getName());
         }
         if (!toAdd.isEmpty()) {
-            // SSD counts authorized roles, so new juniors can break a static set for the senior's users.
-            separationOfDuties.assertStaticSetsHoldForUsersOf(roleId);
+            separationOfDuties.assertSetsHoldForUsersOf(roleId);
         }
         if (!toRemove.isEmpty()) {
             rules.assertNotLockedOut();

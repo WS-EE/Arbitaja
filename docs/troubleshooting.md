@@ -45,6 +45,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `User '<username>' would hold <roles>, but separation-of-duties set '<set>' allows fewer than <n> of its roles per user` | 409 | A static separation-of-duties set forbids that combination (inherited roles count). | Choose different roles, or change the set. |
 | `Separation-of-duties set '<set>' is already broken by <users>. Change their roles first.` | 409 | A static set can't start out broken. | Change those users' roles, or the set. |
 | `You can't have <roles> active at once: separation-of-duties set '<set>' …` | 409 | A dynamic set limits the roles switched on together. | Switch one off under **Roles** in the top bar first. |
+| `User '<name>' would automatically activate …` | 409 | Inherited roles break a [dynamic set limit](admin/users-roles-permissions.md#separation-of-duties) even with all switches off. | Remove an assignment or an inheritance link. Then try the change again. |
 | 403 on something your role should allow, with a **Roles** button in the top bar | 403 | The role is in a dynamic separation-of-duties set and is switched off in this session. | Switch it on under **Roles**. |
 | `A dynamic set can't hold both …` | 400 | One role inherits the other directly or through another role. | Remove the inheritance link or change the set. |
 | `Role '<name>' can't inherit itself` | 400 | A role was ticked under its own **Inherits**. | Untick it. |

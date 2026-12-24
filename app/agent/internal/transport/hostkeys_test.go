@@ -282,13 +282,27 @@ func TestTrustedKeysComeBeforeLearned(t *testing.T) {
 	}
 }
 
+func TestPendingForgetAcrossUpgrade(t *testing.T) {
+	const old = "# forgotten up to 2026-12-24T11:00:00Z\na SHA256:one\nb SHA256:two\n"
+	const legacyChange = "# forgotten up to 2026-12-24T11:01:00Z\na SHA256:one\nb SHA256:two\nc SHA256:three\n"
+	const upgraded = "# forgotten at 2026-12-24T10:59:00Z\na SHA256:one\n" +
+		"# forgotten at 2026-12-24T11:00:00Z\nb SHA256:two\n" +
+		"# forgotten at 2026-12-24T11:01:00Z\nc SHA256:three\n"
+	for _, current := range []string{legacyChange, upgraded} {
+		got := PendingForget([]byte(current), []byte(old))
+		if len(got) != 1 || len(got["c"]) != 1 || got["c"][0] != "SHA256:three" {
+			t.Fatalf("want only C on upgrade, got %v", got)
+		}
+	}
+}
+
 func TestForgetRemovesOnlyTheNamedKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "known_hosts-1")
 	old, current, other := newKey(t), newKey(t), newKey(t)
 	os.WriteFile(path, []byte(strings.Join([]string{
 		line("10.0.0.1", old), line("jump/10.0.0.1", current), line("10.0.0.2", other), "",
 	}, "\n")), 0o600)
-	forget := ParseForget([]byte("# rebuilt\n10.0.0.1 " + ssh.FingerprintSHA256(old) + "\njump/10.0.0.1 SHA256:someOtherKey\nbroken line here\n"))
+	forget := PendingForget([]byte("# rebuilt\n10.0.0.1 "+ssh.FingerprintSHA256(old)+"\njump/10.0.0.1 SHA256:someOtherKey\nbroken line here\n"), nil)
 	removed, err := Forget(path, forget, nil)
 	if err != nil || removed != 1 {
 		t.Fatalf("removed %d, err %v", removed, err)
@@ -319,7 +333,7 @@ func TestForgetDoesNotLoseKeysLearnedMeanwhile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "known_hosts-1")
 	gone := newKey(t)
 	os.WriteFile(path, []byte(line("10.0.0.1", gone)+"\n"), 0o600)
-	forget := ParseForget([]byte("10.0.0.1 " + ssh.FingerprintSHA256(gone) + "\n"))
+	forget := PendingForget([]byte("10.0.0.1 "+ssh.FingerprintSHA256(gone)+"\n"), nil)
 	keys, err := LoadHostKeys(path, AcceptNew)
 	if err != nil {
 		t.Fatal(err)

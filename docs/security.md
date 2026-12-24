@@ -24,6 +24,8 @@ Audience: operators, reviewers; developers adding public endpoints · Describes:
 
 ## Logins and cookies
 
+The server checks [dynamic role limits](admin/users-roles-permissions.md#separation-of-duties) even if the user has selected no roles. In an existing conflict, the session cannot inherit permissions through the conflicting junior roles. Direct permissions remain available for repair.
+
 - Logging in is a form post to `/login-user` (`username`, `password`, `rememberMe`). It sets a session cookie, `Secure; HttpOnly; SameSite=Lax` unless `SESSION_COOKIE_SECURE=false` (then not `Secure`). CSRF tokens are off, so `SameSite=Lax` is what stops other sites from sending logged-in requests.
 - Sessions are kept in a session registry. Resetting a user's password, renaming them or turning off their password login (by someone else) ends all their sessions; their next request gets `401 Your session was ended. Log in again.` The registry is in memory, so this holds for one backend instance.
 - **Remember me** sets a `remember-me` cookie signed with `APP_REMEMBER_ME_KEY`. The cookie is valid for only 150 seconds. In production the backend won't start without a key of at least 32 characters that isn't the example value ([operations/configuration.md](operations/configuration.md)).
@@ -50,10 +52,12 @@ Scores are recorded with **personal API keys** ([app/add_history.md](app/add_his
 ## Scoring agents and checks
 
 - **Agents only connect out** (`.ai/decisions/0025.*`). The backend never runs commands and never connects into a competition network. A standalone agent's SSH keys and passwords stay in its configuration and are never sent to Arbitaja; the Server Built-in Agent is the exception (below). The agent checks SSH host keys as `host_key_checking` says: by default it trusts a host's first key and refuses a changed one; `strict` refuses unknown hosts, `off` checks nothing ([operations/scoring-agent.md](operations/scoring-agent.md#host-keys-and-jump-hosts), `.ai/decisions/0029.*`).
+- **Changes to agent assignments.** After a wait for a score, the server verifies the current [assignment](app/scoring-agents.md#report-outcomes), the agent status and the allowed addresses. The previous agent cannot submit a result for a check that has moved to another agent.
 - **Whoever can edit checks can run commands** on the agent host and, over SSH, on competitors' machines. That is why `MANAGE_SCORING_CHECKS` is its own key, every change is in the audit log with the script's SHA-256, and someone competing in the competition doesn't hold `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS` or `MANAGE_SCORING_AGENTS` there, even as an admin.
 - Run output comes from competitors' machines and is shown as plain text only (`.ai/decisions/0006.*`).
 - **The Server Built-in Agent** (spec 0042, `.ai/decisions/0037.*`) runs next to Arbitaja with SSH logins set in the browser. The risk taken: a compromise of the backend or of the server reaches every competition's SSH keys and passwords. What limits it:
   - Keys and passwords go from the request straight to a file on the `agent-config` volume (mode `0600`, under a name the backend generates), never to the database, a backup, an API response, the logs or the audit: those hold only the key's fingerprint and who set it when. The page never shows them again.
+  - The agent processes each request to forget a host key once. A request for another host cannot remove a key that the agent learned again.
   - Each competition's logins are used only for that competition's checks. The server's default logins reach only the competitions an admin allows (`MANAGE_BUILTIN_AGENT`), because whoever sets up checks there chooses the addresses they are used on.
   - The agent container joins only a network with the stack's nginx, not the database or the backend, and runs local scripts as an unprivileged user that can't open the three volumes' folders. Whoever can edit checks in a competition can still run commands on the Arbitaja server as that user, and reach whatever the server reaches; firewall the server accordingly.
   - Its account and key are made by the backend with no actor, hold only `scorer` in one competition, and can't log in.

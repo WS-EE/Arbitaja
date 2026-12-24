@@ -258,7 +258,9 @@ public class BuiltinAgentPersistenceAdapter implements BuiltinAgentRepositoryPor
                                                          forgotten_by_user_id)
                 VALUES (:competitionId, :host, :fingerprint, :at, CAST(:userId AS integer))
                 ON CONFLICT ON CONSTRAINT builtin_agent_forgotten_key_one
-                DO UPDATE SET forgotten_at = :at, forgotten_by_user_id = CAST(:userId AS integer)""")
+                DO UPDATE SET forgotten_at = GREATEST(EXCLUDED.forgotten_at,
+                    builtin_agent_forgotten_key.forgotten_at + INTERVAL '1 microsecond'),
+                    forgotten_by_user_id = EXCLUDED.forgotten_by_user_id""")
             .setParameter("competitionId", competitionId)
             .setParameter("host", hostName)
             .setParameter("fingerprint", fingerprint)
@@ -268,9 +270,15 @@ public class BuiltinAgentPersistenceAdapter implements BuiltinAgentRepositoryPor
     }
 
     @Override
-    public void deleteForgottenKeys(@NonNull Integer competitionId) {
-        entityManager.createNativeQuery("DELETE FROM builtin_agent_forgotten_key WHERE competition_id = :competitionId")
-            .setParameter("competitionId", competitionId)
+    public void deleteForgottenKey(@NonNull ForgottenKey request) {
+        entityManager.createNativeQuery("""
+                DELETE FROM builtin_agent_forgotten_key
+                WHERE competition_id = :competitionId AND host_name = :host
+                  AND fingerprint = :fingerprint AND forgotten_at = :at""")
+            .setParameter("competitionId", request.competitionId())
+            .setParameter("host", request.hostName())
+            .setParameter("fingerprint", request.fingerprint())
+            .setParameter("at", Timestamp.from(request.forgottenAt()))
             .executeUpdate();
     }
 

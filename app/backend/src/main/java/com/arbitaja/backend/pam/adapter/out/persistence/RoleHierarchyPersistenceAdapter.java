@@ -23,6 +23,8 @@ public class RoleHierarchyPersistenceAdapter implements RoleHierarchyRepositoryP
     @Override
     public void lockForEdit() {
         repository.lockForEdit();
+        // A concurrent edit can commit while this request waits for the lock.
+        requestCache.clear();
     }
 
     @Override

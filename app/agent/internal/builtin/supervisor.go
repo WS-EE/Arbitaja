@@ -366,8 +366,8 @@ func (s *Supervisor) updateHostKeys(r *competitionRunner, learned string, policy
 		keys.Owner, keys.Warn = s.owner, r.log.Warn
 		r.keys = keys
 	}
-	// Compare the entire request, including the timestamp. A reload or restart must not
-	// remove a key learned again after the backend's previous request.
+	// A new request may arrive before the backend removes an acknowledged request.
+	// Copy the entire list for the backend, but only apply pending removals.
 	var pending map[string][]string
 	var acknowledgement string
 	if learned != "" {
@@ -378,7 +378,7 @@ func (s *Supervisor) updateHostKeys(r *competitionRunner, learned string, policy
 		}
 		if !bytes.Equal(applied, forget) {
 			acknowledgement = path
-			pending = transport.ParseForget(forget)
+			pending = transport.PendingForget(forget, applied)
 		}
 	}
 	removed, err := r.keys.Update(trusted, policy, pending)

@@ -4,16 +4,21 @@ import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.common.CommittedPurgeData;
 import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringWebE2EBase;
+import com.arbitaja.backend.scoring.core.domain.model.check.AgentMode;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +36,9 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -53,6 +61,9 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @MockitoSpyBean
+    private ScoreLockPort scoreLocks;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -653,6 +664,44 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
         return body(mockMvc.perform(post(BASE + "/agents", competitionId).contentType(MediaType.APPLICATION_JSON)
                 .content(json(body)))
             .andExpect(status().isCreated()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(AgentMode.class)
+    void aWaitingReportUsesTheAssignmentInEffectAfterItGetsTheScoreLock(AgentMode mode) throws Exception {
+        JsonNode replacement = registerAgent(Map.of("name", "replacement"));
+        int nextId = replacement.get("agent").get("id").asInt();
+        jdbc.update("UPDATE scoring_check SET agent_mode = ?, agent_id = ? WHERE id = ?",
+            mode.value(), mode == AgentMode.AGENT ? agentId : null, checkId);
+        assignment(agentKey).andExpect(jsonPath("$.checks[0].id").value(checkId));
+
+        // Make the reassignment visible exactly when the score lock returns. All rows stay in the
+        // rollback-only transaction, and no sleep or thread scheduling determines the result.
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            switch (mode) {
+                case AGENT -> jdbc.update("UPDATE scoring_check SET agent_id = ? WHERE id = ?", nextId, checkId);
+                case COMPETITION_DEFAULT -> {
+                    jdbc.update("UPDATE scoring_agent SET is_default = false WHERE id = ?", agentId);
+                    jdbc.update("UPDATE scoring_agent SET is_default = true WHERE id = ?", nextId);
+                }
+                case COMPETITOR_DEFAULT -> jdbc.update("""
+                        UPDATE competitor_competition SET agent_id = ?
+                        WHERE competition_id = ? AND competitor_id = ?""", nextId, competitionId, competitorId);
+            }
+            return null;
+        }).doCallRealMethod().when(scoreLocks).lockAll(eq(competitionId), anyCollection());
+
+        report(List.of(outcome("pass"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("refused"))
+            .andExpect(jsonPath("$.results[0].message").value(containsString("another agent")));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM scoring_check_run WHERE check_id = ?",
+            Integer.class, checkId));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM scoring_history WHERE competition_id = ?",
+            Integer.class, competitionId));
+        agentKey = replacement.get("key").get("key").asText();
+        assignment(agentKey).andExpect(jsonPath("$.checks[0].id").value(checkId));
+        assertEquals("recorded", reportOne("pass"));
     }
 
     @Test

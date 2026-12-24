@@ -180,6 +180,9 @@ func Prelude(interpreter string, vars []Var, args []string) (string, error) {
 		b.WriteString("del _arb_os, _arb_sys\n")
 	case "powershell", "pwsh":
 		for _, v := range vars {
+			if interpreter == "pwsh" && v.Value == "" {
+				continue // pwshBootstrap sets these before running the script.
+			}
 			fmt.Fprintf(&b, "$env:%s = %s\n", v.Name, QuotePowerShell(v.Value))
 		}
 	case "cmd":
@@ -208,25 +211,46 @@ type Remote struct {
 	Stdin   []byte
 }
 
-// psBootstrap reads {"s": script, "a": [args]} as base64 from standard input, so no value is ever on the
-// command line and the script may be longer than a command line allows. It runs the script with the
-// arguments; the exit code is the script's `exit N`, else that of its last native command, else 0, and 1
-// for an error that stops the script.
+// PowerShell reads {"s": script, "a": [args], "e": [names of variables with empty values]} from standard
+// input. The exit code is the script's `exit N`, else that of its last native command, else 0.
+// An error that stops the script gives exit code 1.
 //
 // Checked on Windows Server 2022 (Windows PowerShell 5.1) and with PowerShell 7:
 //   - Standard input is read through $input: Windows PowerShell's [Console]::In.ReadToEnd() hangs on more
 //     than about 4 KB from sshd, so bigger checks timed out.
 //   - The arguments are splatted from a variable: `@(...)` passes the whole array as one argument.
 //   - Progress is off: module auto-loading otherwise writes CLIXML progress records to standard error.
-const psBootstrap = `$ProgressPreference = 'SilentlyContinue'
+const psRead = `$ProgressPreference = 'SilentlyContinue'
 $ErrorActionPreference = 'Stop'
-$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((@($input) -join ''))) | ConvertFrom-Json
-$ErrorActionPreference = 'Continue'
+$data = @($input) -join ''
+$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($data)) | ConvertFrom-Json
+`
+
+const psRun = `$ErrorActionPreference = 'Continue'
 $global:LASTEXITCODE = $null
 $arbitajaArgs = @($p.a)
 try { & ([scriptblock]::Create($p.s)) @arbitajaArgs } catch { [Console]::Error.WriteLine($_.ToString()); exit 1 }
 if ($null -ne $global:LASTEXITCODE) { exit $global:LASTEXITCODE }
 exit 0`
+
+// On Linux, older PowerShell versions remove a variable when assigned an empty string.
+// If this happens, let a child inherit the empty values. Its fixed bootstrap only reads
+// and runs the original payload, so it cannot start another child.
+var pwshBootstrap = psRead + `if ($p.e) {
+    foreach ($name in $p.e) { [Environment]::SetEnvironmentVariable($name, '') }
+    if ($IsLinux -and $null -eq [Environment]::GetEnvironmentVariable($p.e[0])) {
+        $start = [Diagnostics.ProcessStartInfo]::new("$PSHOME/pwsh", '-NoProfile -NonInteractive -EncodedCommand ` + EncodeCommand(psRead+psRun) + `')
+        $start.UseShellExecute = $false
+        $start.RedirectStandardInput = $true
+        foreach ($name in $p.e) { $start.Environment[$name] = '' }
+        $child = [Diagnostics.Process]::Start($start)
+        $child.StandardInput.WriteLine($data)
+        $child.StandardInput.Close()
+        $child.WaitForExit()
+        exit $child.ExitCode
+    }
+}
+` + psRun
 
 // cmdBootstrap writes the script to a temporary .cmd file, runs it with the arguments, deletes it, and
 // exits with its exit code. cmd reads batch files in the OEM code page, so it is written in that. Each
@@ -271,22 +295,31 @@ func ForSSH(interpreter, body string, vars []Var, args []string) (Remote, error)
 		return Remote{`sh -c 'eval "$(cat)"' arbitaja-check`, []byte(full)}, nil
 	case "python3":
 		return Remote{`python3 -c 'import sys; exec(compile(sys.stdin.read(), "check", "exec"))'`, []byte(full)}, nil
-	case "powershell", "pwsh":
-		return Remote{interpreter + " -NoProfile -NonInteractive -EncodedCommand " + EncodeCommand(psBootstrap), payload(full, args)}, nil
+	case "powershell":
+		return Remote{"powershell -NoProfile -NonInteractive -EncodedCommand " + EncodeCommand(psRead+psRun), payload(full, args)}, nil
+	case "pwsh":
+		var empty []string
+		for _, v := range vars {
+			if v.Value == "" {
+				empty = append(empty, v.Name)
+			}
+		}
+		return Remote{"pwsh -NoProfile -NonInteractive -EncodedCommand " + EncodeCommand(pwshBootstrap), payload(full, args, empty...)}, nil
 	case "cmd":
 		return Remote{"powershell -NoProfile -NonInteractive -EncodedCommand " + EncodeCommand(cmdBootstrap), payload(full, args)}, nil
 	}
 	return Remote{}, fmt.Errorf("unknown interpreter %q", interpreter)
 }
 
-func payload(script string, args []string) []byte {
+func payload(script string, args []string, empty ...string) []byte {
 	if args == nil {
 		args = []string{}
 	}
 	raw, _ := json.Marshal(struct {
 		S string   `json:"s"`
 		A []string `json:"a"`
-	}{script, args})
+		E []string `json:"e,omitempty"`
+	}{script, args, empty})
 	return []byte(base64.StdEncoding.EncodeToString(raw))
 }
 

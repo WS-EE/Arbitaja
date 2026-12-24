@@ -3,6 +3,7 @@ package com.arbitaja.backend.scoring.adapter.in.web.builtin;
 import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.scoring.adapter.in.web.ScoringWebE2EBase;
 import com.arbitaja.backend.scoring.core.port.in.builtin.MaintainBuiltinAgentUseCase;
+import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +77,9 @@ class BuiltinAgentE2ETests extends ScoringWebE2EBase {
 
     @Autowired
     private MaintainBuiltinAgentUseCase maintain;
+
+    @Autowired
+    private BuiltinAgentRepositoryPort repository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -200,6 +204,34 @@ class BuiltinAgentE2ETests extends ScoringWebE2EBase {
         mockMvc.perform(delete(BASE + "/builtin-agent/host-keys", competitionId)
                 .param("host_name", "10.0.0.10").param("fingerprint", fingerprint))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aSecondRemovalDoesNotHideARelearnedKeyOrLetAnOldAcknowledgementDeleteANewRequest() throws Exception {
+        String path = BASE + "/builtin-agent/host-keys";
+        String key = " ssh-ed25519 " + Base64.getEncoder().encodeToString(ed25519Blob()) + "\n";
+        Path state = Files.createDirectories(DIR.resolve("state"));
+        Files.writeString(state.resolve("known_hosts-" + competitionId), "host-a" + key + "host-b" + key);
+        String fingerprint = objectMapper.readTree(mockMvc.perform(get(path, competitionId))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get(0).get("fingerprint").asText();
+        mockMvc.perform(delete(path, competitionId).param("host_name", "host-a").param("fingerprint", fingerprint))
+            .andExpect(status().isOk());
+        var first = repository.findForgottenKeys(competitionId).getFirst();
+        Files.writeString(state.resolve("forget-applied-" + competitionId),
+            "# forgotten at " + first.forgottenAt() + "\nhost-a " + fingerprint + "\n");
+
+        mockMvc.perform(delete(path, competitionId).param("host_name", "host-b").param("fingerprint", fingerprint))
+            .andExpect(status().isOk());
+        mockMvc.perform(get(path, competitionId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].host_name").value("host-a"));
+
+        // Simulate a repeat at the same clock reading, then cleanup based on the earlier snapshot.
+        repository.addForgottenKey(competitionId, "host-a", fingerprint, first.forgottenAt(), fixture.adminId());
+        repository.deleteForgottenKey(first);
+        assertEquals(2, repository.findForgottenKeys(competitionId).size());
+        mockMvc.perform(get(path, competitionId)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

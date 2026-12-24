@@ -26,7 +26,7 @@ import java.util.Set;
 /**
  * Static and dynamic separation-of-duties sets. A set needs a unique name and 2 ≤ cardinality ≤
  * its number of roles (400); a dynamic set can't hold a role and one it inherits (400); a static
- * set can't be created or changed while users already break it (409, naming them). Audited.
+ * set or the automatic roles of a dynamic set cannot already break its limit (409). Audited.
  */
 @Service
 @RequiredArgsConstructor
@@ -62,19 +62,22 @@ public class ManageSodConstraintsService implements ManageSodConstraintsUseCase 
     @Override
     public SodConstraint update(Integer id, SodCommand command) {
         log.info("Updating separation-of-duties set {}", id);
-        get(id);
         save(id, command);
         return audited(AuditAction.SOD_CONSTRAINT_UPDATED, get(id));
     }
 
     @Override
     public void delete(Integer id) {
+        hierarchyRepository.lockForEdit();
         SodConstraint constraint = get(id);
+        separationOfDuties.assertDynamicChange(constraint, null);
         constraints.delete(id);
         audited(AuditAction.SOD_CONSTRAINT_DELETED, constraint);
     }
 
     private Integer save(Integer id, SodCommand command) {
+        hierarchyRepository.lockForEdit();
+        SodConstraint previous = id == null ? null : get(id);
         String name = command.name().trim();
         if (name.isEmpty()) {
             throw new IllegalArgumentException("A separation-of-duties set needs a name");
@@ -93,7 +96,6 @@ public class ManageSodConstraintsService implements ManageSodConstraintsUseCase 
         }
         SodConstraint proposed = new SodConstraint(id, name, command.kind(), command.cardinality(), roles, null, null);
         if (command.kind() == SodKind.DYNAMIC) {
-            hierarchyRepository.lockForEdit();
             for (RoleRef senior : roles) {
                 proposed.assertNoInheritance(Set.of(senior.id()), hierarchyRepository.findAllBelow(senior.id()));
             }
@@ -103,6 +105,7 @@ public class ManageSodConstraintsService implements ManageSodConstraintsUseCase 
                 throw SodException.brokenByUsers(name, breaking);
             }
         }
+        separationOfDuties.assertDynamicChange(previous, proposed);
         return constraints.save(id, name, command.kind(), command.cardinality(), roleIds);
     }
 
