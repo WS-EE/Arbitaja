@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
+import { notifyRoleChange } from '@/composables/useAuthRehydrate'
 import { ref } from 'vue'
 import { apiClient } from '@/services/api'
 import { useUserStore } from '@/stores/userStore'
@@ -23,6 +24,7 @@ const toggle = async (roleId: number) => {
     return
   }
   store.applySession(response.data)
+  notifyRoleChange()
 }
 </script>
 

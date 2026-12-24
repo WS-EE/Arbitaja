@@ -37,7 +37,7 @@ public class CloseAgentScoringService implements CloseAgentScoringUseCase {
     @Transactional
     public void close(@NonNull Integer competitionId, @NonNull String username) {
         Integer userId = ScoringUsers.idOf(userLookup, username);
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         Instant now = Instant.now(clock);
         if (competition.getAgentScoringClosedAt() != null) {
             throw StateConflictException.agentScoringAlreadyClosed(competition.getName());
@@ -52,7 +52,7 @@ public class CloseAgentScoringService implements CloseAgentScoringUseCase {
     @Override
     @Transactional
     public void reopen(@NonNull Integer competitionId) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         if (competition.getAgentScoringClosedAt() == null) {
             throw StateConflictException.agentScoringNotClosed(competition.getName());
         }

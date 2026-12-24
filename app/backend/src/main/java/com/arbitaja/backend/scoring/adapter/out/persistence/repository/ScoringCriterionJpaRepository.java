@@ -38,11 +38,16 @@ public interface ScoringCriterionJpaRepository extends JpaRepository<ScoringCrit
         """, nativeQuery = true)
     List<Object[]> findHighestRecoverableScore(@Param("criterionId") Integer criterionId);
 
+    // Lock even the live competitions before filtering: they must stay live until the criterion
+    // change commits. Take locks in id order for criteria shared across several competitions.
     @Query(value = """
-        SELECT c.name, c.deleted_at FROM competition c
-        JOIN competition_scoring_criteria csc ON csc.competition_id = c.id
-        WHERE csc.criteria_id = :criterionId AND (c.archived_at IS NOT NULL OR c.deleted_at IS NOT NULL)
-        ORDER BY c.deleted_at IS NULL, c.id
+        WITH linked AS MATERIALIZED (
+            SELECT c.id, c.name, c.archived_at, c.deleted_at FROM competition c
+            JOIN competition_scoring_criteria csc ON csc.competition_id = c.id
+            WHERE csc.criteria_id = :criterionId ORDER BY c.id FOR SHARE OF c
+        )
+        SELECT name, deleted_at FROM linked WHERE archived_at IS NOT NULL OR deleted_at IS NOT NULL
+        ORDER BY deleted_at IS NULL, id
         """, nativeQuery = true)
     List<Object[]> findArchivedOrDeletedCompetitionsLinking(@Param("criterionId") Integer criterionId);
 

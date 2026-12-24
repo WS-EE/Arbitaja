@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useUserStore } from '@/stores/userStore';
 import { ensureAuthRehydrated } from '@/composables/useAuthRehydrate';
+import { forbiddenLocation, missingPrivilege } from './access'
 import type { PermissionKey } from '@/utils/permissions'
 
 // The login and home pages load with the app; every other page is loaded on first visit
@@ -98,11 +99,10 @@ const router = createRouter({
                     component: competitionShow
                 },
                 {
-                    // Spec 0024: VIEW_SCORING_HISTORY in the competition, which the backend checks per request.
                     path: '/competition/:id/score-changes',
                     name: 'competitionScoreChanges',
                     component: competitionScoreChanges,
-                    meta: { requiresAuth: true }
+                    meta: { requiresCompetitionPrivilege: 'VIEW_SCORING_HISTORY' }
                 },
             ]
         },
@@ -294,23 +294,7 @@ router.beforeEach(async (to) => {
         }
     }
 
-    // Every matched route's key counts: a child's meta replaces its parent's in to.meta, so
-    // /admin/audit needs ACCESS_ADMIN_PANEL (parent) and VIEW_AUDIT_LOG (child).
-    const competitionId = Number(to.params.id)
-    const missingPrivilege = to.matched.some((record) =>
-        (record.meta.requiresPrivilege && !store.hasPrivilege(record.meta.requiresPrivilege))
-        || (record.meta.requiresPrivilegeInAnyScope && !store.hasPrivilegeInAnyScope(record.meta.requiresPrivilegeInAnyScope))
-        || (record.meta.requiresCompetitionPrivilege
-            && !(Number.isInteger(competitionId) && store.hasPrivilege(record.meta.requiresCompetitionPrivilege, competitionId)))
-    )
-    if (missingPrivilege) {
-        return {
-            path: '/',
-            query: { forbidden: '1' },
-        }
-    }
-
-    return true
+    return missingPrivilege(to) ? forbiddenLocation : true
 })
 
 export default router

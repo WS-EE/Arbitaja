@@ -112,13 +112,13 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `MANAGE_API_KEYS` | manage `api_key` | create and revoke other users' API keys (on their page under **Admin → People → Users**), and see every key (**Admin → Access → API keys**, `GET /v2/api-keys`). Creating or revoking another user's key also needs every permission they hold in the key's scope ([rules for administrators](#rules-for-administrators)). Your own keys need no permission to list or revoke. | no | admin |
 | `VIEW_AUDIT_LOG` | view `audit_event` | read the audit log (**Admin → System → Audit log**) | no | admin |
 | `VIEW_COMPETITIONS` | view `competition` | look up competitions by name or by competitor. Listing and opening competitions needs no login at all. | yes | admin, user |
-| `MANAGE_COMPETITIONS` | manage `competition` | create, edit and delete competitions, and manage their competitors and criteria links | yes | admin |
+| `MANAGE_COMPETITIONS` | manage `competition` | create, edit and delete competitions, and manage their competitors and criteria links | yes | admin, organiser |
 | `VIEW_COMPETITORS` | view `competitor` | list and view competitors; see competitors' full names and aliases in competition responses (others see only the public display name) | no | admin |
 | `MANAGE_COMPETITORS` | manage `competitor` | create, edit and delete competitors | no | admin |
 | `VIEW_SCHOOLS` | view `school` | list and view schools | no | admin |
 | `MANAGE_SCHOOLS` | manage `school` | create, edit and delete schools | no | admin |
 | `VIEW_SCORING_RESULTS` | view `scoring_result` | per-criterion results on competition pages, once scores are published | yes | admin, user |
-| `VIEW_UNPUBLISHED_RESULTS` | view_unpublished `scoring_result` | per-criterion results before they are published, and the score chart past `score_showtime` | yes | admin |
+| `VIEW_UNPUBLISHED_RESULTS` | view_unpublished `scoring_result` | per-criterion results before they are published, and the score chart past `score_showtime` | yes | admin, judge, organiser |
 | `MANAGE_SCORING_CRITERIA` | manage `scoring_criterion` | everything about criteria, including viewing them and linking them to competitions | no | admin |
 | `RECORD_SCORING_RESULTS` | record `scoring_result` | record points with a personal API key or with **Add score** on the competition page, create your own keys on your profile ([../app/add_history.md](../app/add_history.md)), and **Set points** / **Release** on the Checks tab. Scoring agents' accounts get it through `scorer`. | yes | admin, scorer |
 | `VIEW_SCORING_HISTORY` | view `scoring_history` | the competition's **Score history** tab (every recorded score, corrections, who recorded it, reasons) and the **Score changes** view of deletes and restores; with `VIEW_SCORING_CHECKS`, the scores in the **Checks** tab | yes | admin, organiser, judge |
@@ -132,7 +132,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `MANAGE_SCORING_AGENTS` | manage `scoring_agent` | register, rename, disable and delete scoring agents, renew their keys, choose the competition's default agent, give competitors their own agent, close or reopen agent scoring, and set the Server Built-in Agent's SSH logins and host keys in the competition ([../app/scoring-agents.md](../app/scoring-agents.md)) | yes | admin, organiser |
 | `MANAGE_BUILTIN_AGENT` | manage `builtin_agent` | the Server Built-in Agent's server settings: host key checking, the server's default logins and their keys and passwords, and which competitions may use them (**Admin → System → Built-in agent**, spec 0042) | no | admin |
 
-"Default roles" is what a new database gives the system roles: `admin` (every key), `user` (given to every new user) and `scorer` (only `RECORD_SCORING_RESULTS`, for people and script accounts that record points with an API key).
+**Default roles** lists the direct grants in a new database. It covers the system roles (`admin`, `user`, `scorer`) and the [competition roles](#roles-in-one-competition) (`judge`, `organiser`). For example, a judge inherits `RECORD_SCORING_RESULTS` from `scorer`, so only `admin` and `scorer` appear on that row.
 
 ### Keys before spec 0005
 
@@ -170,6 +170,7 @@ A **separation-of-duties set** is a named group of roles with a limit (cardinali
 - **Static** sets limit what a user **holds**: an assignment, or a new inheritance, that would give someone *n* roles of the set (inherited roles count) is refused with 409 naming the set. A static set that existing users already break can't be created or changed (409, listing them).
 - **Dynamic** sets limit what a user has **switched on**: they may hold the roles, but each is off until they turn it on under **Roles** in the top bar (`PUT /v2/user/me/session/active-roles`), and turning on the *n*th is refused (409). The server checks the selection again on each request. If assignments, inheritance or a set change cause a conflict, the server switches off the selected roles that caused it. Open **Roles** and select a permitted combination. Other sessions keep their own selections. Every role outside a dynamic set is always on, and a role assigned or removed takes effect on the next request. API keys use every role their user holds.
 - The **Roles** menu shows the selection that the server confirmed. If the server refuses a change, the checkboxes and the count keep the previous selection.
+- If a switch changes your access to score history or checks, the open tab closes and clears the previous results. Reopen an available tab to load its data. If you lose access to the page itself, you return to the home page.
 - Sets count **per scope**: roles in different competitions don't add up, but a global role counts in every competition.
 - **Inherited roles count even with all switches off.** For example, two senior roles can each inherit one member of a set that permits only one active member. The server refuses the second assignment with HTTP 409. It also checks changes to inheritance and changes to sets, including deletion.
 - **Existing conflicts.** The server blocks inheritance through the conflicting roles in the affected scope. The assigned roles keep their direct permissions. Remove an assignment or an inheritance link to correct the conflict. The change takes effect on the next request.

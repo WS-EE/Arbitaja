@@ -19,6 +19,8 @@ Scores you record are recorded as yours. Things to know:
 
 ## Score history and corrections
 
+Changing your [active roles](../admin/users-roles-permissions.md#separation-of-duties) can close **Score history** or **Checks**. Reopen an available tab to load its data with your current permissions.
+
 The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins) lists every score of the competition, newest first: time, competitor, criterion, points out of the maximum, who recorded it, and badges: **Current** (the score that counts), **Corrected**, **Outside competition time**. Filter by competitor, criterion and time; **Show replaced** and **Show deleted** add those rows.
 
 - **Reasons.** Add score, Correct, Delete, Delete all matching, Restore and Set points take an optional **Reason** (up to 500 characters). It is shown under the row (a delete's reason under the deleted row, with who deleted it), in **Score changes**, and in the audit log.

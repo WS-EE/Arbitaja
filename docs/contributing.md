@@ -72,8 +72,6 @@ Frontend (from `app/frontend`):
 npm run build    # type-check and production build; type errors fail it
 ```
 
-There is no frontend test suite or linter.
-
 Scoring agent (from `app/agent`; Go runs in a container):
 
 ```bash
@@ -82,7 +80,18 @@ docker run --rm -u 1000:1000 -e GOCACHE=/tmp/gocache -v "$PWD:/src" -w /src gola
 docker build -t arbitaja-agent .
 ```
 
-Run the tests as a non-root user: the local-run tests skip as root. The PowerShell and cmd paths can only be checked by hand on Windows.
+Run the tests as a non-root user: the local-run tests skip as root. Install `pwsh` in the test environment to exercise PowerShell on Linux. Use a Windows host for the Windows PowerShell and cmd tests.
+
+### Permission and role checks
+
+From `app/frontend`, use Node.js 24 and a disposable local stack with the default roles, the `admin` username and the example HTTP cookie settings for development. Export `ARBITAJA_TEST_URL` (for example, `http://localhost:3000`) and `ARBITAJA_TEST_ADMIN_PASSWORD` for that stack. The first test compares the [permission table](admin/users-roles-permissions.md#permission-keys) with the API. The browser test creates users, roles, a competition and scores. Discard the test database afterwards.
+
+```bash
+node --test tests/permissionDocs.mjs
+npm install --prefix tests --no-save --no-package-lock @playwright/test@1.66.1
+./tests/node_modules/.bin/playwright install chromium
+node tests/sessionRoles.mjs
+```
 
 ## Updating dependencies
 

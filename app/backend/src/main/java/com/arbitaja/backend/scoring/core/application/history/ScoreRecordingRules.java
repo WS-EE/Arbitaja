@@ -43,14 +43,14 @@ public class ScoreRecordingRules {
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
     }
 
-    /** The competition exists (deleted ones don't) and isn't archived: 404 or 409. */
+    /** Hold a shared lock through setup changes so an archive or deletion waits for them. */
     public ScoringCompetition changeableCompetition(@NonNull Integer competitionId) {
-        ScoringCompetition competition = competition(competitionId);
+        ScoringCompetition competition = competitionForScoring(competitionId);
         competition.assertNotArchived();
         return competition;
     }
 
-    /** Lock before reading or writing any check, agent or membership that decides who runs a check. */
+    /** Lock before changing agent routing or opening or closing agent scoring on the competition itself. */
     public ScoringCompetition competitionForRoutingChange(@NonNull Integer competitionId) {
         ScoringCompetition competition = competitionLookup.findForRoutingChange(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));

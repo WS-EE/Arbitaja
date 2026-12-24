@@ -18,6 +18,8 @@ npm run type-check     # vue-tsc --noEmit only (currently 0 errors; keep it that
 npm run generate:api   # openapi-typescript <VITE_APP_BASE_URL or http://localhost:8080>/<API_DOCS_ENDPOINT or api-docs> -> src/services/api-types.d.ts
 ```
 
+For role, permission or route changes, run the [permission and role checks](../../docs/contributing.md#permission-and-role-checks).
+
 `generate:api` needs a running backend. Against a local `spring-boot:run` the defaults work. Against the dev Docker stack, use `VITE_APP_BASE_URL=http://localhost:3000 npm run generate:api` (nginx proxies `/api-docs`).
 
 Vite reads `.env` from `app/frontend/` (`envDir: '.'`). For Docker builds, follow [the frontend configuration](../../docs/operations/configuration.md). For a standalone `npm run dev`, create `app/frontend/.env` with `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` pointing at your backend. The backend's CORS already allows `http://localhost:3000`.
@@ -73,6 +75,7 @@ Vite reads `.env` from `app/frontend/` (`envDir: '.'`). For Docker builds, follo
 - Typed route meta (declared with `declare module 'vue-router'`): `requiresAuth?: boolean`, `requiresPrivilege?: PermissionKey` (global), `requiresPrivilegeInAnyScope?: PermissionKey` (held globally or in any competition) and `requiresCompetitionPrivilege?: PermissionKey` (held in the competition of `route.params.id`).
 - Only the login and home pages are imported eagerly; every other route uses `component: () => import(...)` so ECharts and admin pages are separate chunks. Add new routes the same way.
 - Login returns to `?redirect=` only when it is an internal path (starts with `/`, not `//`).
+- `src/router/access.ts` checks all matched records on navigation and in `App.vue` when session permissions change. Hide denied views before redirecting. After a successful switch, notify other tabs to reload their session. Remount the history and checks panes when their access changes so a late response cannot display data from the old selection.
 - The global `beforeEach` guard re-hydrates auth if needed. Unauthenticated users go to `/login?redirect=<path>`; users missing any of the three privilege metas of **any matched route** (parent or child) go to `/?forbidden=1`. It checks `to.matched`, not `to.meta`, because a child's meta replaces its parent's key in `to.meta`.
 - The `/admin/` tree has `meta: { requiresPrivilege: 'ACCESS_ADMIN_PANEL' }`, and its children inherit it. To gate a page or button on a finer permission, use `requiresPrivilege: 'VIEW_USERS'` on the route or `userStore.hasPrivilege('...')` in the template. The backend enforces the same keys anyway. What each key allows is in `docs/admin/users-roles-permissions.md`. Screen names and flows that admins follow are described in `docs/admin/running-a-competition.md`; update it when you rename or move admin screens or fields.
 - Layout trees:

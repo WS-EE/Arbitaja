@@ -138,8 +138,10 @@ public class SecurityConfig {
         UserDetailsService userDetailsService,
         LoginThrottle loginThrottle
     ) throws Exception {
+        // Let Spring register this chain's remember-me provider and delegate password login
+        // to the shared manager. Replacing the chain's manager would bypass that provider.
+        http.getSharedObject(AuthenticationManagerBuilder.class).parentAuthenticationManager(authenticationManager);
         return http
-            .authenticationManager(authenticationManager)
             .addFilterBefore(new LoginLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(new LoginThrottleFilter(loginThrottle, (response, message) ->
                 writeError(response, HttpStatus.TOO_MANY_REQUESTS, "Too many requests", message)),

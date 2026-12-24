@@ -127,7 +127,7 @@ class ManageCompetitionServiceTest {
         CompetitionOrganizer organizer = CompetitionOrganizer.builder().id(7).username("admin").build();
         when(organizerLookup.findById(7)).thenReturn(Optional.of(organizer));
         when(competitionRepository.existsByName("Late show")).thenReturn(false);
-        when(competitionRepository.findById(3)).thenReturn(Optional.of(Competition.builder().id(3).build()));
+        when(competitionRepository.findForUpdate(3)).thenReturn(Optional.of(Competition.builder().id(3).build()));
         when(competitionRepository.existsByNameAndIdNot("Late show", 3)).thenReturn(false);
 
         assertThrows(ValidationException.class, () -> service.createCompetition(command));
@@ -158,7 +158,7 @@ class ManageCompetitionServiceTest {
             .endTime(Timestamp.valueOf("2026-04-06 18:00:00"))
             .build();
 
-        when(competitionRepository.findById(404)).thenReturn(Optional.empty());
+        when(competitionRepository.findForUpdate(404)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.updateCompetition(404, command));
     }
@@ -170,7 +170,8 @@ class ManageCompetitionServiceTest {
             CompetitionCompetitor.builder().id(3).fullName("Bob").alias("B").build()
         );
 
-        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition), Optional.of(competition));
+        when(competitionRepository.findForUpdate(9)).thenReturn(Optional.of(competition));
+        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition));
         when(competitionMembership.existsCompetitor(3)).thenReturn(true);
         when(competitionMembership.isCompetitorInCompetition(9, 3)).thenReturn(false);
         when(competitionCompetitorQuery.findByCompetitionId(9)).thenReturn(competitors);
@@ -184,7 +185,7 @@ class ManageCompetitionServiceTest {
     @Test
     void addCompetitorToCompetitionThrowsWhenCompetitorAlreadyAssigned() {
         Competition competition = Competition.builder().id(9).name("Spring Cup").build();
-        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition));
+        when(competitionRepository.findForUpdate(9)).thenReturn(Optional.of(competition));
         when(competitionMembership.existsCompetitor(3)).thenReturn(true);
         when(competitionMembership.isCompetitorInCompetition(9, 3)).thenReturn(true);
 
@@ -194,7 +195,7 @@ class ManageCompetitionServiceTest {
     @Test
     void removeCompetitorFromCompetitionThrowsWhenLinkMissing() {
         Competition competition = Competition.builder().id(9).name("Spring Cup").build();
-        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition));
+        when(competitionRepository.findForUpdate(9)).thenReturn(Optional.of(competition));
         when(competitionMembership.existsCompetitor(3)).thenReturn(true);
         when(competitionMembership.isCompetitorInCompetition(9, 3)).thenReturn(false);
 
@@ -213,7 +214,8 @@ class ManageCompetitionServiceTest {
             CompetitionCompetitor.builder().id(3).alias("C").build()
         );
 
-        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition), Optional.of(competition));
+        when(competitionRepository.findForUpdate(9)).thenReturn(Optional.of(competition));
+        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition));
         when(competitionCompetitorQuery.findByCompetitionId(9)).thenReturn(currentCompetitors, updatedCompetitors);
         when(competitionMembership.existsCompetitor(2)).thenReturn(true);
         when(competitionMembership.existsCompetitor(3)).thenReturn(true);
@@ -228,7 +230,7 @@ class ManageCompetitionServiceTest {
     @Test
     void overwriteCompetitionCompetitorsThrowsWhenRequestedCompetitorDoesNotExist() {
         Competition competition = Competition.builder().id(9).name("Spring Cup").build();
-        when(competitionRepository.findById(9)).thenReturn(Optional.of(competition));
+        when(competitionRepository.findForUpdate(9)).thenReturn(Optional.of(competition));
         when(competitionMembership.existsCompetitor(999)).thenReturn(false);
 
         assertThrows(EntityNotFoundException.class, () -> service.overwriteCompetitionCompetitors(9, java.util.List.of(999)));
@@ -238,7 +240,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteCompetitionDeletesWhenNoScoresRecorded() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
         when(competitionRepository.countScores(4)).thenReturn(0L);
         when(scoringPurge.purgeCompetition(4))
             .thenReturn(new ScoringDataPurgePort.PurgedScoring(0, List.of(5), List.of(77)));
@@ -254,7 +256,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteCompetitionRefusesAScoreRecordedSinceTheCount() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
         when(competitionRepository.countScores(4)).thenReturn(0L);
         when(scoringPurge.purgeCompetition(4))
             .thenReturn(new ScoringDataPurgePort.PurgedScoring(1, List.of(), List.of()));
@@ -267,7 +269,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteCompetitionWithoutScoresRefusesRoleAssignmentsAndRemovesNothing() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Empty Cup").build()));
         when(competitionRepository.countScores(4)).thenReturn(0L);
         when(competitionRepository.countRoleAssignments(4)).thenReturn(2L);
 
@@ -278,7 +280,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteCompetitionWithScoresRefusesUntilArchived() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Scored Cup").build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Scored Cup").build()));
         when(competitionRepository.countScores(4)).thenReturn(3L);
 
         var ex = assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, null, "admin"));
@@ -290,7 +292,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteArchivedCompetitionWithScoresNeedsTheDeleteScoresKey() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(archived()));
         when(competitionRepository.countScores(4)).thenReturn(3L);
 
         assertThrows(ForbiddenException.class, () -> service.deleteCompetition(4, "Old Cup", "organiser"));
@@ -299,7 +301,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteArchivedCompetitionWithScoresMarksItDeletedAndAudits() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(archived()));
         when(competitionRepository.countScores(4)).thenReturn(3L);
         when(permissionGateway.userHasPermissions(eq("admin"),
             eq(new CompetitionPermissionCode[]{CompetitionPermissionCode.DELETE_SCORING_RESULTS}), isNull())).thenReturn(true);
@@ -316,7 +318,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void deleteCompetitionThrowsWhenMissing() {
-        when(competitionRepository.findById(404)).thenReturn(Optional.empty());
+        when(competitionRepository.findForUpdate(404)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404, null, "admin"));
         verify(competitionRepository, never()).purge(anyInt());
@@ -325,11 +327,11 @@ class ManageCompetitionServiceTest {
     @Test
     void archiveRefusesBeforeTheEndAndBeforePublishing() {
         Competition running = ended().endTime(Timestamp.from(now.plusSeconds(60))).build();
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(running));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(running));
         assertEquals("The competition hasn't ended yet",
             assertThrows(StateConflictException.class, () -> service.archiveCompetition(4, "admin")).getMessage());
 
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(ended().publishScores(false).build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(ended().publishScores(false).build()));
         assertEquals("Publish the scores before archiving",
             assertThrows(StateConflictException.class, () -> service.archiveCompetition(4, "admin")).getMessage());
         verify(competitionRepository, never()).markArchived(anyInt(), any(), any());
@@ -337,7 +339,8 @@ class ManageCompetitionServiceTest {
 
     @Test
     void archiveMarksAnEndedPublishedCompetitionAndAudits() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(ended().build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(ended().build()));
+        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
         when(organizerLookup.findByUsername("org")).thenReturn(Optional.of(CompetitionOrganizer.builder().id(5).build()));
 
         service.archiveCompetition(4, "org");
@@ -348,7 +351,7 @@ class ManageCompetitionServiceTest {
 
     @Test
     void anArchivedCompetitionRefusesChanges() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(archived()));
 
         assertThrows(StateConflictException.class, () -> service.addCompetitorToCompetition(4, 1));
         assertThrows(StateConflictException.class, () -> service.removeCompetitorFromCompetition(4, 1));
@@ -362,10 +365,10 @@ class ManageCompetitionServiceTest {
 
     @Test
     void unarchiveAndRestoreFollowTheState() {
-        when(competitionRepository.findById(4)).thenReturn(Optional.of(ended().build()));
+        when(competitionRepository.findForUpdate(4)).thenReturn(Optional.of(ended().build()));
         assertThrows(StateConflictException.class, () -> service.unarchiveCompetition(4));
 
-        when(competitionRepository.findDeletedById(5)).thenReturn(Optional.empty());
+        when(competitionRepository.findDeletedForUpdate(5)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> service.restoreCompetition(5));
         verify(competitionRepository, never()).clearDeleted(anyInt());
     }

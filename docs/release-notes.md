@@ -24,6 +24,9 @@ Changes on `devel` since `v2.1.1-alpha`.
 
 ### Changes
 
+- [Remember me](security.md) can start a new session if the browser loses its session cookie within 150 seconds of login.
+- Switching roles clears previously loaded score history and check output when access changes. Losing access to [Competition admin](admin/running-a-competition.md) closes the page.
+- Archiving a competition now protects it from simultaneous edits and criterion changes. Unarchiving cannot undo a [deletion](admin/deleting-things.md).
 - The [role menu](admin/users-roles-permissions.md#separation-of-duties) keeps the confirmed selection if the server refuses a change.
 - [Competition admin](admin/running-a-competition.md) updates the list after a role change and loads all pages. **Checks setup** warns when a check needs a default agent and none is set.
 - The [chart legend](judge/recording-points.md) controls each line separately, including lines for competitors with the same display name.

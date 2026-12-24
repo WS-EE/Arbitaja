@@ -23,6 +23,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -99,6 +100,62 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
         mockMvc.perform(post("/v2/competition/{id}/archive", competitionId))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message").value("Publish the scores before archiving"));
+    }
+
+    // Leave the earlier entity managed while changing the row through JDBC. This reproduces the
+    // state a waiting writer sees after a competing transaction commits, without committing fixtures.
+    @Test
+    void anEditRechecksTheArchiveUnderLockEvenIfItAlreadyReadTheCompetition() throws Exception {
+        endAndPublish();
+        competitionJpaRepository.findById(competitionId).orElseThrow();
+        jdbc.update("UPDATE competition SET archived_at = now() WHERE id = ?", competitionId);
+
+        mockMvc.perform(put("/v2/competition/{id}", competitionId).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("name", name + " renamed",
+                    "start_time", "2026-01-01T09:00:00Z", "end_time", "2026-01-01T18:00:00Z",
+                    "publish_scores", false, "organizer_id", fixture.adminId()))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("archived")));
+
+        assertEquals(name, jdbc.queryForObject("SELECT name FROM competition WHERE id = ? AND archived_at IS NOT NULL",
+            String.class, competitionId));
+        assertCompetitionLocked();
+    }
+
+    @Test
+    void unarchiveCannotReviveACompetitionDeletedSinceTheEarlierRead() throws Exception {
+        archive();
+        jdbc.update("UPDATE competition SET deleted_at = now() WHERE id = ?", competitionId);
+
+        mockMvc.perform(post("/v2/competition/{id}/unarchive", competitionId)).andExpect(status().isNotFound());
+
+        assertTrue(jdbc.queryForObject("""
+            SELECT archived_at IS NOT NULL AND deleted_at IS NOT NULL FROM competition WHERE id = ?""",
+            Boolean.class, competitionId));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM audit_event WHERE competition_id = ? AND action = 'COMPETITION_UNARCHIVED'""",
+            Integer.class, competitionId));
+        assertCompetitionLocked();
+    }
+
+    @Test
+    void deleteRechecksTheNameAfterAcquiringTheLock() throws Exception {
+        archive();
+        jdbc.update("UPDATE competition SET name = ? WHERE id = ?", name + " changed", competitionId);
+
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("current competition name")));
+
+        assertTrue(jdbc.queryForObject("SELECT deleted_at IS NULL FROM competition WHERE id = ?",
+            Boolean.class, competitionId));
+        assertCompetitionLocked();
+    }
+
+    private void assertCompetitionLocked() {
+        // PostgreSQL records the row lock in xmax even when the transaction only rejected the write.
+        assertTrue(jdbc.queryForObject("SELECT xmax = pg_current_xact_id()::xid FROM competition WHERE id = ?",
+            Boolean.class, competitionId));
     }
 
     @Test

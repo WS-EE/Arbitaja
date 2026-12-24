@@ -85,6 +85,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void deleteScoringCriterion(@NonNull Integer id) {
+        scoreLocks.lockCriterionForUpdate(id);
         ScoringCriterion criterion = scoringCriterionRepository.findById(id)
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(id));
         if (scoringCriterionRepository.hasScoringHistory(id)) {
@@ -101,6 +102,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void addScoringCriterionToCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
+        scoreLocks.lockCriterionForUpdate(criterionId);
         assertCompetitionChangeable(competitionId);
         if (scoringCriterionRepository.findById(criterionId).isEmpty()) {
             throw EntityNotFoundException.scoringCriterion(criterionId);
@@ -111,6 +113,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void removeScoringCriterionFromCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
+        scoreLocks.lockCriterionForUpdate(criterionId);
         assertCompetitionChangeable(competitionId);
         if (scoringCriterionRepository.findById(criterionId).isEmpty()) {
             throw EntityNotFoundException.scoringCriterion(criterionId);
@@ -120,7 +123,8 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
 
     /** An archived competition's criteria links can't change (spec 0024); a deleted one is not found. */
     private void assertCompetitionChangeable(Integer competitionId) {
-        competitionLookup.findById(competitionId)
+        // Take the competition lock before saving a new criterion or changing an existing link.
+        competitionLookup.findForRoutingChange(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId))
             .assertNotArchived();
     }

@@ -79,6 +79,8 @@ If the name differs, the server returns HTTP 409. A bulk request without the nam
 
 The system keeps the data until the purge. In the application, deleted scores can be restored with **Show deleted** → **Restore**, and deleted competitions under **Admin → Competitions → All competitions → Deleted** (`RESTORE_COMPETITIONS`), until the daily **purge** removes them for good after `DELETED_DATA_RETENTION_DAYS` (default 90; [operations/maintenance.md](../operations/maintenance.md)). The purge also removes a deleted competition's agents with their accounts and keys, its checks, runs, holds, scripts and target hosts, and then the competitors and criteria no other competition uses (with the competitors' personal data, unless a user or another competitor shares it). Schools always stay. If one deleted competition can't be purged, it stays under **Deleted** and can still be restored; the others are purged, and the next day's purge tries it again.
 
+If deletion finishes before a pending **Unarchive** request, the request returns HTTP 404. Use **Restore** to bring the competition back in its archived state.
+
 While a deleted competition waits for the purge, its name stays taken: `A deleted competition is called '<name>'. Restore it or wait until <date>.`
 
 ## If a different conflict message appears

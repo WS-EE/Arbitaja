@@ -37,8 +37,8 @@ import java.util.Set;
 
 /**
  * Application service for competition write operations. An archived competition is read-only and a
- * deleted one is hidden (spec 0024): every change here loads the competition through
- * {@link #changeable(Integer)}, which refuses both.
+ * deleted one is hidden (spec 0024). Lock the row before checking either condition, including for
+ * lifecycle transitions, so a concurrent edit cannot overwrite a committed archive or deletion.
  */
 @Service
 @RequiredArgsConstructor
@@ -143,7 +143,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public void deleteCompetition(@NonNull Integer id, String competitionName, @NonNull String actorUsername) {
-        Competition competition = load(id);
+        Competition competition = loadForUpdate(id);
         long scores = competitionRepository.countScores(id);
         if (scores > 0) {
             softDelete(competition, scores, competitionName, actorUsername);
@@ -203,7 +203,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition archiveCompetition(@NonNull Integer id, @NonNull String actorUsername) {
-        Competition competition = load(id);
+        Competition competition = loadForUpdate(id);
         Instant now = Instant.now(clock);
         competition.assertCanArchive(now);
         competitionRepository.markArchived(id, actorId(actorUsername), now);
@@ -214,7 +214,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition unarchiveCompetition(@NonNull Integer id) {
-        Competition competition = load(id);
+        Competition competition = loadForUpdate(id);
         if (!competition.isArchived()) {
             throw StateConflictException.notArchived(competition.getName());
         }
@@ -226,7 +226,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     @Override
     @Transactional
     public Competition restoreCompetition(@NonNull Integer id) {
-        Competition competition = competitionRepository.findDeletedById(id)
+        Competition competition = competitionRepository.findDeletedForUpdate(id)
             .orElseThrow(() -> EntityNotFoundException.competition(id));
         competitionRepository.clearDeleted(id);
         audit.record(CompetitionAuditAction.COMPETITION_RESTORED, id, details(competition));
@@ -235,7 +235,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
 
     /** The competition exists, isn't deleted and isn't archived. */
     private Competition changeable(Integer id) {
-        Competition competition = load(id);
+        Competition competition = loadForUpdate(id);
         competition.assertNotArchived();
         return competition;
     }
@@ -264,7 +264,8 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     }
 
     private Competition fetchCompetitionWithCompetitors(Integer competitionId) {
-        Competition competition = load(competitionId);
+        Competition competition = competitionRepository.findById(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
         competition.setCompetitors(competitionCompetitorQuery.findByCompetitionId(competitionId));
         return competition;
     }
@@ -293,7 +294,7 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
     }
 
     /** The competition, or 404; deleted competitions aren't found. */
-    private Competition load(Integer id) {
-        return competitionRepository.findById(id).orElseThrow(() -> EntityNotFoundException.competition(id));
+    private Competition loadForUpdate(Integer id) {
+        return competitionRepository.findForUpdate(id).orElseThrow(() -> EntityNotFoundException.competition(id));
     }
 }

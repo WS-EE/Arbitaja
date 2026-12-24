@@ -1,7 +1,6 @@
 package com.arbitaja.backend.competition.core.application.purge;
 
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionAuditAction;
-import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.competition.core.domain.model.PurgeResult;
 import com.arbitaja.backend.competition.core.port.out.audit.CompetitionAuditPort;
@@ -83,10 +82,23 @@ class PurgeDeletedDataServiceTest {
     }
 
     @Test
+    void aRestoredCompetitionIsSkippedEvenIfThePurgeAlreadySelectedIt() {
+        when(competitionRepository.findDeletedBefore(CUTOFF)).thenReturn(List.of(12));
+        when(competitionRepository.lockDeletedForPurge(12, CUTOFF)).thenReturn(Optional.empty());
+
+        PurgeResult result = service.purge();
+
+        assertTrue(result.isEmpty());
+        assertTrue(result.failedCompetitionIds().isEmpty());
+        verify(scoringPurge, never()).purgeCompetition(12);
+        verify(competitionRepository, never()).purge(12);
+        verifyNoInteractions(accessPurge, audit);
+    }
+
+    @Test
     void aDueCompetitionGoesInForeignKeyOrderAndIsAudited() {
         when(competitionRepository.findDeletedBefore(CUTOFF)).thenReturn(List.of(12));
-        when(competitionRepository.findDeletedById(12))
-            .thenReturn(Optional.of(Competition.builder().id(12).name("Noor meister 2025").build()));
+        when(competitionRepository.lockDeletedForPurge(12, CUTOFF)).thenReturn(Optional.of("Noor meister 2025"));
         when(scoringPurge.purgeCompetition(12))
             .thenReturn(new ScoringDataPurgePort.PurgedScoring(40, List.of(5, 6), List.of(77)));
         when(competitionRepository.purge(12)).thenReturn(List.of(3, 4));
@@ -119,8 +131,7 @@ class PurgeDeletedDataServiceTest {
     void oneCompetitionThatFailsDoesNotKeepTheOthers() {
         when(competitionRepository.findDeletedBefore(CUTOFF)).thenReturn(List.of(12, 13, 14));
         for (int id : List.of(12, 13, 14)) {
-            when(competitionRepository.findDeletedById(id))
-                .thenReturn(Optional.of(Competition.builder().id(id).name("Cup " + id).build()));
+            when(competitionRepository.lockDeletedForPurge(id, CUTOFF)).thenReturn(Optional.of("Cup " + id));
         }
         when(scoringPurge.purgeCompetition(12))
             .thenReturn(new ScoringDataPurgePort.PurgedScoring(1, List.of(), List.of()));

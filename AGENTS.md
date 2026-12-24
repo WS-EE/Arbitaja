@@ -37,7 +37,7 @@ The `quality-check` skill runs these. Run the ones that match what changed:
 | :--- | :--- |
 | backend Java | `cd app/backend && ./mvnw test` (unit + architecture, no DB) |
 | backend controllers, persistence | `cd app/backend && ./mvnw verify` (E2E need PostgreSQL) |
-| frontend | `cd app/frontend && npm run build` (no linter or test suite) |
+| frontend | `cd app/frontend && npm run build` and the [permission and role checks](docs/contributing.md#permission-and-role-checks) when relevant |
 | agent (Go) | see `.ai/rules/agent.md` |
 | any Markdown | `docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2` |
 | a Mermaid diagram | `docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/<file>.md -o /tmp/check.md` |

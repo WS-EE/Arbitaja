@@ -51,7 +51,7 @@ public class ManageCompetitorService implements ManageCompetitorUseCase {
             throw DuplicateEntityException.competitorByAlias(command.getAlias());
         }
         if (command.getCompetitionId() != null) {
-            competitionRepository.findById(command.getCompetitionId())
+            competitionRepository.findForUpdate(command.getCompetitionId())
                 .orElseThrow(() -> EntityNotFoundException.competition(command.getCompetitionId()))
                 .assertNotArchived();
         }

@@ -2,6 +2,8 @@ package com.arbitaja.backend.scoring.adapter.out.persistence;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.common.E2EFixture;
+import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException;
+import com.arbitaja.backend.scoring.core.port.in.criterion.ManageScoringCriterionUseCase;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort.ScoreKey;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
@@ -20,6 +22,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -44,7 +47,26 @@ class ScoreLockPersistenceAdapterE2ETests {
     @Autowired
     private ScoringCompetitionLookupPort competitions;
     @Autowired
+    private ManageScoringCriterionUseCase criteria;
+    @Autowired
     private JdbcTemplate jdbc;
+
+    @Test
+    void aPendingCriterionLinkLocksTheCurrentCompetitionBeforeCreatingAnything() {
+        int id = new E2EFixture(jdbc).competition();
+        competitions.findById(id).orElseThrow();
+        jdbc.update("UPDATE competition SET archived_at = now() WHERE id = ?", id);
+        String name = E2EFixture.unique("stale-criterion");
+        var command = ManageScoringCriterionUseCase.UpsertScoringCriterionCommand.builder()
+            .name(name).competitionId(id).totalPoints(10.0).manual(true).build();
+
+        assertThrows(StateConflictException.class, () -> criteria.createScoringCriterion(command));
+        assertTrue(jdbc.queryForObject("SELECT xmax = pg_current_xact_id()::xid FROM competition WHERE id = ?",
+            Boolean.class, id));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM scoring_criteria WHERE name = ?", Integer.class, name));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM competition_scoring_criteria WHERE competition_id = ?",
+            Integer.class, id));
+    }
 
     @Test
     void scoringLocksTheCurrentCompetitionEvenIfAuthorizationReadItBeforePublicationOrClosure() {

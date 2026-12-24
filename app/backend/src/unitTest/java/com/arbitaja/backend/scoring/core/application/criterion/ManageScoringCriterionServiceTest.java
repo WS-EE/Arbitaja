@@ -24,6 +24,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -77,12 +78,15 @@ class ManageScoringCriterionServiceTest {
                 .build();
         ScoringCriterion saved = ScoringCriterion.builder().id(11).name("speed").totalPoints(10.0).build();
 
-        when(competitionLookup.findById(5)).thenReturn(Optional.of(ScoringCompetition.builder().id(5).build()));
+        when(competitionLookup.findForRoutingChange(5)).thenReturn(Optional.of(ScoringCompetition.builder().id(5).build()));
         when(scoringCriterionRepository.save(any(ScoringCriterion.class))).thenReturn(saved);
 
         service.createScoringCriterion(command);
 
-        verify(competitionCriterionRepository).linkCriterionToCompetition(5, 11);
+        var order = inOrder(competitionLookup, scoringCriterionRepository, competitionCriterionRepository);
+        order.verify(competitionLookup).findForRoutingChange(5);
+        order.verify(scoringCriterionRepository).save(any(ScoringCriterion.class));
+        order.verify(competitionCriterionRepository).linkCriterionToCompetition(5, 11);
     }
 
     @Test
@@ -93,7 +97,7 @@ class ManageScoringCriterionServiceTest {
                 .totalPoints(10.0)
                 .competitionId(404)
                 .build();
-        when(competitionLookup.findById(404)).thenReturn(Optional.empty());
+        when(competitionLookup.findForRoutingChange(404)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.createScoringCriterion(command));
         verify(scoringCriterionRepository, never()).save(any());
@@ -188,7 +192,7 @@ class ManageScoringCriterionServiceTest {
 
     @Test
     void addScoringCriterionToCompetitionLinksWhenBothExist() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(ScoringCompetition.builder().id(1).name("Final").build()));
+        when(competitionLookup.findForRoutingChange(1)).thenReturn(Optional.of(ScoringCompetition.builder().id(1).name("Final").build()));
         when(scoringCriterionRepository.findById(2)).thenReturn(Optional.of(ScoringCriterion.builder().id(2).build()));
 
         service.addScoringCriterionToCompetition(1, 2);
@@ -198,14 +202,14 @@ class ManageScoringCriterionServiceTest {
 
     @Test
     void addScoringCriterionToCompetitionThrowsWhenCompetitionMissing() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.empty());
+        when(competitionLookup.findForRoutingChange(1)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.addScoringCriterionToCompetition(1, 2));
     }
 
     @Test
     void addScoringCriterionToCompetitionThrowsWhenCriterionMissing() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(ScoringCompetition.builder().id(1).name("Final").build()));
+        when(competitionLookup.findForRoutingChange(1)).thenReturn(Optional.of(ScoringCompetition.builder().id(1).name("Final").build()));
         when(scoringCriterionRepository.findById(2)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.addScoringCriterionToCompetition(1, 2));
@@ -265,7 +269,7 @@ class ManageScoringCriterionServiceTest {
 
     @Test
     void anArchivedCompetitionsCriteriaLinksDoNotChange() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(
+        when(competitionLookup.findForRoutingChange(1)).thenReturn(Optional.of(
             ScoringCompetition.builder().id(1).name("Final").archivedAt(java.time.Instant.now()).build()));
 
         assertThrows(StateConflictException.class, () -> service.addScoringCriterionToCompetition(1, 2));

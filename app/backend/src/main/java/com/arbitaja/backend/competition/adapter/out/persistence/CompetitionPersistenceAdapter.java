@@ -13,6 +13,7 @@ import com.arbitaja.backend.competition.core.domain.model.CompetitionUse;
 import com.arbitaja.backend.competition.core.domain.model.DeletedCompetition;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionCompetitorQueryPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
+import jakarta.persistence.EntityManager;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -37,6 +38,7 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     private final CompetitionCompetitorQueryPort competitionCompetitorQuery;
     private final CompetitionPersistenceMapper mapper;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     @Override
     public List<Competition> findAll() {
@@ -78,8 +80,28 @@ public class CompetitionPersistenceAdapter implements CompetitionRepositoryPort 
     }
 
     @Override
-    public Optional<Competition> findDeletedById(@NonNull Integer id) {
-        return competitionRepository.findByIdAndDeletedAtIsNotNull(id).map(mapper::toDomain);
+    public Optional<Competition> findForUpdate(@NonNull Integer id) {
+        return lockIncludingDeleted(id).filter(row -> row.getDeletedAt() == null).map(mapper::toDomain);
+    }
+
+    @Override
+    public Optional<Competition> findDeletedForUpdate(@NonNull Integer id) {
+        return lockIncludingDeleted(id).filter(row -> row.getDeletedAt() != null).map(mapper::toDomain);
+    }
+
+    private Optional<CompetitionJpaEntity> lockIncludingDeleted(Integer id) {
+        // A request may have read the entity before waiting for a competing write. Refresh only
+        // this row under the lock so both the decision and Hibernate's eventual update use its current state.
+        return competitionRepository.lockIncludingDeleted(id).map(lockedId -> {
+            CompetitionJpaEntity row = competitionRepository.getReferenceById(lockedId);
+            entityManager.refresh(row);
+            return row;
+        });
+    }
+
+    @Override
+    public Optional<String> lockDeletedForPurge(@NonNull Integer id, @NonNull Instant cutoff) {
+        return competitionRepository.lockDeletedForPurge(id, cutoff);
     }
 
     @Override

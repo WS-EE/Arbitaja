@@ -46,9 +46,10 @@ const resultsVersion = ref(0)
 // VIEW_UNPUBLISHED_RESULTS (docs/admin/running-a-competition.md), so only offer the details when they will load.
 // Both are checked in this competition: a judge's role counts only here, and a competitor never sees
 // unpublished results of their own competition.
+const canSeeResults = computed(() => userStore.hasPrivilege('VIEW_SCORING_RESULTS', competitionId.value))
+const canSeeUnpublished = computed(() => userStore.hasPrivilege('VIEW_UNPUBLISHED_RESULTS', competitionId.value))
 const showCriteriaDetails = computed(() =>
-    userStore.hasPrivilege('VIEW_SCORING_RESULTS', competitionId.value) &&
-    (competition.value.publish_scores === true || userStore.hasPrivilege('VIEW_UNPUBLISHED_RESULTS', competitionId.value))
+    canSeeResults.value && (competition.value.publish_scores === true || canSeeUnpublished.value)
 )
 
 // Competition times come from the API in UTC; show them in the viewer's time zone.
@@ -59,11 +60,10 @@ const canSeeHistory = computed(() => userStore.hasPrivilege('VIEW_SCORING_HISTOR
 const canSeeChecks = computed(() => userStore.hasPrivilege('VIEW_SCORING_CHECKS', competitionId.value))
 // '' shows no tab; the tab buttons open and close them.
 const tab = ref<'' | 'history' | 'checks'>('')
-// Auto refresh alerts once per failing streak; another competition starts afresh.
-let lastCompetitionFailed = false
-watch(competitionId, () => {
+// Either pane can hold data from the other permission (check output in history,
+// recorded scores in Checks). Unmount it and discard its in-flight loads on a switch.
+watch([competitionId, canSeeHistory, canSeeChecks], () => {
     tab.value = ''
-    lastCompetitionFailed = false
 })
 
 // A score, a correction, a delete or a release changes the results: reload them.
@@ -71,6 +71,7 @@ const onScoresChanged = () => { getResults() }
 
 // Auto refresh reloads the competition too: publishing or archiving elsewhere changes which score buttons apply.
 let competitionRequest = 0
+let lastCompetitionFailed = false
 const getCompetition = async () => {
     const request = ++competitionRequest
     const response = await apiClient.competitions.details(competitionId.value)
@@ -112,14 +113,18 @@ const getResults = async () => {
     resultsVersion.value++
 }
 
-const load = async () => {
+// Published and unpublished dashboards can return different data for the same competition.
+watch([competitionId, canSeeResults, canSeeUnpublished], async (_, __, onCleanup) => {
+    let current = true
+    onCleanup(() => { current = false })
     isLoading.value = true
+    // Drop the previous view's data even if the new requests fail.
+    results.value = []
+    competition.value = {} as CompetitionResponse
+    lastCompetitionFailed = lastResultsFailed = false
     await Promise.all([getCompetition(), getResults()])
-    isLoading.value = false
-}
-
-// Reload when navigating to another competition (the component is reused for the same route).
-watch(competitionId, load, { immediate: true })
+    if (current) isLoading.value = false
+}, { immediate: true })
 
 const refresh = () => Promise.all([getCompetition(), getResults()])
 useAutoRefresh(refresh, autoRefreshInterval, autoRefreshEnabled)
@@ -270,14 +275,14 @@ const tableFullscreen = useFullscreen(tableCard)
             </ul>
             <div class="pt-3">
                 <competitionScoreHistory
-                    v-if="tab === 'history'"
+                    v-if="canSeeHistory && tab === 'history'"
                     :competition-id="competitionId"
                     :competition="competition"
                     :refresh-key="resultsVersion"
                     @changed="onScoresChanged"
                 />
                 <competitionChecks
-                    v-if="tab === 'checks'"
+                    v-if="canSeeChecks && tab === 'checks'"
                     :competition-id="competitionId"
                     :competition="competition"
                     :refresh-key="resultsVersion"
