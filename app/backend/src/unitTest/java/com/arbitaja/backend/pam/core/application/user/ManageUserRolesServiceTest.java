@@ -4,6 +4,7 @@ import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRule
 import com.arbitaja.backend.pam.core.application.access.CurrentActor;
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.application.permission.EffectivePermissions;
+import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.enums.RoleScope;
 import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
@@ -37,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -60,6 +62,8 @@ class ManageUserRolesServiceTest {
     private CurrentActor currentActor;
     @Mock
     private AuditTrail auditTrail;
+    @Mock
+    private SeparationOfDuties separationOfDuties;
 
     private ManageUserRolesService service;
 
@@ -72,7 +76,7 @@ class ManageUserRolesServiceTest {
         service = new ManageUserRolesService(userRepository, roleRepository, userRoleRepository, permissionRepository,
             competitionScope, currentActor,
             new AccessAdministrationRules(permissionRepository, new EffectivePermissions(permissionRepository, competitionScope)),
-            auditTrail, new com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties(org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.sod.SodConstraintRepositoryPort.class), org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.role.UserRoleRepositoryPort.class), org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.role.RoleHierarchyRepositoryPort.class), org.mockito.Mockito.mock(com.arbitaja.backend.pam.core.port.out.session.SessionRolesPort.class)));
+            auditTrail, separationOfDuties);
     }
 
     @Test
@@ -87,7 +91,11 @@ class ManageUserRolesServiceTest {
 
         User result = service.overwriteUserRoles(5, List.of(Assignment.global(3)));
 
-        verify(userRoleRepository).assign(5, 3, null, 1);
+        var order = inOrder(separationOfDuties, permissionRepository, userRoleRepository);
+        order.verify(separationOfDuties).lockForAssignment();
+        order.verify(permissionRepository).findEffectiveKeysOfRole(3);
+        order.verify(userRoleRepository).assign(5, 3, null, 1);
+        order.verify(separationOfDuties).assertAssignmentsAllowed(5);
         ArgumentCaptor<AuditEvent.AuditEventBuilder> event = ArgumentCaptor.forClass(AuditEvent.AuditEventBuilder.class);
         verify(auditTrail).record(event.capture());
         assertEquals(AuditAction.ROLE_ASSIGNED, event.getValue().build().getAction());

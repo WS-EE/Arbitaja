@@ -9,6 +9,7 @@ import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentFilesPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentFilesPort.Area;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.BuiltinAgentRef;
+import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.ForgottenKey;
 import lombok.NonNull;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Component;
@@ -21,12 +22,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -47,6 +48,8 @@ public class BuiltinAgentMaintenance implements MaintainBuiltinAgentUseCase {
     /** A key is renewed only when the renewal would last at least this much longer. */
     static final Duration RENEWAL_GAIN = Duration.ofDays(1);
     private static final Object AFTER_COMMIT = new Object();
+    private static final String FORGOTTEN_AT = "# forgotten at ";
+    private static final String LEGACY_FORGOTTEN_UP_TO = "# forgotten up to ";
 
     private final BuiltinAgentProperties properties;
     private final BuiltinAgentRepositoryPort repository;
@@ -190,7 +193,7 @@ public class BuiltinAgentMaintenance implements MaintainBuiltinAgentUseCase {
             return;
         }
         AgentAccountPort.Key renewed = transaction.execute(status -> accounts.renew(ref.competitionId(),
-            ref.competitionName(), ref.agentId(), ref.userId(), ref.endTime()));
+            ref.competitionName(), ref.agentId(), ref.userId(), ref.endTime(), expiry.isEmpty()));
         writeKey(ref.competitionId(), renewed.secret());
         log.info("Built-in agent: new key for competition {} ({})", ref.competitionId(),
             expiry.isEmpty() ? "the key file was missing or not active" : "the key expires soon");
@@ -208,34 +211,48 @@ public class BuiltinAgentMaintenance implements MaintainBuiltinAgentUseCase {
         return "known_hosts-" + competitionId;
     }
 
-    /** A competition's forget list, once the agent has applied it (it copies the list to its state), can go. */
+    /** A new request can arrive before the previous acknowledgement is read. Prune each request separately. */
     private void pruneForgottenKeys() {
         repository.findAllForgottenKeys().stream()
-            .collect(Collectors.groupingBy(BuiltinAgentRepositoryPort.ForgottenKey::competitionId))
-            .forEach((competitionId, entries) -> {
-                if (forgetApplied(files, competitionId, entries)) {
-                    repository.deleteForgottenKeys(competitionId);
-                }
-            });
+            .collect(Collectors.groupingBy(ForgottenKey::competitionId))
+            .forEach((competitionId, entries) -> acknowledged(files, competitionId, entries)
+                .forEach(repository::deleteForgottenKey));
     }
 
-    /**
-     * The forget file of a competition: a line with the latest time an entry was added (so forgetting the same
-     * key again changes the file and the agent applies it again), then {@code <host name> <fingerprint>} lines.
-     */
-    static byte[] forgetContent(List<BuiltinAgentRepositoryPort.ForgottenKey> entries) {
-        Instant latest = entries.stream().map(BuiltinAgentRepositoryPort.ForgottenKey::forgottenAt)
-            .filter(Objects::nonNull).max(Instant::compareTo).orElse(Instant.EPOCH);
-        StringBuilder out = new StringBuilder("# forgotten up to ").append(latest).append('\n');
-        entries.forEach(entry -> out.append(entry.hostName()).append(' ').append(entry.fingerprint()).append('\n'));
+    /** Each request has its own timestamp. Older agents still recognise the two-column key lines. */
+    static byte[] forgetContent(List<ForgottenKey> entries) {
+        StringBuilder out = new StringBuilder();
+        entries.forEach(entry -> out.append(FORGOTTEN_AT).append(entry.forgottenAt()).append('\n')
+            .append(entry.hostName()).append(' ').append(entry.fingerprint()).append('\n'));
         return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /** Whether the agent has applied exactly this forget list (its {@code forget-applied-<competition id>}). */
-    static boolean forgetApplied(BuiltinAgentFilesPort files, Integer competitionId,
-                                 List<BuiltinAgentRepositoryPort.ForgottenKey> entries) {
-        return files.read(Area.STATE, "forget-applied-" + competitionId)
-            .map(applied -> Arrays.equals(applied, forgetContent(entries))).orElse(false);
+    static Set<ForgottenKey> acknowledged(BuiltinAgentFilesPort files, Integer competitionId, List<ForgottenKey> entries) {
+        String applied = files.read(Area.STATE, "forget-applied-" + competitionId)
+            .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).orElse("");
+        // Before per-key timestamps the first comment gave the latest request time for the whole list.
+        boolean legacy = applied.startsWith(LEGACY_FORGOTTEN_UP_TO);
+        String prefix = legacy ? LEGACY_FORGOTTEN_UP_TO : FORGOTTEN_AT;
+        Map<String, Instant> times = new HashMap<>();
+        Instant at = null;
+        for (String line : applied.split("\n")) {
+            if (line.startsWith(prefix)) {
+                try {
+                    at = Instant.parse(line.substring(prefix.length()));
+                } catch (DateTimeParseException e) {
+                    at = null;
+                }
+            } else if (at != null) {
+                times.put(line, at);
+                if (!legacy) {
+                    at = null;
+                }
+            }
+        }
+        return entries.stream().filter(entry -> {
+            Instant time = times.get(entry.hostName() + " " + entry.fingerprint());
+            return time != null && (legacy ? !entry.forgottenAt().isAfter(time) : entry.forgottenAt().equals(time));
+        }).collect(Collectors.toSet());
     }
 
     /** Writes the configuration, the host key and forget files, and removes files nothing refers to. */
@@ -268,7 +285,7 @@ public class BuiltinAgentMaintenance implements MaintainBuiltinAgentUseCase {
         replaceAll(Area.TRUSTED, trusted, BuiltinAgentMaintenance::hostKeysFile);
         Map<Integer, byte[]> forget = repository.findAllForgottenKeys().stream()
             .filter(k -> live.contains(k.competitionId()))
-            .collect(Collectors.groupingBy(BuiltinAgentRepositoryPort.ForgottenKey::competitionId))
+            .collect(Collectors.groupingBy(ForgottenKey::competitionId))
             .entrySet().stream()
             .collect(Collectors.toMap(Map.Entry::getKey, e -> forgetContent(e.getValue())));
         replaceAllBytes(Area.FORGET, forget, String::valueOf);

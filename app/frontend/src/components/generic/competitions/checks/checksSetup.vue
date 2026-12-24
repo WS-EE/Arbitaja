@@ -29,6 +29,7 @@ const hosts = ref<TargetHostResponse[]>([])
 const scripts = ref<CheckScriptResponse[]>([])
 const checks = ref<ScoringCheckResponse[]>([])
 const agents = ref<ScoringAgentResponse[]>([])
+const agentsLoaded = ref(false)
 const criteria = ref<HistoryRefResponse[]>([])
 const variables = ref<CompetitorVariablesResponse[]>([])
 
@@ -41,7 +42,9 @@ const load = async () => {
     if (h.success) hosts.value = h.data
     if (s.success) scripts.value = s.data
     if (c.success) checks.value = c.data
-    if (a.success) agents.value = a.data
+    agentsLoaded.value = a.success
+    agents.value = a.success ? a.data : []
+    if (!a.success) showAlert("Couldn't load the agents.\n" + a.error.message, 'danger', 9000)
     // Linked criteria that aren't manual: a manual criterion can't have a check (the backend refuses it too).
     if (f.success) criteria.value = f.data.criteria.filter(criterion => criterion.active && !criterion.is_manual)
     if (v.success) {
@@ -121,6 +124,17 @@ const editCheck = (check: ScoringCheckResponse) => {
 const orUndefined = (value: number | '') => value === '' ? undefined : Number(value)
 const agentLabel = (check: ScoringCheckResponse) => check.agent_mode === 'agent' ? nameOf(agents.value, check.agent_id)
     : check.agent_mode === 'competition_default' ? "competition's default" : "competitor's default"
+// The built-in agent is never an implicit default (decision 0038).
+const noDefault = computed(() => agentsLoaded.value && !agents.value.some(agent => agent.is_default))
+const needsFallback = computed(() => !variables.value.length || variables.value.some(row => row.agent_id == null))
+const agentWarning = (mode: string) => {
+    if (!noDefault.value) return ''
+    if (mode === 'competition_default') return 'No default agent. This check will not run.'
+    if (mode === 'competitor_default' && needsFallback.value) {
+        return 'No default agent. This check will not run for competitors without their own agent.'
+    }
+    return ''
+}
 const saveCheck = async () => {
     const form = checkForm.value
     const payload: ScoringCheckRequest = {
@@ -248,7 +262,12 @@ const saveVariables = async (row: CompetitorVariablesResponse) => {
                         <td>{{ nameOf(scripts, check.script_id) }}</td>
                         <td>{{ check.transport }}<template v-if="check.target_host_id"> → {{ nameOf(hosts, check.target_host_id) }}</template></td>
                         <td>{{ check.match_rule }} <code v-if="check.expected_output">{{ check.expected_output }}</code></td>
-                        <td>{{ agentLabel(check) }}</td>
+                        <td>
+                            {{ agentLabel(check) }}
+                            <div v-if="agentWarning(check.agent_mode)" class="small text-warning-emphasis">
+                                {{ agentWarning(check.agent_mode) }}
+                            </div>
+                        </td>
                         <td class="text-end text-nowrap">
                             <button type="button" class="btn btn-sm btn-outline-secondary me-1" @click="editCheck(check)">Edit</button>
                             <button type="button" class="btn btn-sm btn-outline-danger" @click="removeCheck(check)">Delete</button>
@@ -317,6 +336,10 @@ const saveVariables = async (row: CompetitorVariablesResponse) => {
                 <div class="col-md-2">
                     <label class="form-label small mb-0">Add</label>
                     <button type="submit" class="btn btn-sm btn-primary w-100">{{ checkForm.id ? 'Save check' : 'Add check' }}</button>
+                </div>
+                <div v-if="agentWarning(checkForm.agent)" class="alert alert-warning small py-2" role="status">
+                    {{ agentWarning(checkForm.agent) }}
+                    Select an agent for this check. A user with access to the Agents tab can set a default there.
                 </div>
             </form>
 

@@ -1,3 +1,9 @@
+# Give nginx and Spring the same internal route. Keep all other backend settings out of nginx.
+x-backend-route: &backend-route
+  SERVER_PORT: ${SERVER_PORT:-8080}
+  SERVER_BASE_PATH: ${SERVER_BASE_PATH:-/}
+  API_DOCS_ENDPOINT: ${API_DOCS_ENDPOINT:-/api-docs}
+
 services:
   # Dev docker compose
   frontend-dev:
@@ -33,6 +39,7 @@ services:
     env_file:
       - ./.env
     environment:
+      <<: *backend-route
       # The built-in agent reaches the dev stack through the proxy (spec 0042).
       BUILTIN_AGENT_SERVER_URL: http://proxy/api/
       # Dev runs on plain http and needs the API docs for `npm run generate:api` (spec 0021).
@@ -51,8 +58,9 @@ services:
     profiles:
       - dev
     build:
-      context: docker-build/dev
-      dockerfile: dev-proxy.dockerfile
+      context: docker-build
+      dockerfile: dev/dev-proxy.dockerfile
+    environment: *backend-route
     ports:
       - 3000:80
     networks: [default, agent]
@@ -67,6 +75,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    environment: *backend-route
     build:
       context: .
       dockerfile: ./docker-build/prod/prod-frontend.dockerfile
@@ -90,6 +99,7 @@ services:
     build:
       context: backend/
       dockerfile: ../docker-build/prod/prod-backend.dockerfile
+    environment: *backend-route
     env_file:
       - ./.env
     volumes:
@@ -99,7 +109,7 @@ services:
       - agent-state:${BUILTIN_AGENT_DIR:-/run/arbitaja-agent}/state:ro
     # The frontend starts once the backend answers /health (spec 0037).
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${SERVER_PORT:-8080}/health"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null \"http://127.0.0.1:$${SERVER_PORT:-8080}$${SERVER_BASE_PATH%/}/health\""]
       interval: 10s
       timeout: 5s
       retries: 30
@@ -114,6 +124,8 @@ services:
     profiles:
       - agent
     restart: always
+    # Reap orphaned child processes when a local check times out.
+    init: true
     build:
       context: ./agent
       args:

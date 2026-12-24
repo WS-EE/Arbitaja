@@ -1,9 +1,4 @@
-# Dependency update pull requests (spec 0025). Security alerts and security updates are repository settings and are on.
-# Only the docker entry ignores versions: for maven, npm and gomod an ignore rule would also hold back
-# security updates, so the only one there is the TypeScript major below.
-# Pull requests go to devel, the integration branch. Patch and minor updates arrive as one pull
-# request per ecosystem; each major update comes alone, because it can need code changes.
-# How to review them: docs/contributing.md.
+# See docs/contributing.md for version updates and docs/security.md for security updates.
 version: 2
 updates:
   - package-ecosystem: maven
@@ -49,11 +44,9 @@ updates:
     groups:
       images-minor-and-patch:
         update-types: [minor, patch]
-    # Our versions (decisions/0021, 0034). Dependabot opens no security updates for images, so these rules
-    # hide no security fix: patches of the versions we run still arrive, and so do the next LTS or stable line.
     ignore:
-      # Java moves only to LTS majors: 25 now, 29 next (September 2027). Add 30-32 once on 29.
-      - dependency-name: eclipse-temurin
+      # For docker.io/library/eclipse-temurin, Dependabot keeps the library/ prefix.
+      - dependency-name: library/eclipse-temurin
         versions: ["~> 26.0", "~> 27.0", "~> 28.0"]
       # Node LTS lines are the even majors; odd majors never become LTS.
       - dependency-name: node

@@ -57,7 +57,13 @@ type loginResult struct {
 // then, because a stopped run says nothing about the competitor's work.
 func (e *Executor) Run(ctx context.Context, job Job) (api.Outcome, bool) {
 	out := api.Outcome{RunID: newRunID(), CheckID: job.Check.ID, CompetitorID: job.Target.CompetitorID, StartedAt: e.now()}
-	raw, err := e.execute(ctx, job)
+	var search *match.Search
+	var observe func([]byte)
+	if job.Check.MatchRule == "contains" {
+		search = match.NewSearch(job.Target.ExpectedOutput)
+		observe = search.Observe
+	}
+	raw, err := e.execute(ctx, job, observe)
 	if ctx.Err() != nil {
 		return out, false
 	}
@@ -77,7 +83,7 @@ func (e *Executor) Run(ctx context.Context, job Job) (api.Outcome, bool) {
 			stderr = note(stderr, missing)
 			break
 		}
-		passed, merr := match.Passes(job.Check.MatchRule, raw.ExitCode, string(raw.Stdout), job.Target.ExpectedOutput, job.Target.Pattern)
+		passed, merr := job.passes(raw, search)
 		switch {
 		case merr != nil:
 			out.Outcome = "error"
@@ -92,7 +98,17 @@ func (e *Executor) Run(ctx context.Context, job Job) (api.Outcome, bool) {
 	return out, true
 }
 
-func (e *Executor) execute(ctx context.Context, job Job) (transport.Raw, error) {
+func (job Job) passes(raw transport.Raw, search *match.Search) (bool, error) {
+	if search != nil {
+		return search.Found(), nil
+	}
+	if raw.StdoutTruncated && job.Check.MatchRule != "exit_code" {
+		return false, fmt.Errorf("stdout exceeds %d bytes for the %s match rule", transport.MaxOutput, job.Check.MatchRule)
+	}
+	return match.Passes(job.Check.MatchRule, raw.ExitCode, string(raw.Stdout), job.Target.ExpectedOutput, job.Target.Pattern)
+}
+
+func (e *Executor) execute(ctx context.Context, job Job, observe func([]byte)) (transport.Raw, error) {
 	interpreter := job.Script.Interpreter
 	if !script.Known(interpreter) {
 		return transport.Raw{}, fmt.Errorf("unknown interpreter %q", interpreter)
@@ -117,7 +133,7 @@ func (e *Executor) execute(ctx context.Context, job Job) (transport.Raw, error) 
 		}
 		return local.Run(ctx, transport.LocalRun{
 			Interpreter: interpreter, Ext: ext, Before: before, Script: job.Script.Body,
-			Args: args, Env: env, Timeout: timeout(job.Check),
+			Args: args, Env: env, Timeout: timeout(job.Check), ObserveStdout: observe,
 		})
 	case "ssh":
 		if sshRunner == nil {
@@ -139,7 +155,7 @@ func (e *Executor) execute(ctx context.Context, job Job) (transport.Raw, error) 
 		}
 		return sshRunner.Run(ctx, transport.SSHRun{
 			Address: job.Target.Address, JumpAddress: job.Target.JumpAddress, Target: target, Jump: jump,
-			Command: remote.Command, Stdin: remote.Stdin, Timeout: timeout(job.Check),
+			Command: remote.Command, Stdin: remote.Stdin, Timeout: timeout(job.Check), ObserveStdout: observe,
 		})
 	}
 	return transport.Raw{}, fmt.Errorf("unknown transport %q", job.Check.Transport)
@@ -232,6 +248,10 @@ func note(stderr, message string) string {
 	line := "[arbitaja-agent] " + message
 	if stderr == "" {
 		return line
+	}
+	if len(stderr)+1+len(line) > ReportedOutput {
+		// Keep the diagnosis in the report even if the script filled stderr.
+		return line + "\n" + stderr
 	}
 	if !strings.HasSuffix(stderr, "\n") {
 		stderr += "\n"

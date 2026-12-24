@@ -163,10 +163,13 @@ public class CompetitionControllerV2 {
     @RequiresCompetitionPermission(CompetitionPermissionCode.MANAGE_COMPETITIONS)
     @Operation(summary = "Delete a competition",
         description = "Without scores it is removed at once. With scores it must be archived, needs "
-            + "DELETE_SCORING_RESULTS as well, and is only marked deleted until the purge.")
-    public ResponseEntity<GeneralMessageResponse> deleteCompetition(@PathVariable Integer id) {
+            + "DELETE_SCORING_RESULTS and the exact competition_name. It stays available for restoration until the purge.")
+    public ResponseEntity<GeneralMessageResponse> deleteCompetition(
+        @PathVariable Integer id,
+        @RequestParam(name = "competition_name", required = false) String competitionName
+    ) {
         log.info("Deleting competition id: {}", id);
-        manageCompetitionUseCase.deleteCompetition(id, currentUsername());
+        manageCompetitionUseCase.deleteCompetition(id, competitionName, currentUsername());
         return ResponseEntity.ok(new GeneralMessageResponse("Competition deleted successfully"));
     }
 

@@ -61,13 +61,14 @@ public class PermissionPersistenceAdapter implements PermissionRepositoryPort {
 
     @Override
     public Set<String> findActivePermissionKeys(@NonNull Integer userId, Integer competitionId,
-                                                @NonNull Set<Integer> activeRoleIds) {
+                                                @NonNull Set<Integer> activeRoleIds, @NonNull Set<Integer> blockedJuniors) {
         if (activeRoleIds.isEmpty()) {
             return Set.of();
         }
-        String activeKey = new java.util.TreeSet<>(activeRoleIds).toString();
+        String activeKey = new java.util.TreeSet<>(activeRoleIds) + ":blocked" + new java.util.TreeSet<>(blockedJuniors);
         return requestCache.get(userId, competitionId + ":active" + activeKey,
-            () -> new HashSet<>(permissionJpaRepository.findActivePermissionKeys(userId, competitionId, activeRoleIds)));
+            () -> new HashSet<>(permissionJpaRepository.findActivePermissionKeys(userId, competitionId, activeRoleIds,
+                NativeValues.intArray(blockedJuniors))));
     }
 
     @Override

@@ -14,6 +14,19 @@ class StartupSafetyChecksTest {
     private static final String GOOD_KEY = "k".repeat(StartupSafetyChecks.MIN_REMEMBER_ME_KEY_LENGTH);
 
     @ParameterizedTest
+    @ValueSource(strings = {"", "/", "relative", "/docs/", "/docs//json", "/./docs", "/a/..", "/a/../b",
+        "/**", "/openapi,/v2/user", "/v2/user", "/api/health", "/swagger", "/swagger-ui/index.html", "/logout"})
+    void docsCannotExposeOtherRoutes(String path) {
+        assertThrows(UnsafeConfigurationException.class, () -> StartupSafetyChecks.assertApiDocsPathSafe(path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api-docs", "/openapi", "/specs/v1.2/api_docs~test"})
+    void acceptsLiteralDocsPaths(String path) {
+        StartupSafetyChecks.assertApiDocsPathSafe(path);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "  ", "somesecret", "ChangeMeToARandomSecret", "short-but-random-31-characters!"})
     void productionRefusesAMissingKnownOrShortRememberMeKey(String key) {
         UnsafeConfigurationException ex = assertThrows(UnsafeConfigurationException.class,

@@ -12,5 +12,11 @@ public interface ScoringCompetitionLookupPort {
 
     Optional<ScoringCompetition> findById(@NonNull Integer competitionId);
 
+    /** Read current state after score locks. Keep competition and agent routing changes out until commit. */
+    Optional<ScoringCompetition> findForScoring(@NonNull Integer competitionId);
+
+    /** Exclude other routing changes and new agent assignments or reports until commit. */
+    Optional<ScoringCompetition> findForRoutingChange(@NonNull Integer competitionId);
+
     boolean existsById(@NonNull Integer competitionId);
 }

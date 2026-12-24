@@ -16,6 +16,7 @@ RUN test -n "$VITE_APP_BASE_URL" && test -n "$VITE_APP_API_ENDPOINT" \
 # production stage
 FROM nginx:1.30.9-alpine AS production-stage
 COPY --from=build-stage /app/dist /usr/share/nginx/html
-COPY ./docker-build/prod/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 docker-build/19-backend.envsh /docker-entrypoint.d/
+COPY docker-build/prod/nginx.conf /etc/nginx/templates/default.conf.template
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

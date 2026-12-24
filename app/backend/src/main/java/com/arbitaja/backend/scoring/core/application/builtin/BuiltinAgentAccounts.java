@@ -69,10 +69,10 @@ class BuiltinAgentAccounts {
         return new Created(saved, account.key().secret());
     }
 
-    /** A new key; the old one stops when the agent first uses the new one, as for any agent. */
+    /** Keep a working file's key active until the agent first uses the new one. */
     AgentAccountPort.Key renew(@NonNull Integer competitionId, @NonNull String competitionName, @NonNull Integer agentId,
-                               @NonNull Integer userId, @NonNull Instant endTime) {
-        AgentAccountPort.Key key = accounts.renewBuiltinKey(userId, competitionId, keyExpiry(endTime));
+                               @NonNull Integer userId, @NonNull Instant endTime, boolean recoverMissingKey) {
+        AgentAccountPort.Key key = accounts.renewBuiltinKey(userId, competitionId, keyExpiry(endTime), recoverMissingKey);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("competition_name", competitionName);
         details.put("agent_id", agentId);

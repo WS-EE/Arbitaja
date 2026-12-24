@@ -11,7 +11,7 @@ Each GitHub release carries the Linux and Windows (amd64) binaries of the same v
 
 ```bash
 docker build -t arbitaja-agent .
-docker run --rm -e ARBITAJA_AGENT_KEY=arb_... -v /etc/arbitaja-agent:/etc/arbitaja-agent:ro \
+docker run --rm --init -e ARBITAJA_AGENT_KEY=arb_... -v /etc/arbitaja-agent:/etc/arbitaja-agent:ro \
   -v arbitaja-agent-state:/var/lib/arbitaja-agent arbitaja-agent
 ```
 

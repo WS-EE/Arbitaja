@@ -29,4 +29,13 @@ class OutcomeTest {
         assertEquals(2048, cut.length());
         assertEquals("short", CheckRun.cut("short"));
     }
+
+    @Test
+    void outputReplacesNulBeforeEnforcingTheUtf8Limit() {
+        assertNull(CheckRun.cut(null));
+        assertEquals("a\uFFFDb\uFFFD", CheckRun.cut("a\0b\0"));
+        String prefix = "x".repeat(4093);
+        assertEquals(prefix + "\uFFFD", CheckRun.cut(prefix + "\0y"));
+        assertEquals(prefix + "y", CheckRun.cut(prefix + "y\0"));
+    }
 }

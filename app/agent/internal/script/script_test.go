@@ -36,13 +36,15 @@ func TestEnvWithoutTargetHostKeepsAnEmptyTarget(t *testing.T) {
 
 func TestSplitArgs(t *testing.T) {
 	cases := map[string][]string{
-		"":                          nil,
-		"a b  c":                    {"a", "b", "c"},
-		`--url 'http://x/?a=1&b=2'`: {"--url", "http://x/?a=1&b=2"},
-		`"two words" x`:             {"two words", "x"},
-		`"say \"hi\"" a\ b`:         {`say "hi"`, "a b"},
-		`'$HOME' "$HOME"`:           {"$HOME", "$HOME"},
-		`''`:                        {""},
+		"":                                       nil,
+		"a b  c":                                 {"a", "b", "c"},
+		`--url 'http://x/?a=1&b=2'`:              {"--url", "http://x/?a=1&b=2"},
+		`"two words" x`:                          {"two words", "x"},
+		`"C:\Program Files\Example" "D:\qa\new"`: {`C:\Program Files\Example`, `D:\qa\new`},
+		`"path\\" "say \"hi\""`:                  {`path\`, `say "hi"`},
+		`"say \"hi\"" a\ b`:                      {`say "hi"`, "a b"},
+		`'$HOME' "$HOME"`:                        {"$HOME", "$HOME"},
+		`''`:                                     {""},
 	}
 	for in, want := range cases {
 		got, err := SplitArgs(in)
@@ -256,6 +258,49 @@ func TestPowerShellRoundTrip(t *testing.T) {
 				t.Fatalf("got  %q\nwant %q", got, want)
 			}
 		})
+	}
+}
+
+func TestPowerShellEmptyVariablesUseTheSameCommand(t *testing.T) {
+	plain, err := ForSSH("pwsh", "exit 0", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, err := ForSSH("pwsh", "exit 7", Env("", 9, map[string]string{"team": ""}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.Command != plain.Command || len(empty.Command) >= 8191 {
+		t.Fatal("pwsh must use one fixed command that fits in cmd.exe")
+	}
+	if _, err := ForSSH("pwsh", "", []Var{{"bad name", ""}}, nil); err == nil {
+		t.Fatal("an empty value must not bypass variable name validation")
+	}
+}
+
+func TestPowerShellEmptyVariablesAndExitCode(t *testing.T) {
+	if _, err := exec.LookPath("pwsh"); err != nil {
+		t.Skip("pwsh isn't installed")
+	}
+	t.Setenv("ARB_VAR_TEAM", "previous")
+	body := "# " + strings.Repeat("x", 40000) + `
+if ($null -eq $env:ARB_VAR_TEAM -or $env:ARB_VAR_TEAM.Length -ne 0) { exit 1 }
+if ($null -eq $env:ARB_TARGET -or $env:ARB_TARGET.Length -ne 0) { exit 2 }
+if ($env:ARB_COMPETITOR_ID -ne '9') { exit 3 }
+[Console]::Write($args[0])
+[Console]::Error.Write('diagnostic')
+exit 7`
+	remote, err := ForSSH("pwsh", body, Env("", 9, map[string]string{"team": ""}), []string{"two words"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-c", remote.Command)
+	cmd.Stdin = bytes.NewReader(remote.Stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 7 || string(out) != "two words" || stderr.String() != "diagnostic" {
+		t.Fatalf("pwsh: %v, stdout %q, stderr %q", err, out, stderr.String())
 	}
 }
 

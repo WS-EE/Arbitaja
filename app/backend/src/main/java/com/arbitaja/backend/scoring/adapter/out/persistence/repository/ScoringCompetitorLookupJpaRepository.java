@@ -11,7 +11,7 @@ import java.util.Optional;
 
 public interface ScoringCompetitorLookupJpaRepository extends JpaRepository<ScoringCompetitorJpaEntity, Integer> {
 
-    @Query(value = """
+    String COMPETITION_PERSON = """
         SELECT p.competitor_id            AS id,
                p.alias                    AS alias,
                p.public_display_name_type AS publicDisplayNameType,
@@ -21,8 +21,14 @@ public interface ScoringCompetitorLookupJpaRepository extends JpaRepository<Scor
         FROM competition co
         JOIN competition_competitor_person p ON p.competition_id = co.id
         WHERE co.id = :competitionId AND co.deleted_at IS NULL
-    """, nativeQuery = true)
+    """;
+
+    @Query(value = COMPETITION_PERSON, nativeQuery = true)
     List<ScoringCompetitorProjection> findByCompetitionId(@Param("competitionId") Integer competitionId);
+
+    @Query(value = COMPETITION_PERSON + " AND p.competitor_id = :competitorId", nativeQuery = true)
+    Optional<ScoringCompetitorProjection> findInCompetition(@Param("competitionId") Integer competitionId,
+                                                            @Param("competitorId") Integer competitorId);
 
     @Query(value = """
         SELECT p.competitor_id            AS id,

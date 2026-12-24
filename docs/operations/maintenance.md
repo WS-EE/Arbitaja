@@ -1,6 +1,6 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` and `agent-config` volumes), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-16
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` and `agent-config` volumes), `db.changelog/**` (Liquibase), `common/config/SeedChangeLogCustomizer`, `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-24
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
@@ -37,15 +37,21 @@ The volume's name starts with the Compose project name (`app_` when run from `ap
 
 ## Upgrading
 
+The upgrade disables password login for registered scoring agents. It records each change as `USER_LOGIN_DISABLED` in the audit log. Personal keys on these accounts stop working. You can still revoke them. Agent keys and existing scores stay intact. Ordinary script accounts keep their settings.
+
 ```bash
 git pull
 docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
+If you use the [Server Built-in Agent](deployment.md#server-built-in-agent), include `--profile agent` with `--profile prod` in both commands. Compose must recreate the agent container to apply the new init setting.
+
 Image versions are pinned in `app/docker-build/` and `app/backend/pom.xml`, so `git pull` brings updated versions; the build fetches them. Build with `--no-cache` now and then to pick up a newer base image under the same tag.
 
-When the backend starts, **Liquibase** applies any new database changes automatically, and the changes can't be undone. **Take a backup before upgrading.** If the backend fails to start after an upgrade, read its log (below) before retrying. Liquibase stops at the first failing change and leaves the database as it was.
+**Take a backup before the upgrade.** At startup, Liquibase applies the new database changes in sequence. It stops at the first failure. Earlier changes can remain in the database. Read the backend log before you try again.
+
+A change to `ADMIN_USERNAME` after installation does not rename the administrator or change the initial role assignments. The production update for sample accounts runs only if the database received sample data. It disables password login for the sample accounts. The upgrade keeps accounts that were already disabled in that state.
 
 ## Moving from PostgreSQL 17 to 19
 
@@ -101,6 +107,7 @@ Deleting a competition that has scores, or deleting scores, doesn't remove them 
 
 Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend removes for good what was deleted more than `DELETED_DATA_RETENTION_DAYS` days ago (default 90, [configuration.md](configuration.md#optional-backend-settings)): the deleted score rows, and each deleted competition with its scores, checks, scoring agents and their accounts and keys, role assignments, and the competitors and criteria no other competition uses. Each competition is purged on its own, with its own audit log entry (`DELETED_DATA_PURGED`, naming it); then the unused competitors and criteria and the old deleted score rows go, with one more entry. A competition that can't be purged is logged at ERROR (`Could not purge deleted competition <id>`, with the cause) and changes nothing: it stays deleted and restorable, the others are purged, and the next day's run tries it again. A run that fails as a whole is logged and tried again the next day.
 
+- **Restoring during a purge.** Before removing a competition, the server locks it and checks its deletion date again. If you have already restored it, the purge skips it. If you deleted it again, the retention period starts from the new deletion.
 - **Backups keep deleted data.** A `pg_dump` taken before the purge still holds it; restoring that dump brings it back, and the next purge removes it again if it is still old enough.
 - **To remove something sooner**, lower `DELETED_DATA_RETENTION_DAYS` and restart the backend; the next daily run uses the new value. There is no button to purge at once.
 

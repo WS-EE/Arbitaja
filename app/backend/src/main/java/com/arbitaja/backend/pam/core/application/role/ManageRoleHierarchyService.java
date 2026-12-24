@@ -59,6 +59,7 @@ public class ManageRoleHierarchyService implements ManageRoleHierarchyUseCase {
         CurrentActor.Actor actor = currentActor.require();
         Role senior = requireRole(roleId);
 
+        hierarchyRepository.lockForEdit();
         Set<Integer> wanted = new LinkedHashSet<>(juniorRoleIds);
         List<RoleRef> current = hierarchyRepository.findJuniors(roleId);
         Set<Integer> currentIds = new LinkedHashSet<>();
@@ -74,6 +75,10 @@ public class ManageRoleHierarchyService implements ManageRoleHierarchyUseCase {
             }
         }
         List<RoleRef> toRemove = current.stream().filter(junior -> !wanted.contains(junior.id())).toList();
+
+        if (!toAdd.isEmpty()) {
+            separationOfDuties.assertCanInherit(roleId, toAdd.stream().map(Role::getId).toList());
+        }
 
         // Removals first, so the checks below see the hierarchy as it will be.
         for (RoleRef junior : toRemove) {
@@ -94,8 +99,7 @@ public class ManageRoleHierarchyService implements ManageRoleHierarchyUseCase {
             audit(AuditAction.ROLE_INHERITANCE_ADDED, senior, junior.getId(), junior.getName());
         }
         if (!toAdd.isEmpty()) {
-            // SSD counts authorized roles, so new juniors can break a static set for the senior's users.
-            separationOfDuties.assertStaticSetsHoldForUsersOf(roleId);
+            separationOfDuties.assertSetsHoldForUsersOf(roleId);
         }
         if (!toRemove.isEmpty()) {
             rules.assertNotLockedOut();

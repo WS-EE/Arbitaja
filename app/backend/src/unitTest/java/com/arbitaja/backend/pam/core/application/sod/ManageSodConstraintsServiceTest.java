@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -86,6 +87,9 @@ class ManageSodConstraintsServiceTest {
         SodException e = assertThrows(SodException.class,
             () -> service.create(new SodCommand("money", SodKind.DYNAMIC, 2, List.of(1, 2))));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        var edits = inOrder(hierarchyRepository);
+        edits.verify(hierarchyRepository).lockForEdit();
+        edits.verify(hierarchyRepository).findAllBelow(1);
     }
 
     @Test

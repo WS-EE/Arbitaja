@@ -59,13 +59,14 @@ type SSH struct {
 
 // SSHRun is one run on a target.
 type SSHRun struct {
-	Address     string // the target's address, as Arbitaja filled it in
-	JumpAddress string // empty when the target is reached directly
-	Target      SSHLogin
-	Jump        SSHLogin
-	Command     string // a fixed command line
-	Stdin       []byte
-	Timeout     time.Duration
+	Address       string // the target's address, as Arbitaja filled it in
+	JumpAddress   string // empty when the target is reached directly
+	Target        SSHLogin
+	Jump          SSHLogin
+	Command       string // a fixed command line
+	Stdin         []byte
+	ObserveStdout func([]byte)
+	Timeout       time.Duration
 }
 
 // Run connects (through the jump host if there is one), runs the command and waits for it, at most
@@ -87,6 +88,7 @@ func (s *SSH) Run(ctx context.Context, run SSHRun) (Raw, error) {
 	}
 	defer session.Close()
 	var stdout, stderr limitedBuffer
+	stdout.observe = run.ObserveStdout
 	session.Stdin = bytes.NewReader(run.Stdin)
 	session.Stdout = &stdout
 	session.Stderr = &stderr
@@ -113,9 +115,11 @@ func (s *SSH) Run(ctx context.Context, run SSHRun) (Raw, error) {
 		_ = session.Signal(ssh.SIGKILL)
 		_ = session.Close()
 		closeAll()
-		return Raw{TimedOut: true, Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Duration: time.Since(started), ExitCode: -1}, nil
+		raw := output(&stdout, &stderr, started)
+		raw.TimedOut, raw.ExitCode = true, -1
+		return raw, nil
 	}
-	raw := Raw{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Duration: time.Since(started)}
+	raw := output(&stdout, &stderr, started)
 	var exitErr *ssh.ExitError
 	var missing *ssh.ExitMissingError
 	switch {

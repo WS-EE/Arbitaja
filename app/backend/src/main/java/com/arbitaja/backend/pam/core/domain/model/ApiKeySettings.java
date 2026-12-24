@@ -1,5 +1,7 @@
 package com.arbitaja.backend.pam.core.domain.model;
 
+import com.arbitaja.backend.pam.core.domain.exception.ApiKeyException;
+
 /**
  * The four {@code API_KEY_*} settings (spec 0005, "Key settings"). They apply when a key is
  * created; lowering a limit later doesn't change existing keys.
@@ -18,6 +20,12 @@ public record ApiKeySettings(
         if (defaultLifetimeDays > maxLifetimeDays) {
             throw new IllegalArgumentException("API_KEY_DEFAULT_LIFETIME_DAYS (" + defaultLifetimeDays
                 + ") must not be longer than API_KEY_MAX_LIFETIME_DAYS (" + maxLifetimeDays + ")");
+        }
+    }
+
+    public void assertCanAddKey(String username, long activeKeys) {
+        if (activeKeys >= maxActivePerUser) {
+            throw ApiKeyException.tooManyActiveKeys(username, maxActivePerUser);
         }
     }
 

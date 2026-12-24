@@ -1,7 +1,6 @@
 package com.arbitaja.backend.competition.core.application.purge;
 
 import com.arbitaja.backend.competition.core.domain.enums.CompetitionAuditAction;
-import com.arbitaja.backend.competition.core.domain.model.Competition;
 import com.arbitaja.backend.competition.core.port.out.audit.CompetitionAuditPort;
 import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.competitor.CompetitorRepositoryPort;
@@ -18,6 +17,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The purge's steps, each in its own transaction (spec 0041): a step that fails rolls back only itself, so one
@@ -52,9 +52,15 @@ public class PurgeDeletedDataSteps {
      * own {@code DELETED_DATA_PURGED} event commits with it.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public PurgedCompetition purgeCompetition(@NonNull Integer competitionId, int retentionDays) {
-        String name = competitionRepository.findDeletedById(competitionId).map(Competition::getName)
-            .orElse("#" + competitionId);
+    public Optional<PurgedCompetition> purgeCompetition(@NonNull Integer competitionId, @NonNull Instant cutoff,
+                                                         int retentionDays) {
+        // The candidate scan ran in a different transaction. A restore (even followed by a fresh
+        // deletion) cancels this purge. Lock and recheck before removing any scoring or access data.
+        Optional<String> due = competitionRepository.lockDeletedForPurge(competitionId, cutoff);
+        if (due.isEmpty()) {
+            return Optional.empty();
+        }
+        String name = due.orElseThrow();
         ScoringDataPurgePort.PurgedScoring scoring = scoringPurge.purgeCompetition(competitionId);
         accessPurge.purgeCompetition(competitionId, scoring.agentUserIds());
         List<Integer> competitors = competitionRepository.purge(competitionId);
@@ -65,7 +71,7 @@ public class PurgeDeletedDataSteps {
         details.put("score_count", scoring.scores());
         details.put("retention_days", retentionDays);
         audit.record(CompetitionAuditAction.DELETED_DATA_PURGED, null, details);
-        return new PurgedCompetition(name, scoring.scores(), competitors, scoring.criterionIds());
+        return Optional.of(new PurgedCompetition(name, scoring.scores(), competitors, scoring.criterionIds()));
     }
 
     /**

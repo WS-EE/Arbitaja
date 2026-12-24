@@ -21,6 +21,9 @@ public interface CompetitionRepositoryPort {
 
     Optional<Competition> findById(@NonNull Integer id);
 
+    /** Lock through commit and read the current state before any change, including membership changes. */
+    Optional<Competition> findForUpdate(@NonNull Integer id);
+
     Optional<Competition> findByName(@NonNull String name);
 
     boolean existsByName(@NonNull String name);
@@ -44,7 +47,11 @@ public interface CompetitionRepositoryPort {
     /** When the deleted competition with this name was deleted, if one holds it: its name stays taken. */
     Optional<Instant> findDeletionOfName(@NonNull String name);
 
-    Optional<Competition> findDeletedById(@NonNull Integer id);
+    /** Lock through commit before restoring a deleted competition. */
+    Optional<Competition> findDeletedForUpdate(@NonNull Integer id);
+
+    /** Lock only if still due for the purge and return the name for its audit event. */
+    Optional<String> lockDeletedForPurge(@NonNull Integer id, @NonNull Instant cutoff);
 
     Page<DeletedCompetition> findDeleted(Pageable pageable);
 

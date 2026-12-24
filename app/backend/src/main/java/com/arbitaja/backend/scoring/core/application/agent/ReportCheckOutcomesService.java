@@ -68,8 +68,15 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
         if (outcomes.size() > MAX_BATCH) {
             throw new ValidationException("outcomes: at most " + MAX_BATCH + " in one request");
         }
-        AgentRequests.Authorized authorized = agentRequests.authorize(request);
-        Batch batch = load(authorized, outcomes);
+        agentRequests.authorize(request);
+        Map<Integer, Integer> criteria = setup.findCheckCriteria(request.competitionId());
+        scoreLocks.lockAll(request.competitionId(), outcomes.stream()
+            .filter(outcome -> outcome.competitorId() != null && outcome.checkId() != null
+                && criteria.containsKey(outcome.checkId()))
+            .map(outcome -> new ScoreLockPort.ScoreKey(outcome.competitorId(), criteria.get(outcome.checkId())))
+            .toList());
+        AgentRequests.Authorized authorized = agentRequests.lockAssignment(request);
+        Batch batch = load(request.competitionId(), criteria, outcomes);
         List<Result> results = new ArrayList<>(outcomes.size());
         for (ReportedOutcome outcome : outcomes) {
             results.add(handle(authorized, batch, outcome));
@@ -78,8 +85,7 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
     }
 
     /** What the batch is checked against, by key; runs and scores are updated as the batch goes. */
-    private record Batch(Optional<ScoringCompetition.AgentScoringRefusal> refusal,
-                         Map<Integer, ScoringCheck> checks,
+    private record Batch(Map<Integer, ScoringCheck> checks,
                          Map<Integer, Integer> competitorAgents,
                          Map<Integer, ScoringCriterion> criteria,
                          Set<UUID> storedRunIds,
@@ -88,20 +94,15 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
                          Map<List<Integer>, Double> currentPoints) {
     }
 
-    private Batch load(AgentRequests.Authorized authorized, List<ReportedOutcome> outcomes) {
-        Integer competitionId = authorized.competition().getId();
+    private Batch load(Integer competitionId, Map<Integer, Integer> lockedCriteria, List<ReportedOutcome> outcomes) {
         Map<Integer, ScoringCheck> checks = new HashMap<>();
-        setup.findChecks(competitionId).forEach(check -> checks.put(check.getId(), check));
+        // Use the current routes. A check created while waiting has no score lock in this batch.
+        setup.findChecks(competitionId).stream()
+            .filter(check -> check.getCriterionId().equals(lockedCriteria.get(check.getId())))
+            .forEach(check -> checks.put(check.getId(), check));
         Map<Integer, Integer> competitorAgents = new HashMap<>();
         setup.findMemberships(competitionId)
             .forEach(membership -> competitorAgents.put(membership.competitorId(), membership.agentId()));
-        // The holds and current scores are read only after the locks, so a person's score that was being
-        // recorded is committed and seen (spec 0040).
-        scoreLocks.lockAll(competitionId, outcomes.stream()
-            .filter(outcome -> outcome.competitorId() != null && checks.containsKey(outcome.checkId()))
-            .map(outcome -> new ScoreLockPort.ScoreKey(outcome.competitorId(),
-                checks.get(outcome.checkId()).getCriterionId()))
-            .toList());
         Set<UUID> runIds = outcomes.stream().map(ReportedOutcome::runId).filter(Objects::nonNull)
             .collect(Collectors.toSet());
         Map<List<Integer>, Instant> runStarts = new HashMap<>();
@@ -113,7 +114,7 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
         Map<List<Integer>, Double> currentPoints = new HashMap<>();
         history.findCurrentInCompetition(competitionId).forEach(entry -> currentPoints.put(
             List.of(entry.getCompetitorId(), entry.getScoringCriterionId()), entry.getPointsGiven()));
-        return new Batch(authorized.competition().agentScoringRefusal(authorized.now()), checks, competitorAgents,
+        return new Batch(checks, competitorAgents,
             rules.checkableCriteria(competitionId), new HashSet<>(runs.findExistingRunIds(runIds)), runStarts,
             openHolds, currentPoints);
     }
@@ -151,8 +152,9 @@ public class ReportCheckOutcomesService implements ReportCheckOutcomesUseCase {
         if (!batch.competitorAgents().containsKey(reported.competitorId())) {
             return refused(reported, "Competitor " + reported.competitorId() + " is not in this competition");
         }
-        if (batch.refusal().isPresent()) {
-            return refused(reported, batch.refusal().get().message());
+        Optional<ScoringCompetition.AgentScoringRefusal> refusal = competition.agentScoringRefusal(now);
+        if (refusal.isPresent()) {
+            return refused(reported, refusal.get().message());
         }
 
         if (batch.storedRunIds().contains(reported.runId())) {

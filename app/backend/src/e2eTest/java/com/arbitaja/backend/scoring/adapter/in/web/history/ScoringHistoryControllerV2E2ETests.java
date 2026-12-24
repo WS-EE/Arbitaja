@@ -24,6 +24,9 @@ class ScoringHistoryControllerV2E2ETests extends ScoringWebE2EBase {
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     private static final String API_KEY_HEADER = "X-API-KEY";
     private String apiKey;
     private int competitionId;
@@ -132,6 +135,9 @@ class ScoringHistoryControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     void recordScoreWhilePublishedReturnsConflict() throws Exception {
         Integer criterionId = createCriterionLinkedToCompetition(competitionId, 50.0);
+        // Criterion creation now reads the competition. Discard its cached state before the JDBC update.
+        entityManager.flush();
+        entityManager.clear();
         jdbc.update("UPDATE competition SET publish_scores = true WHERE id = ?", competitionId);
         String name = jdbc.queryForObject("SELECT name FROM competition WHERE id = ?", String.class, competitionId);
 
@@ -152,6 +158,9 @@ class ScoringHistoryControllerV2E2ETests extends ScoringWebE2EBase {
     @Test
     void recordScoreInArchivedCompetitionKeepsArchivedMessage() throws Exception {
         Integer criterionId = createCriterionLinkedToCompetition(competitionId, 50.0);
+        // Criterion creation now reads the competition. Discard its cached state before the JDBC update.
+        entityManager.flush();
+        entityManager.clear();
         jdbc.update("UPDATE competition SET publish_scores = true, archived_at = now() WHERE id = ?", competitionId);
 
         mockMvc.perform(post("/v2/scoring/history")

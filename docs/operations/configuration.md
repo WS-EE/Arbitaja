@@ -1,8 +1,10 @@
 # Configuration
 
-Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `common/config/StartupSafetyChecks`, `pam/adapter/config/ApiKeySettingsConfig`, `*/adapter/config/*DeletedDataConfig`, `scoring/adapter/config/BuiltinAgentSettingsConfig` · Checked against code: 2026-12-16
+Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `common/config/StartupSafetyChecks`, `common/config/SeedChangeLogCustomizer`, `pam/adapter/config/ApiKeySettingsConfig`, `*/adapter/config/*DeletedDataConfig`, `scoring/adapter/config/BuiltinAgentSettingsConfig` · Checked against code: 2026-12-24
 
-All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.env` and edit it. Docker Compose passes the file to the backend and the database. The frontend build reads the `VITE_*` values at build time. `app/.env` is gitignored; never commit it.
+Copy `app/.env-example` to **`app/.env`** and edit it. Docker Compose passes the file to the backend and the database. Git ignores this file. Never commit it.
+
+The development frontend image copies `app/.env`. The production build receives only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` as build arguments. It writes these two values to a separate `.env` file for Vite. Rebuild the frontend after you change either value.
 
 ## Required settings (in `.env-example`)
 
@@ -25,7 +27,7 @@ Notes:
   - `ADMIN_PASSWORD` is shorter than 12 characters or a default (`admin`, `arbitaja`), checked only on the first start, while the admin doesn't exist yet
 
   So the example `.env` doesn't start in production until you change both.
-- **The admin account is created only once.** `ADMIN_USERNAME` and `ADMIN_PASSWORD` are used when the database is first created. Changing them later does nothing (and no longer stops the backend); change the password in the app instead.
+- **The server creates the first administrator only once.** A change to `ADMIN_USERNAME` or `ADMIN_PASSWORD` after installation has no effect on that account. Change the password in the application. On a new production installation, the administrator can use a sample account name. In development and tests, use a different name for each account.
 - **`POSTGRES_USERNAME`.** The database container creates its superuser from `POSTGRES_USER`, which the `.env` file doesn't set, so the superuser is always `postgres`. Setting `POSTGRES_USERNAME` to anything else makes the backend log in as a user that doesn't exist. To use another name, also add `POSTGRES_USER=<same name>` to `.env` before the first start.
 - **`API_KEY` is gone.** Scripts record scores with personal API keys that users create in the app ([../app/add_history.md](../app/add_history.md)). If an old `.env` still sets `API_KEY`, the backend logs a warning at start-up and ignores it; remove the line.
 - **Old `.env` files.** If an old file has `VITE_APP_API_ENDPOINT=api/v1/`, every request fails and the app hangs on "Loading backend". Change it to `api/` and rebuild the frontend.
@@ -36,9 +38,9 @@ These have defaults in `application.yaml`. Add them to `.env` only to change the
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
-| `SERVER_PORT` | `8080` | backend port inside its container |
-| `SERVER_BASE_PATH` | `/` | backend context path |
-| `API_DOCS_ENDPOINT` | `/api-docs` | path of the OpenAPI JSON |
+| `SERVER_PORT` | `8080` | Internal port of the backend. The public port stays the same. |
+| `SERVER_BASE_PATH` | `/` | Internal path of the backend. Use `/` or a path such as `/arbitaja`. Start the path with a slash. Use letters, digits, periods, hyphens, underscores or tildes in each part. Keep the public API prefix `api/`. |
+| `API_DOCS_ENDPOINT` | `/api-docs` | Path of the OpenAPI JSON in development, for example `/openapi` or `/specs/openapi`. Use a separate path with the same characters as `SERVER_BASE_PATH`. Omit the final slash. Use the same value for `npm run generate:api`. |
 | `API_DOCS_ENABLED` | `false` | serve Swagger UI and the OpenAPI JSON. The dev profile sets `true` (needed for `npm run generate:api`); keep it off in production. |
 | `SESSION_COOKIE_SECURE` | `true` | mark the session and remember-me cookies `Secure`, so browsers send them only over HTTPS. Set `false` only when the app is served over plain HTTP (the dev profile does; see [deployment.md](deployment.md#ssl-reverse-proxy)), or nobody can stay logged in. |
 | `APP_ENVIRONMENT` | `production` | `production`, `dev` or `test`; anything else stops the backend. `dev` and `test` turn off the startup checks above (a missing remember-me key becomes a random one) and add the sample data: the `competitor` and `noRolesTestUser` accounts, a school, a competition and criteria. The dev profile, `dev.env` and the E2E tests set it; **leave it unset on a real server.** |

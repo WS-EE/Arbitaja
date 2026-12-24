@@ -1,6 +1,7 @@
 package com.arbitaja.backend.pam.core.application.user;
 
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
+import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.model.AuditEvent;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
@@ -44,12 +45,14 @@ public class CreateUserService implements CreateUserUseCase {
     private final UserRoleRepositoryPort userRoleRepository;
     private final PasswordEncoderPort passwordEncoder;
     private final AuditTrail auditTrail;
+    private final SeparationOfDuties separationOfDuties;
     private final Clock clock;
 
     @Override
     @Transactional
     public SignupUser signupUser(@NonNull SignupCommand command) {
         log.info("Processing signup for username: {}", command.getUsername());
+        Passwords.checkNewPassword(command.getPassword());
         Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
 
         PersonalData personalData = newPersonalData(command.getFullName(), command.getEmail(),
@@ -120,6 +123,7 @@ public class CreateUserService implements CreateUserUseCase {
     @Override
     public User createUser(@NonNull SignupCommand command) {
         log.info("Creating user with username: {}", command.getUsername());
+        Passwords.checkNewPassword(command.getPassword());
         Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
 
         PersonalData personalData = personalDataRepository.save(newPersonalData(command.getFullName(),
@@ -162,9 +166,11 @@ public class CreateUserService implements CreateUserUseCase {
 
     private User saveWithDefaultRole(User user) {
         User savedUser = userRepository.save(user);
+        separationOfDuties.lockForAssignment();
         Role userRole = roleRepository.findDefaultRole()
             .orElseThrow(() -> EntityNotFoundException.roleByName(DEFAULT_USER_ROLE));
         UserRole assignment = userRoleRepository.saveUserRole(UserRole.createNew(savedUser, userRole, clock.instant()));
+        separationOfDuties.assertAssignmentsAllowed(savedUser.getId());
         savedUser.addRole(assignment);
         return userRepository.save(savedUser);
     }

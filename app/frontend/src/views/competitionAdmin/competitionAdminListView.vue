@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatDateTime } from '@/utils/format'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { apiClient } from '@/services/api'
 import type { CompetitionResponse } from '@/services/api'
@@ -12,9 +12,8 @@ import SortHeader from '@/components/generic/table/SortHeader.vue'
 
 /**
  * The competitions whose admin page (spec 0030) the user may open, laid out like Admin → Competitions → All competitions
- * (adminCompetitionsView.vue). Admins are sent there by the route; this list is for users who hold
- * ACCESS_COMPETITION_ADMIN only through competition roles, so it loads those few competitions and searches,
- * filters and sorts them in the browser. No Add or Delete: both need global keys.
+ * (adminCompetitionsView.vue). The route sends panel users there. Other users can have global or scoped
+ * competition access. Load the permitted rows before applying search, status, sorting and paging.
  */
 const userStore = useUserStore()
 const competitions = ref<CompetitionResponse[]>([])
@@ -25,24 +24,40 @@ type SortField = 'id' | 'name' | 'start_time' | 'end_time'
 const sortField = ref<SortField>('id')
 const sortDir = ref<'asc' | 'desc'>('asc')
 
-const scopedIds = computed(() => Object.entries(userStore.competitionPermissions)
-    .filter(([, keys]) => keys.includes('ACCESS_COMPETITION_ADMIN'))
-    .map(([id]) => Number(id)))
-
-onMounted(async () => {
-    if ((userStore.permissions ?? []).includes('ACCESS_COMPETITION_ADMIN')) {
-        const response = await apiClient.competitions.list({ size: 100, sort: 'startTime,desc' })
-        if (!response.success) {
-            showAlert("Couldn't load the competitions.\n" + response.error.message, 'danger', 9000)
-        } else {
-            competitions.value = response.data.content.filter(c => userStore.hasPrivilege('ACCESS_COMPETITION_ADMIN', c.id))
+// Switching roles replaces the session keys. Discard any requests still in flight for the previous roles.
+watch([() => userStore.permissions, () => userStore.competitionPermissions], async ([, scoped], _, onCleanup) => {
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
+    competitions.value = []
+    isLoading.value = true
+    const canOpen = (id: number) => userStore.hasPrivilege('ACCESS_COMPETITION_ADMIN', id)
+    const failed = (message: string) => showAlert("Couldn't load the competitions.\n" + message, 'danger', 9000)
+    if (userStore.hasPrivilege('ACCESS_COMPETITION_ADMIN')) {
+        const rows: CompetitionResponse[] = []
+        for (let page = 0; ; page++) {
+            const response = await apiClient.competitions.list({ page, size: 100, sort: 'id,asc' })
+            if (cancelled) return
+            if (!response.success) {
+                failed(response.error.message)
+                break
+            }
+            rows.push(...response.data.content.filter(c => canOpen(c.id)))
+            if (page + 1 >= response.data.totalPages) {
+                competitions.value = rows
+                break
+            }
         }
     } else {
-        const responses = await Promise.all(scopedIds.value.map(id => apiClient.competitions.details(id)))
+        const ids = Object.keys(scoped).map(Number).filter(canOpen)
+        const responses = await Promise.all(ids.map(id => apiClient.competitions.details(id)))
+        if (cancelled) return
+        // A deleted competition keeps its assignments until the purge, but its details return 404.
+        const failure = responses.find(r => !r.success && r.error.status !== 404)
+        if (failure && !failure.success) failed(failure.error.message)
         competitions.value = responses.flatMap(r => (r.success ? [r.data] : []))
     }
     isLoading.value = false
-})
+}, { immediate: true })
 
 const statusOf = (c: CompetitionResponse) => {
     const now = Date.now()

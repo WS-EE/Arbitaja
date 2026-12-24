@@ -30,7 +30,7 @@ A rule that needs a reference fact links to the `docs/` page instead of copying 
 | `app.public-apis`, `SecurityConfig`, the permission aspects, cookies, CORS | `docs/security.md` |
 | `.env-example`, `application.yaml`, `dev.env` | `docs/operations/configuration.md` |
 | `docker-compose.yaml`, `docker-build/**`, `/health` | `docs/operations/deployment.md`, `docs/operations/maintenance.md` |
-| Liquibase schema changesets | `docs/database/database-erd.dbml` |
+| Liquibase schema changesets | `docs/database/README.md`, `docs/database/database-erd.dbml` |
 | error messages and status codes | `docs/troubleshooting.md` |
 | branches, commit style, test commands | `docs/contributing.md` |
 | anything people or scripts notice: a public API, a message or status code, a screen, a setting | `docs/release-notes.md` (Unreleased; **Breaking** when a script or habit stops working) |

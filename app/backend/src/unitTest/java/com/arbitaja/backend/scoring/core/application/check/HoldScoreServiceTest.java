@@ -91,12 +91,14 @@ class HoldScoreServiceTest {
             .startTime(Timestamp.from(END.minusSeconds(8 * 3600))).endTime(Timestamp.from(END))
             .publishScores(false).build();
         when(userLookup.findUserId("judge1")).thenReturn(Optional.of(20));
-        when(rules.competition(3)).thenAnswer(invocation -> competition);
+        when(rules.competitionForScoring(3)).thenAnswer(invocation -> competition);
         when(rules.linkedCriterion(3, 9)).thenReturn(criterion);
         when(setup.findCheckOfCriterion(3, 9)).thenReturn(Optional.of(check));
         when(history.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(holds.holdIfNotHeld(eq(3), eq(7), eq(9), eq(20), any()))
-            .thenReturn(ScoreHold.builder().id(11).heldByUsername("judge1").heldAt(NOW).build());
+            .thenReturn(true);
+        when(holds.findOpen(3, 7, 9)).thenReturn(Optional.of(
+            ScoreHold.builder().id(11).heldByUsername("judge1").heldAt(NOW).build()));
     }
 
     @Test
@@ -118,8 +120,9 @@ class HoldScoreServiceTest {
 
         service.setPoints(3, 7, 9, 1.5, runId, null, "judge1");
 
-        InOrder order = inOrder(scoreLocks, runs, history, holds);
+        InOrder order = inOrder(scoreLocks, rules, runs, history, holds);
         order.verify(scoreLocks).lock(3, 7, 9);
+        order.verify(rules).competitionForScoring(3);
         order.verify(runs).find(5, 7);
         order.verify(history).save(any());
         order.verify(holds).holdIfNotHeld(3, 7, 9, 20, NOW);
@@ -133,8 +136,9 @@ class HoldScoreServiceTest {
 
         service.release(3, 7, 9, "judge1");
 
-        InOrder order = inOrder(scoreLocks, holds, history);
+        InOrder order = inOrder(scoreLocks, rules, holds, history);
         order.verify(scoreLocks).lock(3, 7, 9);
+        order.verify(rules).competitionForScoring(3);
         order.verify(holds).findOpen(3, 7, 9);
         order.verify(history).save(any());
     }
@@ -185,6 +189,7 @@ class HoldScoreServiceTest {
 
     @Test
     void releaseWithoutAHoldIsNotFoundAndWhilePublishedIsAConflict() {
+        when(holds.findOpen(3, 7, 9)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> service.release(3, 7, 9, "judge1"));
         competition.setPublishScores(true);
         assertThrows(StateConflictException.class, () -> service.release(3, 7, 9, "judge1"));

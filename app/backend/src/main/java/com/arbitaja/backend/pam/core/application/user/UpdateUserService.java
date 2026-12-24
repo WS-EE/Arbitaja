@@ -60,9 +60,6 @@ public class UpdateUserService implements UpdateUserUseCase {
     private final DeletedDataRetention retention;
     private final Clock clock;
 
-    /** Spec 0016; checked when a password is set, not on existing ones. */
-    static final int MIN_PASSWORD_LENGTH = 8;
-
     @Override
     @Transactional
     public User updateUserProfile(@NonNull UpdateUserCommand command) {
@@ -74,6 +71,9 @@ public class UpdateUserService implements UpdateUserUseCase {
         boolean self = actor.id().equals(user.getId());
         if (!self) {
             assertMayManage(actor, user, "change");
+        }
+        if (Boolean.TRUE.equals(command.getLoginEnabled())) {
+            assertPasswordAllowed(user);
         }
         String oldEmail = user.getPersonalData() != null ? user.getPersonalData().getEmail() : null;
         boolean emailChanged = !sameEmail(oldEmail, command.getEmail());
@@ -176,7 +176,8 @@ public class UpdateUserService implements UpdateUserUseCase {
         } else {
             assertMayManage(actor, user, "reset the password of");
         }
-        assertStrongEnough(command.getNewPassword());
+        assertPasswordAllowed(user);
+        Passwords.checkNewPassword(command.getNewPassword());
 
         user.setSaltedPassword(passwordEncoder.encode(command.getNewPassword()));
         userRepository.save(user);
@@ -188,6 +189,12 @@ public class UpdateUserService implements UpdateUserUseCase {
             userSessions.endSessionsOf(user.getUsername());
         }
         log.info("Password changed successfully for user: {}", user.getUsername());
+    }
+
+    private void assertPasswordAllowed(User user) {
+        if (userRepository.findAgentOfAccount(user.getId()).isPresent()) {
+            throw EntityInUseException.agentCredentials();
+        }
     }
 
     /** Someone else's account: MANAGE_USERS, and every permission they hold (spec 0016). */
@@ -209,13 +216,6 @@ public class UpdateUserService implements UpdateUserUseCase {
 
     private boolean holdsManageUsers(CurrentActor.Actor actor) {
         return sessionPermissions.keysOf(actor.id(), null).contains(PermissionCode.MANAGE_USERS.name());
-    }
-
-    static void assertStrongEnough(String password) {
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException(
-                "The new password must be at least " + MIN_PASSWORD_LENGTH + " characters long");
-        }
     }
 
     @Override

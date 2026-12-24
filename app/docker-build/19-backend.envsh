@@ -1,0 +1,28 @@
+#!/bin/sh
+# The nginx image sources this file before it expands the configuration templates.
+export SERVER_PORT="${SERVER_PORT:-8080}"
+export SERVER_BASE_PATH="${SERVER_BASE_PATH%/}"
+export API_DOCS_ENDPOINT="${API_DOCS_ENDPOINT:-/api-docs}"
+export NGINX_ENVSUBST_FILTER='^(SERVER_PORT|SERVER_BASE_PATH|API_DOCS_ENDPOINT)$'
+
+# Only insert literal paths into nginx. Keep the docs separate from the API and Swagger UI.
+literal_path() {
+    case "$1" in
+        *[!A-Za-z0-9._~/-]*|*//*|*/../*|*/..|*/./*|*/.|*/) return 1 ;;
+        /*) return 0 ;;
+    esac
+    return 1
+}
+case "$SERVER_PORT" in
+    *[!0-9]*) echo "SERVER_PORT must be a number." >&2; exit 1 ;;
+esac
+if [ -n "$SERVER_BASE_PATH" ] && ! literal_path "$SERVER_BASE_PATH"; then
+    echo "Use a path such as / or /arbitaja for SERVER_BASE_PATH." >&2
+    exit 1
+fi
+case "$API_DOCS_ENDPOINT" in
+    /api|/api/*|/v2|/v2/*|/swagger|/swagger/*|/swagger-ui|/swagger-ui/*|/login-user|/logout|/health|/error|/50x.html) ;;
+    *) if literal_path "$API_DOCS_ENDPOINT"; then return 0; fi ;;
+esac
+echo "Use a separate path such as /api-docs or /openapi for API_DOCS_ENDPOINT." >&2
+exit 1

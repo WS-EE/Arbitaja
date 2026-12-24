@@ -66,6 +66,10 @@ public class EntityInUseException extends DomainException {
         return new EntityInUseException(agentAccount(username, agentName, competitionName) + " Rename the agent instead.");
     }
 
+    public static EntityInUseException agentCredentials() {
+        return new EntityInUseException("A scoring agent account can use only agent keys.");
+    }
+
     private static String agentAccount(String username, String agentName, String competitionName) {
         return "User '" + username + "' is the account of scoring agent '" + agentName + "' in competition '"
             + competitionName + "'.";

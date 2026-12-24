@@ -89,12 +89,12 @@ public interface BuiltinAgentRepositoryPort {
 
     List<ForgottenKey> findAllForgottenKeys();
 
-    /** Adds the entry, or moves its time to now if it is there, so the agent applies the list again. */
+    /** A second request for the same key must have a new timestamp. */
     void addForgottenKey(@NonNull Integer competitionId, @NonNull String hostName, @NonNull String fingerprint,
                          @NonNull Instant at, Integer userId);
 
-    /** Once the agent has applied a competition's forget list, its entries can go. */
-    void deleteForgottenKeys(@NonNull Integer competitionId);
+    /** Delete the acknowledged request only. A later request for the same key must survive. */
+    void deleteForgottenKey(@NonNull ForgottenKey request);
 
     /** Every built-in agent, live competitions and others. */
     List<BuiltinAgentRef> findBuiltinAgents();

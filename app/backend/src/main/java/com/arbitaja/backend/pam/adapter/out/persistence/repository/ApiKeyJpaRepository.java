@@ -18,6 +18,9 @@ public interface ApiKeyJpaRepository
 
     List<ApiKeyJpaEntity> findByUserIdOrderByCreatedAtDescIdDesc(Integer userId);
 
+    @Query(value = "SELECT id FROM \"user\" WHERE id = :userId FOR NO KEY UPDATE", nativeQuery = true)
+    Integer lockOwner(@Param("userId") Integer userId);
+
     @Query("SELECT COUNT(k) FROM ApiKeyJpaEntity k WHERE k.userId = :userId AND k.revokedAt IS NULL AND k.expiresAt > :now")
     long countActive(@Param("userId") Integer userId, @Param("now") Instant now);
 

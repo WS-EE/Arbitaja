@@ -428,6 +428,28 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
     }
 
     @Override
+    public boolean exceedsMaximumAfterMove(@NonNull Collection<Integer> movedIds) {
+        // Old databases can contain scores above the current maximum. Check only the affected pairs.
+        return !entityManager.createNativeQuery("""
+                WITH affected AS (
+                    SELECT competition_id, competitor_id, scoring_criteria_id
+                    FROM scoring_history_deleted WHERE id = ANY(CAST(:ids AS integer[]))
+                    UNION
+                    SELECT competition_id, competitor_id, scoring_criteria_id
+                    FROM scoring_history WHERE id = ANY(CAST(:ids AS integer[]))
+                )
+                SELECT 1 FROM affected a
+                JOIN scoring_criteria c ON c.id = a.scoring_criteria_id
+                JOIN scoring_history h ON h.competition_id = a.competition_id
+                  AND h.competitor_id = a.competitor_id AND h.scoring_criteria_id = a.scoring_criteria_id
+                WHERE h.points_given > c.total_points
+                  AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = h.id)
+                LIMIT 1""")
+            .setParameter("ids", intArray(movedIds))
+            .getResultList().isEmpty();
+    }
+
+    @Override
     public List<ScoringHistoryEntry> moveChainsToArchive(@NonNull Collection<Integer> chainHeadIds, @NonNull UUID batchId,
                                                          Integer deletedByUserId, @NonNull Instant deletedAt) {
         entityManager.flush();
@@ -452,7 +474,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
     }
 
     @Override
-    public List<Integer> findDeletedChains(@NonNull Integer competitionId, @NonNull Collection<Integer> ids) {
+    public List<Integer> lockDeletedChains(@NonNull Integer competitionId, @NonNull Collection<Integer> ids) {
         return ids(entityManager.createNativeQuery("""
                 WITH RECURSIVE members(id) AS (
                     SELECT id FROM scoring_history_deleted
@@ -462,7 +484,8 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
                     JOIN scoring_history_deleted cur ON cur.id = m.id
                     JOIN scoring_history_deleted d ON d.replaces_id = cur.id OR d.id = cur.replaces_id
                 )
-                SELECT id FROM members ORDER BY id""")
+                SELECT d.id FROM scoring_history_deleted d JOIN members m ON m.id = d.id
+                WHERE d.competition_id = :competitionId ORDER BY d.id FOR UPDATE OF d""")
             .setParameter("competitionId", competitionId)
             .setParameter("ids", intArray(ids))
             .getResultList());

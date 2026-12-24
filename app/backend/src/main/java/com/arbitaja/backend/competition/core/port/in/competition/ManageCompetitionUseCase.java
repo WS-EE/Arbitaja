@@ -25,7 +25,7 @@ public interface ManageCompetitionUseCase {
      * Deletes a competition. Without scores it is removed at once, as before; with scores it must be archived,
      * the actor needs the global DELETE_SCORING_RESULTS, and it is only marked deleted until the purge (spec 0024).
      */
-    void deleteCompetition(@NonNull Integer id, @NonNull String actorUsername);
+    void deleteCompetition(@NonNull Integer id, String competitionName, @NonNull String actorUsername);
 
     /** Makes an ended competition with published scores read-only (spec 0024). */
     Competition archiveCompetition(@NonNull Integer id, @NonNull String actorUsername);

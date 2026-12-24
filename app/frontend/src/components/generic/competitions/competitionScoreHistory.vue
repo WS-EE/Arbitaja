@@ -44,7 +44,7 @@ const running = computed(() => {
     return !!props.competition.start_time && !!props.competition.end_time
         && new Date(props.competition.start_time).getTime() <= now && now <= new Date(props.competition.end_time).getTime()
 })
-const canAdd = computed(() => can('RECORD_SCORING_RESULTS') && running.value && !archived.value)
+const canAdd = computed(() => can('RECORD_SCORING_RESULTS') && running.value && !published.value && !archived.value)
 // Published or archived scores are read-only; the buttons stay away, and the backend answers 409 anyway.
 const canCorrect = computed(() => can('EDIT_SCORING_HISTORY') && !published.value && !archived.value)
 const canDelete = computed(() => can('DELETE_SCORING_RESULTS') && !published.value && !archived.value)
@@ -212,7 +212,7 @@ const startDeleteMatching = async () => {
 const deleteMatching = async () => {
     if (!summary.value || !summaryFilter.value) return
     const response = await apiClient.scoring.history.deleteMatching(props.competitionId, summaryFilter.value, summary.value.count,
-        reasonOf(deleteReason.value))
+        confirmName.value, reasonOf(deleteReason.value))
     if (!response.success) {
         showAlert("Couldn't delete the scores.\n" + response.error.message, 'danger', 9000)
         return
@@ -275,7 +275,7 @@ const loadedOutput = (id: number) => {
 
         <div v-if="published || archived" class="alert alert-secondary py-2 small">
             {{ archived ? 'The competition is archived: its scores are read-only.'
-                : 'The scores are published: turn off Publish Scores before correcting or deleting scores.' }}
+                : 'The scores are published. To change scores, turn off Publish Scores.' }}
         </div>
 
         <!-- Add score -->
@@ -352,7 +352,7 @@ const loadedOutput = (id: number) => {
         </div>
 
         <!-- Delete all matching: the summary, and the name to type -->
-        <div v-if="summary" class="alert alert-danger">
+        <div v-if="canDelete && summary" class="alert alert-danger">
             <div class="fw-semibold">Delete {{ summary.count }} score(s) with their corrections?</div>
             <div class="small">
                 Competitors: {{ summary.competitors.map(refName).join(', ') || '—' }}<br />

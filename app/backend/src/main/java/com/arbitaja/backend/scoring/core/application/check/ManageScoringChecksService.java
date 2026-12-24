@@ -21,6 +21,7 @@ import com.arbitaja.backend.scoring.core.domain.model.check.Transport;
 import com.arbitaja.backend.scoring.core.port.in.check.ManageScoringChecksUseCase;
 import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
 
     private final ScoreRecordingRules rules;
     private final CheckSetupRepositoryPort setup;
+    private final ScoreLockPort scoreLocks;
     private final ScoringAuditPort audit;
     private final BuiltinAgentMaintenance builtinAgent;
 
@@ -167,7 +169,12 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public ScoringCheck createCheck(@NonNull Integer competitionId, @NonNull CheckCommand command) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        // A concurrent criterion edit must see the new check before switching it to manual.
+        // Match score recording and link changes: criterion first, then competition.
+        if (command.criterionId() != null) {
+            scoreLocks.lockCriterionForUpdate(command.criterionId());
+        }
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringCriterion criterion = checkableCriterion(competitionId, command.criterionId());
         if (setup.findCheckOfCriterion(competitionId, criterion.getId()).isPresent()) {
             throw DuplicateEntityException.checkOfCriterion(criterion.getName());
@@ -183,7 +190,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Transactional
     public ScoringCheck updateCheck(@NonNull Integer competitionId, @NonNull Integer checkId,
                                     @NonNull CheckCommand command) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringCheck existing = check(competitionId, checkId);
         if (command.criterionId() != null && !command.criterionId().equals(existing.getCriterionId())) {
             throw new ValidationException("criterion_id: a check keeps its criterion; delete it and create another");
@@ -197,7 +204,7 @@ public class ManageScoringChecksService implements ManageScoringChecksUseCase {
     @Override
     @Transactional
     public void deleteCheck(@NonNull Integer competitionId, @NonNull Integer checkId) {
-        ScoringCompetition competition = rules.changeableCompetition(competitionId);
+        ScoringCompetition competition = rules.competitionForRoutingChange(competitionId);
         ScoringCheck check = check(competitionId, checkId);
         ScoringCriterion criterion = rules.criterion(check.getCriterionId()).orElse(null);
         String criterionName = criterion == null ? String.valueOf(check.getCriterionId()) : criterion.getName();

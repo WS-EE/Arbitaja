@@ -60,6 +60,7 @@ type competitionRunner struct {
 	done     chan struct{}
 	exec     *runner.Executor
 	runner   *runner.Runner
+	keys     *transport.HostKeys
 	filesSum [32]byte // the trusted and forget files, as last applied
 	log      *slog.Logger
 }
@@ -321,59 +322,84 @@ func (s *Supervisor) stopAll() {
 // the configuration (force), the hand-entered host keys or the forget file changed.
 func (s *Supervisor) refreshFiles(r *competitionRunner, force bool) {
 	trusted, learned, forget := s.paths(r.id)
-	forgetData, _ := os.ReadFile(forget)
-	trustedData, _ := os.ReadFile(trusted)
+	forgetData, forgetErr := readOptional(forget)
+	trustedData, trustedErr := readOptional(trusted)
+	err := errors.Join(forgetErr, trustedErr)
 	sum := sha256.Sum256(append(append(append([]byte{}, forgetData...), 0), trustedData...))
-	if !force && sum == r.filesSum {
+	if err == nil && !force && sum == r.filesSum {
 		return
-	}
-	if learned != "" {
-		forgotten := true
-		if len(forgetData) > 0 {
-			removed, err := transport.Forget(learned, transport.ParseForget(forgetData), s.owner)
-			if err != nil {
-				r.log.Warn("can't forget host keys", "error", err)
-				forgotten = false
-			} else if removed > 0 {
-				r.log.Info("forgot learned host keys", "count", removed)
-			}
-		}
-		if forgotten {
-			s.markForgotten(r, forgetData)
-		}
 	}
 	cfg := s.cfg.ForCompetition(r.id)
 	policy := transport.Policy(cfg.HostKeyPolicy())
-	keys, err := transport.LoadHostKeyFiles(trusted, learned, policy)
+	local := &transport.Local{TempDir: cfg.TempDir, RunAs: s.runAs}
+	if err == nil {
+		err = s.updateHostKeys(r, learned, policy, trustedData, forgetData)
+	}
 	if err != nil {
-		// A broken hand-entered file: ssh checks report the error rather than run unchecked.
-		r.log.Error("can't read the host keys; ssh checks report errors until it is fixed", "error", err)
-		r.exec.Update(cfg, nil, &transport.Local{TempDir: cfg.TempDir, RunAs: s.runAs})
-		r.filesSum = sum
+		// Stop SSH checks until the files can be applied. Retry on the next tick.
+		r.log.Error("cannot update host keys", "error", err)
+		r.exec.Update(cfg, nil, local)
+		r.filesSum = [32]byte{}
 		return
 	}
-	keys.Path = learned
-	keys.Owner = s.owner
-	keys.Warn = r.log.Warn
 	if policy == transport.Off {
 		r.log.Warn("host_key_checking is off: any machine answering at a target's address passes its checks")
 	}
-	r.exec.Update(cfg, &transport.SSH{HostKeys: keys}, &transport.Local{TempDir: cfg.TempDir, RunAs: s.runAs})
+	r.exec.Update(cfg, &transport.SSH{HostKeys: r.keys}, local)
 	r.filesSum = sum
 }
 
-// markForgotten tells the backend which forget entries are applied, in forget-applied-<id> next to the learned
-// keys: a key learned again after that is shown again, and the backend stops listing the entry.
-func (s *Supervisor) markForgotten(r *competitionRunner, forgetData []byte) {
-	path := filepath.Join(s.cfg.KnownHostsDir, "forget-applied-"+r.id)
-	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, forgetData) {
-		return
+func readOptional(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
 	}
+	return data, err
+}
+
+func (s *Supervisor) updateHostKeys(r *competitionRunner, learned string, policy transport.Policy, trusted, forget []byte) error {
+	if r.keys == nil || r.keys.Path != learned {
+		keys, err := transport.LoadHostKeys(learned, transport.AcceptNew)
+		if err != nil {
+			return err
+		}
+		keys.Owner, keys.Warn = s.owner, r.log.Warn
+		r.keys = keys
+	}
+	// A new request may arrive before the backend removes an acknowledged request.
+	// Copy the entire list for the backend, but only apply pending removals.
+	var pending map[string][]string
+	var acknowledgement string
+	if learned != "" {
+		path := filepath.Join(s.cfg.KnownHostsDir, "forget-applied-"+r.id)
+		applied, err := readOptional(path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(applied, forget) {
+			acknowledgement = path
+			pending = transport.PendingForget(forget, applied)
+		}
+	}
+	removed, err := r.keys.Update(trusted, policy, pending)
+	if err != nil {
+		return err
+	}
+	if removed > 0 {
+		r.log.Info("forgot learned host keys", "count", removed)
+	}
+	if acknowledgement != "" {
+		return s.markForgotten(acknowledgement, forget)
+	}
+	return nil
+}
+
+func (s *Supervisor) markForgotten(path string, forgetData []byte) error {
 	if len(forgetData) == 0 {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			r.log.Warn("can't update the applied forget list", "error", err)
+			return err
 		}
-		return
+		return nil
 	}
 	tmp := path + ".tmp"
 	err := os.WriteFile(tmp, forgetData, 0o600)
@@ -385,8 +411,8 @@ func (s *Supervisor) markForgotten(r *competitionRunner, forgetData []byte) {
 	}
 	if err != nil {
 		os.Remove(tmp)
-		r.log.Warn("can't update the applied forget list", "error", err)
 	}
+	return err
 }
 
 // paths are a competition's hand-entered host keys, learned host keys and forget file; empty when not set.

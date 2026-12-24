@@ -68,9 +68,9 @@ public class ScoreHoldPersistenceAdapter implements ScoreHoldRepositoryPort, Sco
     }
 
     @Override
-    public ScoreHold holdIfNotHeld(@NonNull Integer competitionId, @NonNull Integer competitorId,
+    public boolean holdIfNotHeld(@NonNull Integer competitionId, @NonNull Integer competitorId,
                                    @NonNull Integer criterionId, Integer userId, @NonNull Instant at) {
-        entityManager.createNativeQuery("""
+        return entityManager.createNativeQuery("""
                 INSERT INTO scoring_hold (competition_id, competitor_id, criterion_id, held_by_user_id, held_at)
                 VALUES (:competitionId, :competitorId, :criterionId, CAST(:userId AS integer), :at)
                 ON CONFLICT (competition_id, competitor_id, criterion_id) WHERE released_at IS NULL DO NOTHING
@@ -80,8 +80,7 @@ public class ScoreHoldPersistenceAdapter implements ScoreHoldRepositoryPort, Sco
             .setParameter("criterionId", criterionId)
             .setParameter("userId", userId)
             .setParameter("at", Timestamp.from(at))
-            .executeUpdate();
-        return findOpen(competitionId, competitorId, criterionId).orElseThrow();
+            .executeUpdate() == 1;
     }
 
     @Override

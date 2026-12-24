@@ -20,27 +20,34 @@ public interface ScoringCriterionJpaRepository extends JpaRepository<ScoringCrit
     @Query(value = "SELECT count(*) FROM scoring_check c WHERE c.criterion_id = :criterionId", nativeQuery = true)
     long countChecksForCriterion(@Param("criterionId") Integer criterionId);
 
-    /** Rows of (points, competition name): the highest latest-per-competitor score, at most one row. */
+    /** A delete can expose an older score. A restore can bring back an entire correction chain. */
     @Query(value = """
-        SELECT latest.points_given, c.name
+        SELECT scores.points_given, c.name
         FROM (
-            SELECT DISTINCT ON (sh.competition_id, sh.competitor_id) sh.points_given, sh.competition_id
-            FROM scoring_history sh
-            WHERE sh.scoring_criteria_id = :criterionId AND sh.competitor_id IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = sh.id)
-            ORDER BY sh.competition_id, sh.competitor_id, sh.created_at DESC, sh.id DESC
-        ) latest
-        JOIN competition c ON c.id = latest.competition_id
-        ORDER BY latest.points_given DESC
+            SELECT h.points_given, h.competition_id FROM scoring_history h
+            WHERE h.scoring_criteria_id = :criterionId AND h.competitor_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM scoring_history r WHERE r.replaces_id = h.id)
+            UNION ALL
+            SELECT d.points_given, d.competition_id FROM scoring_history_deleted d
+            WHERE d.scoring_criteria_id = :criterionId AND d.competitor_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM scoring_history_deleted r WHERE r.replaces_id = d.id)
+        ) scores
+        JOIN competition c ON c.id = scores.competition_id
+        ORDER BY scores.points_given DESC NULLS LAST
         LIMIT 1
         """, nativeQuery = true)
-    List<Object[]> findHighestCurrentScore(@Param("criterionId") Integer criterionId);
+    List<Object[]> findHighestRecoverableScore(@Param("criterionId") Integer criterionId);
 
+    // Lock even the live competitions before filtering: they must stay live until the criterion
+    // change commits. Take locks in id order for criteria shared across several competitions.
     @Query(value = """
-        SELECT c.name, c.deleted_at FROM competition c
-        JOIN competition_scoring_criteria csc ON csc.competition_id = c.id
-        WHERE csc.criteria_id = :criterionId AND (c.archived_at IS NOT NULL OR c.deleted_at IS NOT NULL)
-        ORDER BY c.deleted_at IS NULL, c.id
+        WITH linked AS MATERIALIZED (
+            SELECT c.id, c.name, c.archived_at, c.deleted_at FROM competition c
+            JOIN competition_scoring_criteria csc ON csc.competition_id = c.id
+            WHERE csc.criteria_id = :criterionId ORDER BY c.id FOR SHARE OF c
+        )
+        SELECT name, deleted_at FROM linked WHERE archived_at IS NOT NULL OR deleted_at IS NOT NULL
+        ORDER BY deleted_at IS NULL, id
         """, nativeQuery = true)
     List<Object[]> findArchivedOrDeletedCompetitionsLinking(@Param("criterionId") Integer criterionId);
 

@@ -44,6 +44,7 @@ const competitionRoles = computed(() => allRoles.value.filter(r => r.assignable_
 
 // Set user parameters to empty
 const isAdmin = computed(() => store.hasPrivilege('MANAGE_USERS'))
+const canViewSchools = computed(() => store.hasPrivilege('VIEW_SCHOOLS'))
 // Changing roles is its own permission; the backend also refuses roles with permissions you
 // don't hold, and new roles for yourself. Saving replaces every assignment, so the editor also
 // needs VIEW_USERS to load the current ones (competition assignments included) first.
@@ -58,15 +59,27 @@ const canCreateApiKeys = computed(() => isOwnProfile.value ? store.hasPrivilegeI
 const canSetLoginEnabled = computed(() => isAdmin.value && user.value.login_enabled !== undefined)
 const isLoading = ref(true)
 
-const getSchools = async() => {
-    try {
-        const response = await apiClient.schools.list({ size: 500 });
-        ensureOk(response)
-        allSchools.value = response.data.content;
-    } catch(error) {
-        showAlert('Couldn\'t get data for all the schools.\n' + errorMessage(error), 'danger', 9000)
+const searchSchools = ref('')
+// The user can switch roles while the profile is open.
+watch(canViewSchools, async (allowed, wasAllowed, onCleanup) => {
+    if (!allowed) {
+        allSchools.value = []
+        searchSchools.value = ''
+        if (wasAllowed && user.value.personal_data) {
+            user.value.personal_data.school = props.user.personal_data?.school
+        }
+        return
     }
-}
+    let stale = false
+    onCleanup(() => { stale = true })
+    const response = await apiClient.schools.list({ size: 500 })
+    if (stale || !canViewSchools.value) return
+    if (!response.success) {
+        showAlert('Could not load schools.\n' + response.error.message, 'danger', 9000)
+        return
+    }
+    allSchools.value = response.data.content
+}, { immediate: true })
 
 // Saving replaces every assignment: the editor is offered only once the roles and the user's current
 // assignments have loaded, or Save Roles would send an empty list and remove them all.
@@ -168,16 +181,11 @@ const getLinkedCompetitors = async () => {
 }
 
 onMounted(async () => {
-  // Try getting school data
-  await getSchools();
   if (canAssignRoles.value) await getRoles();
   if (canSeeAssignments.value) await getAssignments();
   if (canSeeCompetitors.value) await getLinkedCompetitors();
   isLoading.value = false;
 });
-
-// Filter schools based on search
-const searchSchools = ref('');
 
 // filter schools based on name
 const filteredSchools = computed(() => {
@@ -230,7 +238,7 @@ function getEditRequestFromProfile() {
   userEditRequest.value = {
     full_name: user.value.personal_data?.full_name || '',
     email: user.value.personal_data?.email || '',
-    school_id: user.value.personal_data?.school?.id || undefined,
+    school_id: canViewSchools.value ? user.value.personal_data?.school?.id : undefined,
     username: user.value.username,
     login_enabled: canSetLoginEnabled.value ? user.value.login_enabled : undefined,
   }
@@ -287,9 +295,10 @@ import apiKeysCard from '@/components/generic/apiKeys/apiKeysCard.vue';
                     <label for="">School</label>
                 </div>
                 <div class="col">
-                    <!-- Default dropright button -->
-                    <div class="btn-group">
-                        <button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                    <span v-if="!canViewSchools">{{ user.personal_data?.school?.name || 'No school' }}</span>
+                    <div v-else class="btn-group">
+                        <button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown"
+                                :disabled="!allSchools.length" aria-haspopup="true" aria-expanded="false">
                             {{ user.personal_data!.school?.name || '' }}
                         </button>
                         <ul class="dropdown-menu">

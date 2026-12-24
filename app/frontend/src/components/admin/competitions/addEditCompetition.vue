@@ -4,7 +4,7 @@ import { errorMessage } from '@/utils/errors'
 import { confirm } from '@/composables/useConfirm'
 import { formatDateTime } from '@/utils/format'
 // Import modules
-import { ref, onMounted, computed  } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue';
 import { useRoute, RouterLink } from 'vue-router';
 import { DateTime } from "luxon";
 import PulseLoader from 'vue-spinner/src/PulseLoader.vue';
@@ -34,6 +34,7 @@ const emit = defineEmits<{ saved: [] }>()
 // Set empty ref variables
 const route = useRoute();
 const isLoading = ref<boolean>(true);
+const isSaving = ref(false)
 const isLoadingCriteria = ref<boolean>(true)
 const isLoadingcompetitors = ref<boolean>(true)
 const competition = ref<CompetitionResponse>({} as CompetitionResponse);
@@ -50,31 +51,49 @@ const adminUsers = ref<UserProfileResponse[]>([])
 // organizer_id is only a display and contact field; rights come from an `organiser` role
 // assignment in this competition, which the admin opts into here (spec 0005, phase 4).
 const userStore = useUserStore()
+const canViewUsers = computed(() => userStore.hasPrivilege('VIEW_USERS'))
+const selectedOrganizerId = ref<number>()
+const organizerId = computed(() => selectedOrganizerId.value ?? competition.value.organizer?.id)
 const canAssignOrganiser = computed(() => userStore.hasPrivilege('ASSIGN_ROLES') && userStore.hasPrivilege('VIEW_ROLES'))
 const organiserRoleId = ref<number | null>(null)
 const makeOrganiser = ref(false)
 
-const loadOrganiserRole = async () => {
-    if (!canAssignOrganiser.value) return
-    const response = await apiClient.roles.list({ search: 'organiser', size: 20 })
-    if (response.success) {
-        organiserRoleId.value = response.data.content.find(role => role.name === 'organiser')?.id ?? null
-    }
-}
-
-// After a successful save: give the organizer the organiser role in this competition.
-const assignOrganiserRole = async (competitionId: number, organizerId: number) => {
-    if (!makeOrganiser.value || organiserRoleId.value === null) return
-    const response = await apiClient.users.addRoleAssignment(organizerId, {
-        role_id: organiserRoleId.value,
-        competition_id: competitionId,
-    })
-    if (!response.success) {
-        showAlert('The competition was saved, but the organiser role wasn\'t given.\n' + response.error.message, 'warning', 9000)
+// Keep unsaved competition fields when the session changes. Never reuse a grant for another contact.
+watch(organizerId, () => { makeOrganiser.value = false })
+watch(canViewUsers, async (allowed, _, onCleanup) => {
+    if (!allowed) {
+        adminUsers.value = []
+        selectedOrganizerId.value = undefined
+        makeOrganiser.value = false
         return
     }
+    let stale = false
+    onCleanup(() => { stale = true })
+    const response = await apiClient.users.list({ size: 500 })
+    if (stale || !canViewUsers.value) return
+    if (!response.success) {
+        showAlert("Couldn't load the organizers.\n" + response.error.message, 'danger', 9000)
+        return
+    }
+    adminUsers.value = response.data.content
+}, { immediate: true })
+
+watch(canAssignOrganiser, async (allowed, _, onCleanup) => {
+    organiserRoleId.value = null
     makeOrganiser.value = false
-}
+    if (!allowed) return
+    let stale = false
+    onCleanup(() => { stale = true })
+    const response = await apiClient.roles.list({ search: 'organiser', size: 20 })
+    if (stale || !canAssignOrganiser.value) return
+    if (!response.success) {
+        showAlert("Couldn't load the organiser role.\n" + response.error.message, 'danger', 9000)
+        return
+    }
+    organiserRoleId.value = response.data.content.find(role => role.name === 'organiser')?.id ?? null
+}, { immediate: true })
+
+onBeforeUnmount(() => { isSaving.value = false })
 
 // Get id of the competition
 const competition_id: number = Number(route.params.id);
@@ -113,7 +132,6 @@ const getCompetitionById = async(id?: number) => {
             const response = await apiClient.competitions.details(id);
             ensureOk(response)
             competition.value = response.data
-            setOrganizer(competition.value.organizer)
             savedStart.value = competition.value.start_time ?? null
             savedEnd.value = competition.value.end_time ?? null
 
@@ -142,14 +160,6 @@ const getCompetitionById = async(id?: number) => {
             // set empty values for displayed items
             competition.value = {} as CompetitionResponse;
         }
-
-        // Get all users. Without VIEW_USERS (an organiser editing their competition) the organizer stays as it is.
-        if (!userStore.hasPrivilege('VIEW_USERS')) return
-        const response = await apiClient.users.list({ size: 500 })
-        ensureOk(response)
-        // Anyone can be named organizer: the field grants nothing. Replace the list (not push)
-        // so that Discard, which reloads, does not duplicate it.
-        adminUsers.value = response.data.content
 
     } catch(error) {
         // Throw error if fail
@@ -197,23 +207,18 @@ const loadAgentScoring = async () => {
 
 onMounted(async () => {
     await getCompetitionById(competition_id);
-    await loadOrganiserRole();
     await loadAgentScoring();
 })
 
-// Change organizer
-const setOrganizer = (user: CompetitionResponse['organizer']) => {
-  competition.value.organizer = user
-}
-
-// discard change and reload the competition values again
 const discardChanges = async() => {
+    makeOrganiser.value = false
+    selectedOrganizerId.value = undefined
     await getCompetitionById(competition_id);
 }
 
 const selectedOrganizerName = computed(() => {
-  const match = adminUsers.value.find(u => u.id === competition.value?.organizer?.id)
-  return match?.personal_data?.full_name ?? competition.value?.organizer?.full_name ?? 'Select organizer'
+  const match = adminUsers.value.find(u => u.id === organizerId.value)
+  return match?.personal_data?.full_name ?? match?.username ?? competition.value.organizer?.full_name ?? 'Select organizer'
 })
 
 const sameTime = (a: string | null, b: string) =>
@@ -252,11 +257,22 @@ const confirmScoresOutside = async (id: number, start: string, end: string): Pro
     })
 }
 
-// Add/Save function
+// The session can change between the competition save and the separate role assignment.
+const assignOrganiserRole = async (competitionId: number, userId: number, roleId: number) => {
+    if (!makeOrganiser.value || !canAssignOrganiser.value || roleId !== organiserRoleId.value || userId !== organizerId.value) {
+        return 'The organizer or your permissions changed. Check the organizer and try again.'
+    }
+    makeOrganiser.value = false
+    const response = await apiClient.users.addRoleAssignment(userId, { role_id: roleId, competition_id: competitionId })
+    if (!response.success) return response.error.message
+}
+
 const saveComp = async() => {
+    if (isLoading.value || isSaving.value) return
+    isSaving.value = true
     try {
-        if (!start_time.value || !end_time.value || !score_showtime.value) {
-            throw new Error('Start time, end time, and score show time are required');
+        if (!start_time.value || !end_time.value) {
+            throw new Error('Start and end time are required');
         }
 
         const utcStart = DateTime.fromISO(start_time.value)
@@ -267,63 +283,56 @@ const saveComp = async() => {
             .setZone(DateTime.local().zoneName)
             .toUTC()
             .toISO();
-        const utcScoreShow = DateTime.fromISO(score_showtime.value)
-            .setZone(DateTime.local().zoneName)
-            .toUTC()
-            .toISO();
+        const utcScoreShow = score_showtime.value ? DateTime.fromISO(score_showtime.value).toUTC().toISO() : undefined
 
-        if (!utcStart || !utcEnd || !utcScoreShow) {
+        if (!utcStart || !utcEnd || utcScoreShow === null) {
             throw new Error('Invalid date values');
         }
         // The same rules and messages as the server (spec 0019). Same-format UTC ISO strings compare in time order.
         if (utcEnd <= utcStart) {
             throw new Error('The end time must be after the start time');
         }
-        if (utcScoreShow < utcStart || utcScoreShow > utcEnd) {
+        if (utcScoreShow && (utcScoreShow < utcStart || utcScoreShow > utcEnd)) {
             throw new Error('The score show time must be between the start and the end time');
         }
 
-        competition.value.start_time = utcStart
-        competition.value.end_time = utcEnd
-        competition.value.score_showtime = utcScoreShow
-
-        if(competition.value.organizer?.id === undefined) {
+        if (organizerId.value === undefined) {
             throw new Error('Organizer is required');
         }
-          const payload: CompetitionUpsertRequest = {
-            name:           competition.value.name,
-            start_time:     competition.value.start_time,
-            end_time:       competition.value.end_time,
-            score_showtime: competition.value.score_showtime,
+        const roleId = makeOrganiser.value ? organiserRoleId.value : null
+        const payload: CompetitionUpsertRequest = {
+            name: competition.value.name,
+            start_time: utcStart,
+            end_time: utcEnd,
+            score_showtime: utcScoreShow,
             publish_scores: competition.value.publish_scores ?? false,
-            organizer_id:   competition.value.organizer?.id,
-          }
+            organizer_id: organizerId.value,
+        }
+        if (props.isEdit && !(await confirmScoresOutside(competition.value.id, utcStart, utcEnd))) return
+        if (!isSaving.value || organizerId.value !== payload.organizer_id) return
 
-         // Try to edit or add competition
-      if (props.isEdit) {
-          if (!(await confirmScoresOutside(competition.value.id, utcStart, utcEnd))) return
-          const response = await apiClient.competitions.update(competition.value.id, payload)
-            ensureOk(response)
-            savedStart.value = response.data.start_time ?? null
-            savedEnd.value = response.data.end_time ?? null
-            await assignOrganiserRole(competition.value.id, payload.organizer_id)
-      } else {
-          const response = await apiClient.competitions.create(payload)
-          ensureOk(response)
-          showAlert('Competition created', 'success')
-          await assignOrganiserRole(response.data.id, payload.organizer_id)
-          // Continue on the new competition's edit page, so saving again updates it
-          // instead of creating a duplicate.
-          await router.replace({ path: '/competition-admin/' + response.data.id, query: { tab: 'details' } })
-          return
-      }
-
-        // Show success when everything is done
-        showAlert('Successfully saved', 'success')
-        emit('saved')
+        const response = props.isEdit
+            ? await apiClient.competitions.update(competition.value.id, payload)
+            : await apiClient.competitions.create(payload)
+        if (!isSaving.value) return
+        ensureOk(response)
+        const saved = response.data
+        savedStart.value = saved.start_time ?? null
+        savedEnd.value = saved.end_time ?? null
+        competition.value.organizer = saved.organizer
+        selectedOrganizerId.value = undefined
+        const warning = roleId === null ? undefined : await assignOrganiserRole(saved.id, payload.organizer_id, roleId)
+        if (warning !== undefined) {
+            showAlert("The competition was saved, but the organiser role wasn't given.\n" + warning, 'warning', 9000)
+        } else {
+            showAlert(props.isEdit ? 'Successfully saved' : 'Competition created', 'success')
+        }
+        if (props.isEdit) emit('saved')
+        else await router.replace({ path: '/competition-admin/' + saved.id, query: { tab: 'details' } })
     } catch(error) {
-        // Throw console log error if fail
         showAlert('Something went wrong while saving.\n' + errorMessage(error), 'danger')
+    } finally {
+        isSaving.value = false
     }
 }
 
@@ -390,12 +399,8 @@ const saveComp = async() => {
         <div class="row justify-content-start pt-3">
             <div class="col">
                 <label for="score_showtime" class="form-label"
-                    title="
-                        Public accounts can only view score updates til this time. 
-                        After that they turn stale and scores will stop updating for the public.
-                        Scores will continue to update for admin users.
-                    ">
-                    Public Score Update Time
+                    title="Public updates stop at this time until you publish the scores. Leave this field empty to show updates until the end time.">
+                    Public Score Update Time (optional)
                     <i class="bi bi-info-circle"></i>
                 </label>
                 
@@ -447,23 +452,25 @@ const saveComp = async() => {
             <div class="col">
                 
                 <div class="btn-group">
-                    <button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                    <button type="button" class="btn btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                            :disabled="!canViewUsers || isSaving || !adminUsers.length">
                       {{ selectedOrganizerName }}
                     </button>
                     <ul class="dropdown-menu">
                         <li v-for="user in adminUsers" :key="user.id">
-                            <button type="button" class="dropdown-item" @click="setOrganizer(user)">
+                            <button type="button" class="dropdown-item" :disabled="isSaving" @click="selectedOrganizerId = user.id">
                                 {{ user.personal_data?.full_name ?? user.username }}
                             </button>
                         </li>
                     </ul>
                 </div>
                 <div v-if="canAssignOrganiser && organiserRoleId !== null" class="form-check mt-2">
-                    <input class="form-check-input" type="checkbox" id="makeOrganiser" v-model="makeOrganiser" />
+                    <input class="form-check-input" type="checkbox" id="makeOrganiser" v-model="makeOrganiser"
+                           :disabled="isSaving || organizerId === undefined" />
                     <label class="form-check-label" for="makeOrganiser">Make this person the organiser</label>
                     <div class="form-text">
-                        Gives them the <code>organiser</code> role in this competition when you save: they can then edit it
-                        and its competitors, see unpublished results and record points. The name alone grants nothing.
+                        When you save, this person gets the <code>organiser</code> role for this competition.
+                        They can edit the competition and see unpublished results. This role does not let them record points.
                     </div>
                 </div>
             </div>
@@ -497,8 +504,8 @@ const saveComp = async() => {
     </div>
     <!-- Action Buttons -->
     <div class="container d-flex justify-content-end align-items-end pt-3 pb-4 mb-3">
-        <button @click.prevent="saveComp()" class="btn btn-success me-3">Save<i class="ms-1 bi bi-floppy"></i></button>
-        <button @click="discardChanges()" class="btn btn-outline-danger me-3">Discard<i class="ms-1 bi bi-trash"></i></button>
+        <button @click.prevent="saveComp()" :disabled="isLoading || isSaving" class="btn btn-success me-3">Save<i class="ms-1 bi bi-floppy"></i></button>
+        <button @click="discardChanges()" :disabled="isLoading || isSaving" class="btn btn-outline-danger me-3">Discard<i class="ms-1 bi bi-trash"></i></button>
         <button v-if="!embedded" @click="router.back()" class="btn btn-outline-dark me-3">Go Back</button>
     </div>
 </template>

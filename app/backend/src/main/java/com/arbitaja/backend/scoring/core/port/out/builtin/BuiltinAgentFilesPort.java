@@ -36,6 +36,7 @@ public interface BuiltinAgentFilesPort {
     /** Writes {@code config.json} from a JSON-shaped map. */
     void writeConfig(@NonNull Map<String, Object> config);
 
+    /** For KEYS, return empty only for a missing file. Report other read errors to prevent key replacement. */
     Optional<byte[]> read(@NonNull Area area, @NonNull String name);
 
     /** The file names in the area; empty when its folder doesn't exist. */

@@ -22,7 +22,7 @@ public interface ManageScoringHistoryUseCase {
     DeletedScores deleteOne(@NonNull Integer competitionId, @NonNull Integer scoreId, String reason,
                             @NonNull String username);
 
-    DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount,
+    DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount, String competitionName,
                                  String reason, @NonNull String username);
 
     List<ScoringHistoryEntry> restore(@NonNull Integer competitionId, @NonNull List<Integer> ids, String reason,

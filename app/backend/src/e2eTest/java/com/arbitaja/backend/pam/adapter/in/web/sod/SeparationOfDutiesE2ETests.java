@@ -13,10 +13,15 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +29,7 @@ import java.util.Map;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -41,6 +47,8 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
 
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private DataSource dataSource;
 
     @Test
     void migrationGrantsTheKeyToAdminAndSeedsNoSets() throws Exception {
@@ -111,6 +119,238 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
 
         // A senior and its junior can't share a dynamic set.
         createSet("judging", "dynamic", roleId("judge"), roleId("scorer")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aReassignmentStopsConflictingRolesInAnOpenSession() throws Exception {
+        int first = fixture.competition();
+        int second = fixture.competition();
+        int history = createScopedRole("history", "VIEW_SCORING_HISTORY");
+        int checks = createScopedRole("checks", "VIEW_SCORING_CHECKS");
+        CreatedUser owner = createUserThroughApi("scoped");
+        createSet("review", "dynamic", history, checks).andExpect(status().isCreated());
+        assign(owner.id(), history, first);
+        assign(owner.id(), checks, second);
+
+        MockHttpSession session = new MockHttpSession();
+        String scores = "/v2/scoring/history/competition/{id}";
+        String runs = "/v2/scoring/competition/{id}/check-runs";
+        activate(owner.username(), session, history, checks).andExpect(status().isOk());
+        mockMvc.perform(get(scores, first).with(user(owner.username())).session(session)).andExpect(status().isOk());
+        mockMvc.perform(get(runs, second).with(user(owner.username())).session(session)).andExpect(status().isOk());
+
+        assign(owner.id(), checks, first);
+        // Check a protected endpoint before reading the session or touching the role switcher.
+        mockMvc.perform(get(scores, first).with(user(owner.username())).session(session)).andExpect(status().isForbidden());
+        mockMvc.perform(get(runs, first).with(user(owner.username())).session(session)).andExpect(status().isForbidden());
+        activate(owner.username(), session, history, checks).andExpect(status().isConflict());
+        mockMvc.perform(get("/v2/user/me/session").with(user(owner.username())).session(session))
+            .andExpect(jsonPath("$.active_role_ids.length()").value(0))
+            .andExpect(jsonPath("$.switchable_roles.length()").value(2));
+        activate(owner.username(), session, history).andExpect(status().isOk());
+        mockMvc.perform(get(scores, first).with(user(owner.username())).session(session)).andExpect(status().isOk());
+        mockMvc.perform(get(runs, first).with(user(owner.username())).session(session)).andExpect(status().isForbidden());
+    }
+
+    private void assign(int userId, int roleId, int competitionId) throws Exception {
+        addAssignment(userId, roleId, competitionId).andExpect(status().is2xxSuccessful());
+    }
+
+    private ResultActions addAssignment(int userId, int roleId, int competitionId) throws Exception {
+        return mockMvc.perform(post("/v2/user/{id}/roles", userId).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("role_id", roleId, "competition_id", competitionId))));
+    }
+
+    private int createScopedRole(String prefix, String key) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("name", unique(prefix), "assignable_scope", "competition",
+            "permissionIds", List.of(permissionIdByKey(key))));
+        String response = mockMvc.perform(post("/v2/roles/create").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asInt();
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void automaticAssignmentsMayInheritBothRolesOnlyInSeparateCompetitions() throws Exception {
+        int first = fixture.competition();
+        int second = fixture.competition();
+        int history = createScopedRole("history", "VIEW_SCORING_HISTORY");
+        int checks = createScopedRole("checks", "VIEW_SCORING_CHECKS");
+        int reviewer = createScopedRole("reviewer", "VIEW_SCORING_RESULTS");
+        int operator = createScopedRole("operator", "VIEW_SCORING_RESULTS");
+        setJuniors(reviewer, history).andExpect(status().isOk());
+        setJuniors(operator, checks).andExpect(status().isOk());
+        createSet("review", "dynamic", history, checks).andExpect(status().isCreated());
+        CreatedUser owner = createUserThroughApi("scoped");
+        assign(owner.id(), reviewer, first);
+        assign(owner.id(), operator, second);
+
+        addAssignment(owner.id(), operator, first).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("automatically activate")));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void anIndirectInheritanceCannotActivateTwoRolesAutomatically() throws Exception {
+        int viewer = createRole("viewer", "VIEW_USERS");
+        int moderator = createRole("moderator", "VIEW_SIGNUPS");
+        int first = createRole("first");
+        int second = createRole("second");
+        int middle = createRole("middle");
+        setJuniors(first, viewer).andExpect(status().isOk());
+        setJuniors(second, middle).andExpect(status().isOk());
+        createSet("review", "dynamic", viewer, moderator).andExpect(status().isCreated());
+        CreatedUser owner = createUserThroughApi("inherited");
+        assignGlobal(owner.id(), first, second).andExpect(status().isOk());
+
+        setJuniors(middle, moderator).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString(owner.username())));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aDynamicSetMustWorkWithAllSwitchesOff() throws Exception {
+        int viewer = createRole("viewer", "VIEW_USERS");
+        int moderator = createRole("moderator", "VIEW_SIGNUPS");
+        int senior = createRole("senior");
+        setJuniors(senior, viewer, moderator).andExpect(status().isOk());
+        CreatedUser owner = createUserThroughApi("inherited");
+        assignGlobal(owner.id(), senior).andExpect(status().isOk());
+
+        createSet("review", "dynamic", viewer, moderator).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString(owner.username())));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aSetChangeCannotMakeAConflictingSeniorAutomatic() throws Exception {
+        int viewer = createRole("viewer", "VIEW_USERS");
+        int moderator = createRole("moderator", "VIEW_SIGNUPS");
+        int senior = createRole("senior");
+        int other = createRole("other");
+        setJuniors(senior, viewer, moderator).andExpect(status().isOk());
+        int id = dynamicSetId("switch", senior, other);
+        CreatedUser owner = createUserThroughApi("inherited");
+        assignGlobal(owner.id(), senior).andExpect(status().isOk());
+        createSet("review", "dynamic", viewer, moderator).andExpect(status().isCreated());
+
+        mockMvc.perform(put("/v2/sod-constraints/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("name", unique("converted"), "kind", "static",
+                    "cardinality", 2, "role_ids", List.of(senior, other)))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("review")));
+        mockMvc.perform(delete("/v2/sod-constraints/{id}", id))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("review")));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void existingConflictsBlockTheInheritedBranchesAndKeepDirectPermissionsForRepair() throws Exception {
+        int child = createRole("child", "VIEW_USERS");
+        int viewer = createRole("viewer");
+        int moderator = createRole("moderator", "VIEW_SIGNUPS");
+        int first = createRole("first", "MANAGE_SOD_CONSTRAINTS");
+        int second = createRole("second", "VIEW_ROLES");
+        setJuniors(viewer, child).andExpect(status().isOk());
+        setJuniors(first, viewer).andExpect(status().isOk());
+        int setId = dynamicSetId("review", viewer, moderator);
+        CreatedUser owner = createUserThroughApi("repair");
+        assignGlobal(owner.id(), first, second).andExpect(status().isOk());
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(get("/v2/user").with(user(owner.username())).session(session)).andExpect(status().isOk());
+
+        // Simulate an existing database saved before the server checked automatic inheritance.
+        jdbc.update("INSERT INTO role_hierarchy (senior_role_id, junior_role_id) VALUES (?, ?)", second, moderator);
+        for (MockHttpSession current : List.of(session, new MockHttpSession())) {
+            mockMvc.perform(get("/v2/user").with(user(owner.username())).session(current)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/v2/signup/signup").with(user(owner.username())).session(current))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(get("/v2/user/me/session").with(user(owner.username())).session(current))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.permissions.length()").value(2));
+            mockMvc.perform(get("/v2/sod-constraints").with(user(owner.username())).session(current))
+                .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(delete("/v2/sod-constraints/{id}", setId).with(user(owner.username())).session(session))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/v2/user").with(user(owner.username())).session(session)).andExpect(status().isOk());
+        mockMvc.perform(get("/v2/signup/signup").with(user(owner.username())).session(session)).andExpect(status().isOk());
+    }
+
+    private int dynamicSetId(String name, int first, int second) throws Exception {
+        String response = createSet(name, "dynamic", first, second).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asInt();
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aDynamicSetBlocksConcurrentHierarchyEditsUntilTheTransactionEnds() throws Exception {
+        int senior = createRole("senior", "VIEW_USERS");
+        int junior = createRole("junior", "VIEW_SIGNUPS");
+        createSet("review", "dynamic", senior, junior).andExpect(status().isCreated());
+
+        String lock = "LOCK TABLE role_hierarchy IN SHARE ROW EXCLUSIVE MODE NOWAIT";
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            try {
+                SQLException conflict = assertThrows(SQLException.class, () -> statement.execute(lock));
+                assertEquals("55P03", conflict.getSQLState(), conflict::getMessage);
+                connection.rollback();
+
+                TestTransaction.end();
+                statement.execute(lock);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aDynamicSetCannotIncludeIndirectInheritance() throws Exception {
+        int senior = createRole("senior", "VIEW_USERS");
+        int middle = createRole("middle", "VIEW_SCHOOLS");
+        int junior = createRole("junior", "VIEW_SIGNUPS");
+        setJuniors(senior, middle).andExpect(status().isOk());
+        setJuniors(middle, junior).andExpect(status().isOk());
+
+        createSet("review", "dynamic", junior, senior).andExpect(status().isBadRequest());
+        assertJuniors(senior, middle);
+        assertJuniors(middle, junior);
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void anExistingDynamicSetPreventsDirectAndIndirectInheritance() throws Exception {
+        int senior = createRole("senior", "VIEW_USERS");
+        int middle = createRole("middle", "VIEW_SCHOOLS");
+        int junior = createRole("junior", "VIEW_SIGNUPS");
+        int other = createRole("other", "VIEW_SCHOOLS");
+        CreatedUser owner = createUserThroughApi("owner");
+        assignGlobal(owner.id(), senior).andExpect(status().isOk());
+        createSet("review", "dynamic", senior, junior).andExpect(status().isCreated());
+        setJuniors(senior, middle).andExpect(status().isOk());
+        setJuniors(middle, other).andExpect(status().isOk());
+
+        setJuniors(middle, junior).andExpect(status().isBadRequest());
+        setJuniors(senior, junior).andExpect(status().isBadRequest());
+
+        assertJuniors(senior, middle);
+        assertJuniors(middle, other);
+        assertEquals(List.of(senior), jdbc.queryForList(
+            "SELECT role_id FROM user_role WHERE user_id = ?", Integer.class, owner.id()));
+    }
+
+    private ResultActions setJuniors(int senior, Integer... juniors) throws Exception {
+        return mockMvc.perform(put("/v2/roles/{id}/juniors", senior).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("junior_role_ids", List.of(juniors)))));
+    }
+
+    private void assertJuniors(int senior, int junior) {
+        assertEquals(List.of(junior), jdbc.queryForList(
+            "SELECT junior_role_id FROM role_hierarchy WHERE senior_role_id = ?", Integer.class, senior));
     }
 
     @Test

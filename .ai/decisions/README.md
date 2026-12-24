@@ -59,7 +59,7 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0010 | System roles are marked with `is_system`, and roles in use can't be deleted | accepted |
 | 0011 | Access control follows the NIST RBAC model, and permissions are defined by the code | accepted |
 | 0012 | Personal API keys replace the shared `API_KEY`, and only on the score endpoint | superseded by 0020 |
-| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted (organiser part superseded by 0023) |
+| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted (organiser part superseded by 0023, deletion with scores by 0024 and 0027) |
 | 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted (organiser part superseded by 0023) |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
 | 0016 | Changing another user's account needs every permission they hold | superseded by 0040 |
@@ -83,9 +83,13 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0034 | Dependabot follows our version policy; backend images build on the JDK image with the Maven wrapper | accepted |
 | 0035 | Competitors link to users explicitly and keep their data in published competitions | accepted |
 | 0036 | Always-loaded agent docs stay small; reasons live in decision records | accepted |
-| 0037 | The Server Built-in Agent runs on the Arbitaja server, with SSH credentials entered in the browser and kept only on its volume | accepted |
+| 0037 | The Server Built-in Agent runs on the Arbitaja server, with SSH credentials entered in the browser and kept only on its volume | accepted (capability list superseded by 0044) |
 | 0038 | The Server Built-in Agent is in every competition, but never becomes the default agent by itself | accepted |
 | 0039 | You can't change your own email while it makes you a competitor | accepted |
 | 0040 | Acting on another user's account, roles or keys needs every permission they would lose | accepted |
 | 0041 | Published scores refuse every new score, from people as from agents | accepted |
 | 0042 | The purge removes each deleted competition in its own transaction, and a competition is deleted outright through the purge's ports | accepted |
+| 0043 | The criterion maximum must cover each score that can count again | accepted |
+| 0044 | The built-in agent needs five Linux capabilities | accepted |
+| 0045 | A session must satisfy dynamic role limits with all role switches off | accepted |
+| 0046 | An init process collects terminated children in the agent container | accepted |

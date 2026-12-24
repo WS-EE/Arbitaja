@@ -45,8 +45,9 @@ public interface ManageAgentAccountsUseCase {
      */
     AgentAccount createBuiltinAccount(@NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
 
-    /** A new key for the built-in agent's account, by the backend itself (spec 0042). */
-    AgentKey renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+    /** Request recovery only when the managed file contains no active key for this account. */
+    AgentKey renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt,
+                             boolean recoverMissingKey);
 
     /** When {@code secret} is an active (not revoked, not expired) agent key of the account: its expiry. */
     Optional<Instant> activeKeyExpiry(@NonNull Integer userId, @NonNull String secret);

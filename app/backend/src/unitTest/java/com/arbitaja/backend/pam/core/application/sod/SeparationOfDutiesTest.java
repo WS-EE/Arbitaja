@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -62,28 +63,28 @@ class SeparationOfDutiesTest {
 
     @Test
     void staticSetIsBrokenThroughInheritance() {
-        when(constraints.findByKind(SodKind.STATIC)).thenReturn(List.of(set(SodKind.STATIC)));
+        when(constraints.findAll()).thenReturn(List.of(set(SodKind.STATIC)));
         when(userRoleRepository.findByUserId(7)).thenReturn(List.of(assignment(CASHIER, null), assignment(SENIOR, null)));
         when(hierarchyRepository.findAllBelow(3)).thenReturn(Set.of(2));
 
-        SodException e = assertThrows(SodException.class, () -> sod.assertStaticSetsHold(List.of(7)));
+        SodException e = assertThrows(SodException.class, () -> sod.assertAssignmentsAllowed(7));
         assertEquals(org.springframework.http.HttpStatus.CONFLICT, e.getStatus());
     }
 
     @Test
     void rolesInDifferentCompetitionsDontAddUp() {
-        when(constraints.findByKind(SodKind.STATIC)).thenReturn(List.of(set(SodKind.STATIC)));
+        when(constraints.findAll()).thenReturn(List.of(set(SodKind.STATIC)));
         when(userRoleRepository.findByUserId(7)).thenReturn(List.of(assignment(CASHIER, 12), assignment(AUDITOR, 13)));
 
-        assertDoesNotThrow(() -> sod.assertStaticSetsHold(List.of(7)));
+        assertDoesNotThrow(() -> sod.assertAssignmentsAllowed(7));
     }
 
     @Test
     void aGlobalRoleCountsInEveryCompetition() {
-        when(constraints.findByKind(SodKind.STATIC)).thenReturn(List.of(set(SodKind.STATIC)));
+        when(constraints.findAll()).thenReturn(List.of(set(SodKind.STATIC)));
         when(userRoleRepository.findByUserId(7)).thenReturn(List.of(assignment(CASHIER, null), assignment(AUDITOR, 13)));
 
-        assertThrows(SodException.class, () -> sod.assertStaticSetsHold(List.of(7)));
+        assertThrows(SodException.class, () -> sod.assertAssignmentsAllowed(7));
     }
 
     @Test
@@ -100,7 +101,69 @@ class SeparationOfDutiesTest {
             List.of(assignment(CASHIER, null), assignment(AUDITOR, null), assignment(SENIOR, null)));
         when(sessionRoles.chosenDynamicRoleIds()).thenReturn(Set.of(2));
 
-        assertEquals(Set.of(2, 3), sod.activeAssignedRoleIds(7));
+        assertEquals(Set.of(2, 3), sod.activeAssignedRoleIds(7).assigned());
+    }
+
+    @Test
+    void aNewInheritanceClearsOnlyConflictingSelections() {
+        RoleRef unrelated = new RoleRef(4, "unrelated");
+        when(constraints.findByKind(SodKind.DYNAMIC)).thenReturn(List.of(set(SodKind.DYNAMIC),
+            new SodConstraint(2, "other", SodKind.DYNAMIC, 2, List.of(unrelated, new RoleRef(5, "extra")), null, null)));
+        when(userRoleRepository.findByUserId(7)).thenReturn(
+            List.of(assignment(CASHIER, 12), assignment(SENIOR, null), assignment(unrelated, null)));
+        when(sessionRoles.chosenDynamicRoleIds()).thenReturn(Set.of(CASHIER.id(), unrelated.id()));
+        when(hierarchyRepository.findAllBelow(SENIOR.id())).thenReturn(Set.of(AUDITOR.id()));
+
+        var active = sod.activeAssignedRoleIds(7);
+        assertEquals(Set.of(SENIOR.id(), unrelated.id()), active.assigned());
+        assertEquals(Set.of(), active.blockedJuniors(12));
+        verify(sessionRoles).setChosenDynamicRoleIds(Set.of(unrelated.id()));
+    }
+
+    @Test
+    void automaticRolesCountTogetherOnlyInTheSameScope() {
+        RoleRef second = new RoleRef(4, "second");
+        when(constraints.findAll()).thenReturn(List.of(set(SodKind.DYNAMIC)));
+        when(hierarchyRepository.findAllBelow(SENIOR.id())).thenReturn(Set.of(CASHIER.id()));
+        when(hierarchyRepository.findAllBelow(second.id())).thenReturn(Set.of(AUDITOR.id()));
+        when(userRoleRepository.findByUserId(7)).thenReturn(
+            List.of(assignment(SENIOR, 12), assignment(second, 13)),
+            List.of(assignment(SENIOR, null), assignment(second, 13)));
+
+        assertDoesNotThrow(() -> sod.assertAssignmentsAllowed(7));
+        assertThrows(SodException.class, () -> sod.assertAssignmentsAllowed(7));
+    }
+
+    @Test
+    void anOldConflictBlocksOnlyTheInheritedRolesInTheAffectedScope() {
+        RoleRef second = new RoleRef(4, "second");
+        when(constraints.findByKind(SodKind.DYNAMIC)).thenReturn(List.of(set(SodKind.DYNAMIC)));
+        when(hierarchyRepository.findAllBelow(SENIOR.id())).thenReturn(Set.of(CASHIER.id()));
+        when(hierarchyRepository.findAllBelow(second.id())).thenReturn(Set.of(AUDITOR.id()));
+        when(userRoleRepository.findByUserId(7)).thenReturn(
+            List.of(assignment(SENIOR, null), assignment(second, 13)));
+
+        var active = sod.activeAssignedRoleIds(7);
+        assertEquals(Set.of(SENIOR.id(), second.id()), active.assigned());
+        assertEquals(Set.of(CASHIER.id(), AUDITOR.id()), active.blockedJuniors(13));
+        assertEquals(Set.of(), active.blockedJuniors(null));
+        assertEquals(Set.of(), active.blockedJuniors(12));
+    }
+
+    @Test
+    void removingTheLastSwitchForASeniorCannotBreakAnotherSet() {
+        var old = new SodConstraint(2, "switch", SodKind.DYNAMIC, 2,
+            List.of(SENIOR, new RoleRef(4, "other")), null, null);
+        var stillSwitchable = new SodConstraint(3, "other switch", SodKind.DYNAMIC, 2,
+            List.of(SENIOR, new RoleRef(5, "extra")), null, null);
+        when(constraints.findByKind(SodKind.DYNAMIC)).thenReturn(
+            List.of(set(SodKind.DYNAMIC), old, stillSwitchable), List.of(set(SodKind.DYNAMIC), old));
+        when(hierarchyRepository.findAllBelow(SENIOR.id())).thenReturn(Set.of(CASHIER.id(), AUDITOR.id()));
+        when(userRoleRepository.findByRoleId(SENIOR.id())).thenReturn(List.of(assignment(SENIOR, null)));
+        when(userRoleRepository.findByUserId(7)).thenReturn(List.of(assignment(SENIOR, null)));
+
+        assertDoesNotThrow(() -> sod.assertDynamicChange(old, null));
+        assertThrows(SodException.class, () -> sod.assertDynamicChange(old, null));
     }
 
     @Test

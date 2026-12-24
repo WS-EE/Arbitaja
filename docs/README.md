@@ -26,7 +26,7 @@ How the code is built and how to change it is in [`AGENTS.md`](../AGENTS.md) and
 | [contributing.md](contributing.md) | developers | branches, commits, pull requests, tests |
 | [release-notes.md](release-notes.md) | operators, automation authors, admins | what changes in each release, breaking changes first |
 
-The API reference is generated from the code: Swagger UI is at `/swagger` and the OpenAPI JSON at `/api-docs` (dev profile only, see [operations/deployment.md](operations/deployment.md)).
+The API reference is generated from the code: Swagger UI is at `/swagger` and the OpenAPI JSON at `/api-docs` by default (dev profile only, see [operations/deployment.md](operations/deployment.md)).
 
 ## Writing a page
 

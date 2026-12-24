@@ -1,6 +1,6 @@
 # Deleting things
 
-Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `BuiltinAgentService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-16
+Audience: admins; developers changing deletes · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `BuiltinAgentService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-24
 
 Arbitaja **refuses** a delete that would remove recorded scores along with something else, or leave other records pointing at nothing. Nothing is deleted along with it. The app shows a message that says what is in the way, and the API answers `409 Conflict` with that message:
 
@@ -15,8 +15,8 @@ The reason for refusing: scores are the record of a competition and can't be rec
 | Deleting | Refused when | Message | What to do |
 | :--- | :--- | :--- | :--- |
 | Competition | scores have been recorded in it, and it isn't archived | `Competition '<name>' has recorded scores. Archive it first.` | Archive it (after its end, with published scores), then delete it: see below. |
-| Competition | users hold a role in it (judge, organiser) | `Competition '<name>' has <n> role assignments (such as judges or organisers). Remove them on the users' pages before deleting the competition.` | Remove those competition roles on each user's edit page. |
-| Competition | API keys limited to it still work | `Competition '<name>' has <n> active API keys limited to it. Revoke them before deleting the competition.` | Revoke them under **Admin → Access → API keys**. |
+| Competition without scores | users other than the Server Built-in Agent hold a role in it (judge, organiser) | `Competition '<name>' has <n> role assignments (such as judges or organisers). Remove them on the users' pages before deleting the competition.` | Remove those competition roles on each user's edit page. |
+| Competition without scores | API keys limited to it still work, except the Server Built-in Agent's key | `Competition '<name>' has <n> active API keys limited to it. Revoke them before deleting the competition.` | Revoke them under **Admin → Access → API keys**. |
 | Competition | it is archived, the delete would be a change | `Competition '<name>' is archived. Unarchive it before changing it.` | Changing an archived competition (times, competitors, criteria links) needs Unarchive first. Deleting it is allowed. |
 | Competitor | scores have been recorded for them | `Competitor <id> has recorded scores and cannot be deleted` | Keep them, or remove them only from the competition (see below). |
 | Competitor | they are in a deleted competition | `Competitor <id> is in the deleted competition '<name>' and cannot be deleted until it is purged on <date>.` | Wait for the purge, which removes them if nothing else uses them. |
@@ -61,12 +61,25 @@ The reason for refusing: scores are the record of a competition and can't be rec
 
 ## Deleting scores and competitions
 
+The server checks publication again after it locks the rows for deletion or restoration. If publication finished first, the server returns HTTP 409 and keeps the rows where they are. A bulk deletion also requires the current competition name.
+
 Scores aren't deleted along with anything else, but they can be deleted on purpose (spec 0024):
 
 - **Scores**, with `DELETE_SCORING_RESULTS` (admins by default), on the competition page's **Score history**: one row with its corrections, or every row the filters match after typing the competition's name. Refused while the scores are published: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` If the filter matches a different number of rows than the summary showed: `The filter now matches <n> scores, not <m>. Reload the summary and try again.`
-- **A competition with scores**, once it is archived, with the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS`, after typing its name. It is hidden at once, everywhere.
+- **A competition with scores**, once it is archived, with the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS`, after typing its name. It disappears from normal lists at once. The server keeps its roles and keys until the purge. Restore brings the competition back in the archived state with its assignments. You must unarchive it before its active keys can record scores again.
 
-Neither is removed at once: deleted scores can be restored with **Show deleted** → **Restore**, and deleted competitions under **Admin → Competitions → All competitions → Deleted** (`RESTORE_COMPETITIONS`), until the daily **purge** removes them for good after `DELETED_DATA_RETENTION_DAYS` (default 90; [operations/maintenance.md](../operations/maintenance.md)). The purge also removes a deleted competition's agents with their accounts and keys, its checks, runs, holds, scripts and target hosts, and then the competitors and criteria no other competition uses (with the competitors' personal data, unless a user or another competitor shares it). Schools always stay. If one deleted competition can't be purged, it stays under **Deleted** and can still be restored; the others are purged, and the next day's purge tries it again.
+The server compares the query parameter `competition_name` with the current name for both operations below.
+
+| Operation | Required query parameters |
+| :--- | :--- |
+| `DELETE /v2/competition/{id}` for a competition with scores | `competition_name` |
+| `DELETE /v2/scoring/history/competition/{competitionId}` for all matching scores | `competition_name`, `expected_count` |
+
+If the name differs, the server returns HTTP 409. A bulk request without the name returns HTTP 400. A request to delete a single score does not need the name.
+
+The system keeps the data until the purge. In the application, deleted scores can be restored with **Show deleted** → **Restore**, and deleted competitions under **Admin → Competitions → All competitions → Deleted** (`RESTORE_COMPETITIONS`), until the daily **purge** removes them for good after `DELETED_DATA_RETENTION_DAYS` (default 90; [operations/maintenance.md](../operations/maintenance.md)). The purge also removes a deleted competition's agents with their accounts and keys, its checks, runs, holds, scripts and target hosts, and then the competitors and criteria no other competition uses (with the competitors' personal data, unless a user or another competitor shares it). Schools always stay. If one deleted competition can't be purged, it stays under **Deleted** and can still be restored; the others are purged, and the next day's purge tries it again.
+
+If deletion finishes before a pending **Unarchive** request, the request returns HTTP 404. Use **Restore** to bring the competition back in its archived state.
 
 While a deleted competition waits for the purge, its name stays taken: `A deleted competition is called '<name>'. Restore it or wait until <date>.`
 

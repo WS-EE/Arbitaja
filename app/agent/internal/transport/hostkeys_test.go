@@ -100,6 +100,40 @@ func TestPlainLineCountsWhenNoScopedLineExists(t *testing.T) {
 	}
 }
 
+func TestEmptyKnownHostsAndComments(t *testing.T) {
+	for _, contents := range []string{"", "# reserved\n", "  # first\r\n\n# last"} {
+		t.Run(fmt.Sprintf("%q", contents), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "known_hosts")
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			const host = "web:22"
+			first, changed := newKey(t), newKey(t)
+			for _, policy := range []Policy{Strict, Off, AcceptNew} {
+				keys, err := LoadHostKeys(path, policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := keys.Callback("")(host, nil, first); (err != nil) != (policy == Strict) {
+					t.Fatalf("%s, first key: %v", policy, err)
+				}
+			}
+			for _, policy := range []Policy{Strict, AcceptNew} {
+				keys, err := LoadHostKeys(path, policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := keys.Callback("")(host, nil, first); err != nil {
+					t.Fatalf("%s lost the learned key: %v", policy, err)
+				}
+				if err := keys.Callback("")(host, nil, changed); err == nil {
+					t.Fatalf("%s accepted a changed key", policy)
+				}
+			}
+		})
+	}
+}
+
 func TestAlgorithmsFollowTheKnownKeys(t *testing.T) {
 	ed := newKey(t)
 	keys, err := ParseHostKeys([]byte(line("web.ws.ee", ed) + "\n" + line("jump.ws.ee/10.0.0.10", ed)))
@@ -212,12 +246,13 @@ func TestStrictNeedsTheFileAndOffAcceptsAnything(t *testing.T) {
 func TestTrustedKeysComeBeforeLearned(t *testing.T) {
 	dir := t.TempDir()
 	trustedKey, learnedKey, otherKey := newKey(t), newKey(t), newKey(t)
-	trusted := filepath.Join(dir, "trusted")
 	learned := filepath.Join(dir, "learned")
-	os.WriteFile(trusted, []byte(line("10.0.0.1", trustedKey)+"\n"), 0o600)
 	os.WriteFile(learned, []byte(line("10.0.0.1", learnedKey)+"\n"+line("10.0.0.2", otherKey)+"\n"), 0o600)
-	keys, err := LoadHostKeyFiles(trusted, learned, AcceptNew)
+	keys, err := LoadHostKeys(learned, AcceptNew)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keys.Update([]byte(line("10.0.0.1", trustedKey)), AcceptNew, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := keys.Callback("")("10.0.0.1:22", nil, trustedKey); err != nil {
@@ -232,16 +267,32 @@ func TestTrustedKeysComeBeforeLearned(t *testing.T) {
 	if err := keys.Callback("")("10.0.0.3:22", nil, newKey(t)); err != nil {
 		t.Errorf("accept-new: %v", err)
 	}
-	data, _ := os.ReadFile(trusted)
-	if strings.Count(string(data), "\n") != 1 {
-		t.Error("learned keys must never go to the trusted file")
-	}
-	data, _ = os.ReadFile(learned)
+	data, _ := os.ReadFile(learned)
 	if !strings.Contains(string(data), "10.0.0.3 ") {
 		t.Error("the new key should be appended to the learned file")
 	}
-	if _, err := LoadHostKeyFiles(filepath.Join(dir, "missing"), filepath.Join(dir, "missing-too"), Strict); err != nil {
-		t.Errorf("missing files are empty lists: %v", err)
+	if _, err := keys.Update(nil, Strict, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := keys.Callback("")("10.0.0.1:22", nil, learnedKey); err != nil {
+		t.Errorf("the learned key should count again after removing the trusted key: %v", err)
+	}
+	if err := keys.Callback("")("10.0.0.4:22", nil, newKey(t)); err == nil {
+		t.Error("the new strict policy accepted an unknown key")
+	}
+}
+
+func TestPendingForgetAcrossUpgrade(t *testing.T) {
+	const old = "# forgotten up to 2026-12-24T11:00:00Z\na SHA256:one\nb SHA256:two\n"
+	const legacyChange = "# forgotten up to 2026-12-24T11:01:00Z\na SHA256:one\nb SHA256:two\nc SHA256:three\n"
+	const upgraded = "# forgotten at 2026-12-24T10:59:00Z\na SHA256:one\n" +
+		"# forgotten at 2026-12-24T11:00:00Z\nb SHA256:two\n" +
+		"# forgotten at 2026-12-24T11:01:00Z\nc SHA256:three\n"
+	for _, current := range []string{legacyChange, upgraded} {
+		got := PendingForget([]byte(current), []byte(old))
+		if len(got) != 1 || len(got["c"]) != 1 || got["c"][0] != "SHA256:three" {
+			t.Fatalf("want only C on upgrade, got %v", got)
+		}
 	}
 }
 
@@ -251,7 +302,7 @@ func TestForgetRemovesOnlyTheNamedKey(t *testing.T) {
 	os.WriteFile(path, []byte(strings.Join([]string{
 		line("10.0.0.1", old), line("jump/10.0.0.1", current), line("10.0.0.2", other), "",
 	}, "\n")), 0o600)
-	forget := ParseForget([]byte("# rebuilt\n10.0.0.1 " + ssh.FingerprintSHA256(old) + "\njump/10.0.0.1 SHA256:someOtherKey\nbroken line here\n"))
+	forget := PendingForget([]byte("# rebuilt\n10.0.0.1 "+ssh.FingerprintSHA256(old)+"\njump/10.0.0.1 SHA256:someOtherKey\nbroken line here\n"), nil)
 	removed, err := Forget(path, forget, nil)
 	if err != nil || removed != 1 {
 		t.Fatalf("removed %d, err %v", removed, err)
@@ -277,12 +328,12 @@ func TestForgetRemovesOnlyTheNamedKey(t *testing.T) {
 	}
 }
 
-// Spec 0042: keys learned while Forget rewrites the file are kept, also by a HostKeys that a reload replaced.
+// Spec 0042: keys learned while Forget rewrites the file are kept.
 func TestForgetDoesNotLoseKeysLearnedMeanwhile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "known_hosts-1")
 	gone := newKey(t)
 	os.WriteFile(path, []byte(line("10.0.0.1", gone)+"\n"), 0o600)
-	forget := ParseForget([]byte("10.0.0.1 " + ssh.FingerprintSHA256(gone) + "\n"))
+	forget := PendingForget([]byte("10.0.0.1 "+ssh.FingerprintSHA256(gone)+"\n"), nil)
 	keys, err := LoadHostKeys(path, AcceptNew)
 	if err != nil {
 		t.Fatal(err)

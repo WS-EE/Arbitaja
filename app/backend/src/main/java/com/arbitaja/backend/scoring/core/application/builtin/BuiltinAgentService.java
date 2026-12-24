@@ -18,6 +18,7 @@ import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentFilesPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.BuiltinAgentRef;
+import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.ForgottenKey;
 import com.arbitaja.backend.scoring.core.port.out.check.CheckSetupRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.user.ScoringUserLookupPort;
 import lombok.NonNull;
@@ -216,9 +217,10 @@ public class BuiltinAgentService implements ManageBuiltinAgentUseCase {
     public HostKeysView getHostKeys(@NonNull Integer competitionId) {
         builtinAgentOf(competitionId);
         // Forgotten keys stay hidden until the agent has applied the forget list; one learned again after that shows.
-        List<BuiltinAgentRepositoryPort.ForgottenKey> entries = repository.findForgottenKeys(competitionId);
-        Set<String> forgotten = BuiltinAgentMaintenance.forgetApplied(files, competitionId, entries) ? Set.of()
-            : entries.stream().map(k -> k.hostName() + " " + k.fingerprint()).collect(Collectors.toSet());
+        List<ForgottenKey> entries = repository.findForgottenKeys(competitionId);
+        Set<ForgottenKey> applied = BuiltinAgentMaintenance.acknowledged(files, competitionId, entries);
+        Set<String> forgotten = entries.stream().filter(k -> !applied.contains(k))
+            .map(k -> k.hostName() + " " + k.fingerprint()).collect(Collectors.toSet());
         List<LearnedKey> learned = LearnedHostKeys.read(files, competitionId).stream()
             .filter(k -> !forgotten.contains(k.hostName() + " " + k.fingerprint()))
             .toList();

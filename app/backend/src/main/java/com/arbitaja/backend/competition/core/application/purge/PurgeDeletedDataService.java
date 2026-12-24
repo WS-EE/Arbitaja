@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -46,7 +47,12 @@ public class PurgeDeletedDataService implements PurgeDeletedDataUseCase {
         long scores = 0;
         for (Integer competitionId : competitionRepository.findDeletedBefore(cutoff)) {
             try {
-                PurgeDeletedDataSteps.PurgedCompetition purged = steps.purgeCompetition(competitionId, retention.days());
+                Optional<PurgeDeletedDataSteps.PurgedCompetition> removed =
+                    steps.purgeCompetition(competitionId, cutoff, retention.days());
+                if (removed.isEmpty()) {
+                    continue;
+                }
+                PurgeDeletedDataSteps.PurgedCompetition purged = removed.orElseThrow();
                 names.add(purged.name());
                 scores += purged.scores();
                 competitors.addAll(purged.competitorIds());

@@ -1,22 +1,26 @@
 # Users, roles and permissions
 
-Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `AgentAccountService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `0024-score-history-and-archiving.xml`, `0023-scoring-agents.xml`, `0030-agent-routing-and-competition-admin.xml`, `0042-built-in-agent.xml`, `AuditAction`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-16
+Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `AgentAccountService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `CreateUserService`, `UpdateUserService`, `Passwords`, `userProfile.vue`, `roleSwitcher.vue`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `0024-score-history-and-archiving.xml`, `0023-scoring-agents.xml`, `0030-agent-routing-and-competition-admin.xml`, `0042-built-in-agent.xml`, `AuditAction`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-24
 
 Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS 359-2012). Spec `.ai/specs/0005.*` describes the whole model and the phases it is built in; this page describes what works today.
 
 ## Signups and users
 
 - **Signups.** Anyone can ask for an account on the signup page (`/login/2`): username, full name, email and password. The request waits under **Admin → People → Signup approvals**, where someone with `APPROVE_SIGNUPS` approves it (choosing the school) or declines it.
-- **Creating users directly.** Someone with `MANAGE_USERS` can create users under **Admin → People → Users**. A full name and an email are required, also for script accounts; saving a user later needs the email too.
+- **Direct account creation.** With `MANAGE_USERS`, you can create users under **Admin → People → Users** (`POST /v2/user/admin-create`). The separate `POST /v2/user/create` endpoint requires `APPROVE_SIGNUPS`. Supply a full name and an email address for each user, including script accounts.
 - **The `user` role.** Every new user gets the `user` role automatically.
 - **Usernames are unique.** A name is taken when a user **or a pending signup** has it: signing up, creating a user, approving a signup (under its own or a new name), renaming a user and registering a scoring agent all refuse it with 409 `User with username already exists: <name>`, so a pending signup can't be blocked by a user created with its name meanwhile. Names are case-sensitive. A username may contain only the letters A-Z and a-z, digits, `.`, `_` and `-`, on signup and when it is changed.
-- **Profiles and passwords.** Users can change their own profile and password; their own password always needs the current one, even for admins. Your own email can't change while it is the email of an unlinked competitor in a competition (409, see [Who counts as competing](#roles-in-one-competition)); the other fields still save. Every email change is in the audit log. Changing someone else's profile, username, login or password, or deleting them, needs `MANAGE_USERS` **and** every permission that user holds ([no takeover](#rules-for-administrators), `.ai/decisions/0040.*`). A new password needs at least 8 characters. Resetting someone's password, renaming them or turning off their login ends their open sessions; renaming yourself keeps yours.
-- **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators). Registering a scoring agent creates such an account for it (an `@agents.invalid` email, the `scorer` role in its competition); it is removed with the agent ([../app/scoring-agents.md](../app/scoring-agents.md)).
-- **Seeded accounts.** On first start the database gets the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Dev and test databases (`APP_ENVIRONMENT`) also get two sample accounts:
+- **Passwords.** Use at least 8 characters when you sign up, create an account, change a password or reset a password. Existing passwords still work. To change your own password, enter your current password first. This also applies to admins.
+- **Profiles.** You can change your own profile. The profile shows your current school. With `VIEW_SCHOOLS`, you can select a school from the list. Without this permission, the page does not request the list. When you save other changes, the school stays the same.
+- **Email.** If your email matches an unlinked competitor, you cannot change it yourself (HTTP 409). See [Who counts as competing](#roles-in-one-competition). The audit log records each email change.
+- **Account administration.** To change another user's profile, username, login or password, you need `MANAGE_USERS` and all their permissions. This rule also applies to account deletion. See [Rules for administrators](#rules-for-administrators) and `.ai/decisions/0040.*`. If you reset another user's password, rename them or disable their login, the server ends their sessions. If you rename yourself, your session stays open.
+- **Registered scoring agents.** Use the [agent controls](../app/scoring-agents.md#agent-keys) to manage these accounts. You cannot enable password login, reset the password or create a personal key for an agent.
+- **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators).
+- **Initial accounts.** On first startup, the server creates an administrator from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. A later change to these settings does not rename the administrator or reset the password. Development and test databases also have two sample accounts.
   - a sample competitor, from `COMPETITOR_USERNAME` and `COMPETITOR_PASSWORD` (default `competitor` / `123`)
   - `noRolesTestUser` / `123`
 
-  A production server set up before these became dev-only still has them, with their login turned off; see [../security.md](../security.md).
+  A new production installation has no sample accounts. On an upgrade, the migration disables password login for sample accounts only if the database received sample data. See [Security](../security.md).
 
 ## How permissions work
 
@@ -74,8 +78,8 @@ A role assignment is either **global** or **limited to one competition** (`user_
   | `organiser` | in one competition | `ACCESS_COMPETITION_ADMIN`, `MANAGE_COMPETITIONS`, `ARCHIVE_COMPETITIONS`, `VIEW_UNPUBLISHED_RESULTS`, `VIEW_SCORING_HISTORY`, `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS`, `MANAGE_SCORING_AGENTS` | `user` |
 
   Through inheritance a judge also records points and sees results, in their competition only. An organiser runs the competition, sets up its checks and agents, sees its results and score history and archives it, but doesn't record, correct or delete scores (`decisions/0023.*`; until spec 0024 the organiser inherited `judge`). Make the organiser a judge too if they should score. Deleting scores is the admin's alone by default. An organiser has no `ACCESS_ADMIN_PANEL` (it isn't scopable), but `ACCESS_COMPETITION_ADMIN` opens the competition admin page of their competition (its details, checks and agents; **Competition admin** in the main menu, `decisions/0031.*`). For anything else they use the API, or an admin gives them a global role that opens the panel.
-- **Giving someone a competition role:** on the user's edit page, under **Roles**, pick the role and the competition and press **Add**, then **Save Roles**; or, on the competition's form, tick **Make this person the organiser** next to the organizer. The organizer field alone grants nothing: it is only a name and contact. Both need `ASSIGN_ROLES` (globally) and follow the [rules for administrators](#rules-for-administrators), with the escalation check run in that competition.
-- A competition with role assignments, or with API keys that still work, can't be deleted (409): see [deleting-things.md](deleting-things.md).
+- **Giving someone a competition role:** on the user's edit page, under **Roles**, pick the role and the competition and press **Add**, then **Save Roles**; or, on the competition's form, tick **Make this person the organiser** next to the organizer. The organizer field alone grants no rights. To select a user, you need `VIEW_USERS`. The checkbox requires `VIEW_ROLES`, `ASSIGN_ROLES` and a role named `organiser`. Both methods need `ASSIGN_ROLES` (globally) and follow the [rules for administrators](#rules-for-administrators), with the escalation check run in that competition.
+- For a competition without scores, role assignments and active competition keys block permanent deletion (409). The Server Built-in Agent is exempt. For an archived competition with scores, [deletion](deleting-things.md) keeps the assignments and keys until the purge.
 - **What the signed-in user holds:** `GET /v2/user/me/session` returns the global keys and, for every competition where they differ (a competition role, or a competition you compete in), that competition's keys, counting only the roles active in the session ([Separation of duties](#separation-of-duties)). The frontend uses it to show only what will work. (The user profile, `GET /v2/user/auth` and `GET /v2/user/{id}`, lists `permissions` too: the keys the user holds globally, inherited ones included, from every role they hold. It leaves out competition keys and counts roles switched off in the session, so use the session for what works now.)
 
 ## Role inheritance
@@ -84,7 +88,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 
 - **Inheritance applies in the scope of the assignment.** A `judge` in competition 12 is a `scorer` in competition 12 only. A competition assignment still gives only scopable permissions, inherited ones included.
 - **Seeded hierarchy:** `admin` inherits `organiser` and `user`; `organiser` inherits `user`; `judge` inherits `scorer` and `user`. `admin` also keeps every key itself, so changing or deleting `organiser` never weakens it. `scorer` may be assigned globally or in one competition.
-- **Refused changes:** a role inheriting itself (400); a pair that would close a cycle, or that is already implied through another role (409); a junior with permissions you don't hold yourself (403, the escalation rule); and removing a junior so that nobody can assign and manage roles any more (409, the lock-out rule). The database refuses cycles and implied pairs too.
+- The server rejects a link from a role to itself (HTTP 400). It rejects a cycle or a link that already exists through another role (HTTP 409). A junior role cannot give you permissions that you lack (HTTP 403). You cannot remove a junior role if nobody could then assign and manage roles (HTTP 409). The database also rejects cycles and links that already exist through another role.
 - A role that another role inherits can't be deleted (409): remove it from their **Inherits** first.
 - Every change is recorded in the audit log (`ROLE_INHERITANCE_ADDED`, `ROLE_INHERITANCE_REMOVED`).
 
@@ -100,7 +104,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `MANAGE_USERS` | manage `user` | create users directly, edit or delete any user, change their passwords | no | admin |
 | `ASSIGN_ROLES` | assign `role` | give users roles and take them away (**Admin → People → Users → Edit**), within the [rules for administrators](#rules-for-administrators) | no | admin |
 | `VIEW_SIGNUPS` | view `signup` | list pending signups | no | admin |
-| `APPROVE_SIGNUPS` | approve `signup` | approve or decline signups | no | admin |
+| `APPROVE_SIGNUPS` | approve `signup` | approve or decline signups, create a user with `POST /v2/user/create` | no | admin |
 | `VIEW_ROLES` | view `role` | list and view roles and their permissions (`GET /v2/roles/{id}/permissions`) | no | admin |
 | `MANAGE_ROLES` | manage `role` | create, edit and delete roles and set their permissions | no | admin |
 | `VIEW_PERMISSIONS` | view `permission` | list and view permissions | no | admin |
@@ -108,13 +112,13 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `MANAGE_API_KEYS` | manage `api_key` | create and revoke other users' API keys (on their page under **Admin → People → Users**), and see every key (**Admin → Access → API keys**, `GET /v2/api-keys`). Creating or revoking another user's key also needs every permission they hold in the key's scope ([rules for administrators](#rules-for-administrators)). Your own keys need no permission to list or revoke. | no | admin |
 | `VIEW_AUDIT_LOG` | view `audit_event` | read the audit log (**Admin → System → Audit log**) | no | admin |
 | `VIEW_COMPETITIONS` | view `competition` | look up competitions by name or by competitor. Listing and opening competitions needs no login at all. | yes | admin, user |
-| `MANAGE_COMPETITIONS` | manage `competition` | create, edit and delete competitions, and manage their competitors and criteria links | yes | admin |
+| `MANAGE_COMPETITIONS` | manage `competition` | create, edit and delete competitions, and manage their competitors and criteria links | yes | admin, organiser |
 | `VIEW_COMPETITORS` | view `competitor` | list and view competitors; see competitors' full names and aliases in competition responses (others see only the public display name) | no | admin |
 | `MANAGE_COMPETITORS` | manage `competitor` | create, edit and delete competitors | no | admin |
 | `VIEW_SCHOOLS` | view `school` | list and view schools | no | admin |
 | `MANAGE_SCHOOLS` | manage `school` | create, edit and delete schools | no | admin |
 | `VIEW_SCORING_RESULTS` | view `scoring_result` | per-criterion results on competition pages, once scores are published | yes | admin, user |
-| `VIEW_UNPUBLISHED_RESULTS` | view_unpublished `scoring_result` | per-criterion results before they are published, and the score chart past `score_showtime` | yes | admin |
+| `VIEW_UNPUBLISHED_RESULTS` | view_unpublished `scoring_result` | per-criterion results before they are published, and the score chart past `score_showtime` | yes | admin, judge, organiser |
 | `MANAGE_SCORING_CRITERIA` | manage `scoring_criterion` | everything about criteria, including viewing them and linking them to competitions | no | admin |
 | `RECORD_SCORING_RESULTS` | record `scoring_result` | record points with a personal API key or with **Add score** on the competition page, create your own keys on your profile ([../app/add_history.md](../app/add_history.md)), and **Set points** / **Release** on the Checks tab. Scoring agents' accounts get it through `scorer`. | yes | admin, scorer |
 | `VIEW_SCORING_HISTORY` | view `scoring_history` | the competition's **Score history** tab (every recorded score, corrections, who recorded it, reasons) and the **Score changes** view of deletes and restores; with `VIEW_SCORING_CHECKS`, the scores in the **Checks** tab | yes | admin, organiser, judge |
@@ -128,7 +132,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `MANAGE_SCORING_AGENTS` | manage `scoring_agent` | register, rename, disable and delete scoring agents, renew their keys, choose the competition's default agent, give competitors their own agent, close or reopen agent scoring, and set the Server Built-in Agent's SSH logins and host keys in the competition ([../app/scoring-agents.md](../app/scoring-agents.md)) | yes | admin, organiser |
 | `MANAGE_BUILTIN_AGENT` | manage `builtin_agent` | the Server Built-in Agent's server settings: host key checking, the server's default logins and their keys and passwords, and which competitions may use them (**Admin → System → Built-in agent**, spec 0042) | no | admin |
 
-"Default roles" is what a new database gives the system roles: `admin` (every key), `user` (given to every new user) and `scorer` (only `RECORD_SCORING_RESULTS`, for people and script accounts that record points with an API key).
+**Default roles** lists the direct grants in a new database. It covers the system roles (`admin`, `user`, `scorer`) and the [competition roles](#roles-in-one-competition) (`judge`, `organiser`). For example, a judge inherits `RECORD_SCORING_RESULTS` from `scorer`, so only `admin` and `scorer` appear on that row.
 
 ### Keys before spec 0005
 
@@ -150,7 +154,7 @@ The migrations (`db.changelog/migration/0005-rbac-*.xml`) renamed the old keys a
 
 | Role | Keys |
 | :--- | :--- |
-| Competition manager (global) | `ACCESS_ADMIN_PANEL`, `VIEW_COMPETITIONS`, `MANAGE_COMPETITIONS`, `VIEW_COMPETITORS`, `MANAGE_COMPETITORS`, `VIEW_SCHOOLS`, `MANAGE_SCHOOLS`, `MANAGE_SCORING_CRITERIA`, `VIEW_SCORING_RESULTS`, `VIEW_UNPUBLISHED_RESULTS` |
+| Competition manager (global) | `ACCESS_ADMIN_PANEL`, `ACCESS_COMPETITION_ADMIN`, `VIEW_USERS`, `VIEW_COMPETITIONS`, `MANAGE_COMPETITIONS`, `VIEW_COMPETITORS`, `MANAGE_COMPETITORS`, `VIEW_SCHOOLS`, `MANAGE_SCHOOLS`, `MANAGE_SCORING_CRITERIA`, `VIEW_SCORING_RESULTS`, `VIEW_UNPUBLISHED_RESULTS` |
 | Organiser, judge (seeded, one competition) | see [Roles in one competition](#roles-in-one-competition) |
 | Scorer (seeded) | `RECORD_SCORING_RESULTS` |
 | Signup moderator | `ACCESS_ADMIN_PANEL`, `VIEW_SIGNUPS`, `APPROVE_SIGNUPS`, `VIEW_SCHOOLS` |
@@ -159,14 +163,20 @@ The migrations (`db.changelog/migration/0005-rbac-*.xml`) renamed the old keys a
 
 Any role that should open the admin panel needs `ACCESS_ADMIN_PANEL`.
 
+The global competition manager needs `ACCESS_COMPETITION_ADMIN` to open **Edit** and `VIEW_USERS` to select the organizer. Give this role only to people who may see all users and their role assignments.
+
 ## Separation of duties
 
 A **separation-of-duties set** is a named group of roles with a limit (cardinality *n*, at least 2): nobody may have *n* or more of them. None are seeded; create them under **Admin → Access → Separation of duties** (`/v2/sod-constraints`, `MANAGE_SOD_CONSTRAINTS`) when a real conflict comes up. Competitors in their own competition are already covered by the [conflict-of-interest rule](#roles-in-one-competition).
 
 - **Static** sets limit what a user **holds**: an assignment, or a new inheritance, that would give someone *n* roles of the set (inherited roles count) is refused with 409 naming the set. A static set that existing users already break can't be created or changed (409, listing them).
-- **Dynamic** sets limit what a user has **switched on**: they may hold the roles, but each is off until they turn it on under **Roles** in the top bar (`PUT /v2/user/me/session/active-roles`), and turning on the *n*th is refused (409). The choice lasts for the login session. Every role outside a dynamic set is always on, and a role assigned or removed takes effect on the next request. API keys use every role their user holds.
+- **Dynamic** sets limit what a user has **switched on**: they may hold the roles, but each is off until they turn it on under **Roles** in the top bar (`PUT /v2/user/me/session/active-roles`), and turning on the *n*th is refused (409). The server checks the selection again on each request. If assignments, inheritance or a set change cause a conflict, the server switches off the selected roles that caused it. Open **Roles** and select a permitted combination. Other sessions keep their own selections. Every role outside a dynamic set is always on, and a role assigned or removed takes effect on the next request. API keys use every role their user holds.
+- After a successful switch, each browser tab in the same session reads the current selection from the server. The **Roles** menu shows this selection. If the server refuses a change, the checkboxes and the count keep the previous selection.
+- If a switch changes your access to score history or checks, the open tab closes and clears the previous results. Reopen an available tab to load its data. If you lose `RESTORE_COMPETITIONS`, **Deleted** closes and clears the list. If you lose access to the page itself, you return to the home page.
 - Sets count **per scope**: roles in different competitions don't add up, but a global role counts in every competition.
-- A dynamic set can't hold a role and one it inherits (400): switching on the senior would switch on both.
+- **Inherited roles count even with all switches off.** For example, two senior roles can each inherit one member of a set that permits only one active member. The server refuses the second assignment with HTTP 409. It also checks changes to inheritance and changes to sets, including deletion.
+- **Existing conflicts.** The server blocks inheritance through the conflicting roles in the affected scope. The assigned roles keep their direct permissions. Remove an assignment or an inheritance link to correct the conflict. The change takes effect on the next request.
+- A dynamic set cannot contain two roles if one inherits the other, directly or through other roles. The server checks this rule when you edit a set and when you edit the hierarchy. If two admins make these changes at the same time, the server finishes one change before it checks the other. If a change breaks the rule, the server returns HTTP 400. The rejected change has no effect on the hierarchy, sets or assignments.
 - The cardinality must be at most the number of roles in the set (400). A role in a set can't be deleted (409).
 - Creating, changing and deleting sets is in the audit log.
 

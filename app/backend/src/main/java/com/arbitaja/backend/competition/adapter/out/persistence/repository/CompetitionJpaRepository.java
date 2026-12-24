@@ -21,6 +21,13 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
 
     Optional<CompetitionJpaEntity> findByIdAndDeletedAtIsNull(Integer id);
 
+    @Query(value = "SELECT id FROM competition WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<Integer> lockIncludingDeleted(@Param("id") Integer id);
+
+    @Query(value = "SELECT name FROM competition WHERE id = :id AND deleted_at < :cutoff FOR UPDATE",
+        nativeQuery = true)
+    Optional<String> lockDeletedForPurge(@Param("id") Integer id, @Param("cutoff") Instant cutoff);
+
     List<CompetitionJpaEntity> findAllByDeletedAtIsNull();
 
     CompetitionJpaEntity findByNameAndDeletedAtIsNull(String name);
@@ -71,10 +78,13 @@ public interface CompetitionJpaRepository extends JpaRepository<CompetitionJpaEn
 
     /** The archived or deleted competitions the competitor is in, deleted ones first. */
     @Query(value = """
-        SELECT c.id, c.name, c.archived_at, c.deleted_at
-        FROM competition c JOIN competitor_competition cc ON cc.competition_id = c.id
-        WHERE cc.competitor_id = :competitorId AND (c.archived_at IS NOT NULL OR c.deleted_at IS NOT NULL)
-        ORDER BY c.deleted_at IS NULL, c.id
+        WITH linked AS MATERIALIZED (
+            SELECT c.id, c.name, c.archived_at, c.deleted_at
+            FROM competition c JOIN competitor_competition cc ON cc.competition_id = c.id
+            WHERE cc.competitor_id = :competitorId ORDER BY c.id FOR SHARE OF c
+        )
+        SELECT id, name, archived_at, deleted_at FROM linked WHERE archived_at IS NOT NULL OR deleted_at IS NOT NULL
+        ORDER BY deleted_at IS NULL, id
         """, nativeQuery = true)
     List<Object[]> findArchivedOrDeletedOfCompetitor(@Param("competitorId") Integer competitorId);
 

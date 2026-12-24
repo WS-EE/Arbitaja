@@ -22,6 +22,17 @@ export function usePagedList<T>(
   // Responses can arrive out of order (typing, quick page clicks); only the latest one counts.
   let latestRequest = 0;
 
+  // Forget restricted rows and discard any response that was authorized before access changed.
+  const clear = () => {
+    latestRequest++;
+    if (searchTimeout) clearTimeout(searchTimeout);
+    items.value = [];
+    page.value = 0;
+    totalElements.value = totalPages.value = 0;
+    error.value = '';
+    isLoading.value = false;
+  };
+
   const load = async () => {
     const request = ++latestRequest;
     isLoading.value = true;
@@ -44,7 +55,7 @@ export function usePagedList<T>(
       totalElements.value = response.data.totalElements;
       totalPages.value = response.data.totalPages;
     } catch (e) {
-      error.value = String(e);
+      if (request === latestRequest) error.value = String(e);
     } finally {
       if (request === latestRequest) isLoading.value = false;
     }
@@ -95,6 +106,7 @@ export function usePagedList<T>(
     sortField,
     sortDir,
     load,
+    clear,
     onSearchInput,
     goToPage,
     setSort,

@@ -70,20 +70,12 @@ If no issues are found, say so and note any residual risk or validation gap.
 
 Check every change that touches these:
 
-- **Sessions.** Requests are public only if their path is in `app.public-apis`. Everything else needs a session.
-- **Permission checks on public paths.** On a public path, endpoint permissions come only from the `@Requires…Permission` aspects. Without a login, the PAM and competition aspects throw a `NullPointerException` instead of returning 401 (`specs/0002.*`). A new endpoint under a public path must still carry a permission annotation, and must be tested without a login.
-- **Permission inheritance.** Checks follow `user_role` → `role_permissions` only. `ADMIN` is a key, not a superuser, and `role_relation` inheritance isn't followed.
+- **Sessions and API keys.** Check the browser and stateless chains separately. A session or remember-me cookie must never replace a required API key. Verify protected paths return JSON 401 without authentication and 403 for missing permissions.
+- **Public paths.** Review `app.public-apis` and test anonymous access to each new route. Check the intended permissions on the endpoint and any private fields in the response.
+- **Permissions.** Check direct and inherited grants, active roles, competition scope, conflicts of interest and separation of duties against `docs/admin/users-roles-permissions.md`. Opening the admin panel alone grants no permission to edit.
 - **Personal API keys.** `POST /v2/scoring/history` takes only a personal key (`common/security/ApiKeyAuthenticationFilter`); the key acts as its user, so `RECORD_SCORING_RESULTS` and the key's competition limit are checked per request. Check that a key never authenticates any other path or creates a session, that secrets are never logged or returned after creation, and that key management keeps the escalation check.
 - **The frontend.** It renders user data. Alerts must stay plain text, and `v-html` or ECharts formatters need `escapeHtml`.
-
-## Known Open Risks
-
-Report a change that makes these worse. Don't report them again as new findings:
-
-- Bean validation isn't on the classpath, so DTO annotations aren't enforced (`specs/0002.*`).
-- Score recording doesn't check that the criterion is linked to the competition (`specs/0002.*`).
-- The seeded test accounts (`competitor`, `noRolesTestUser`) are created in production too.
-- Production CORS also allows `http://localhost:3000` with credentials.
+- **Input and startup checks.** Exercise invalid DTOs, an unlinked scoring criterion and a fresh production database. Sample accounts belong only in development and tests. Review the credentialed CORS origins, including `http://localhost:3000` (see `docs/security.md`).
 
 ## Checking Docs Changes
 

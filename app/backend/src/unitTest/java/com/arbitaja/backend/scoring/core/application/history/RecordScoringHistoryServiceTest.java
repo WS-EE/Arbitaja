@@ -93,7 +93,7 @@ class RecordScoringHistoryServiceTest {
             competitionLookup, competitorLookup, scoringCriterionRepository, competitionCriterionRepository);
         service = new RecordScoringHistoryService(
             rules, scoringHistoryRepository, permissionGateway, userLookup, audit,
-            new PersonScoreHolds(checkLookup, holdRepository), scoreLocks, fixedClock);
+            new PersonScoreHolds(checkLookup, holdRepository, audit), scoreLocks, fixedClock);
         lenient().when(competitionCriterionRepository.isLinked(1, 3)).thenReturn(true);
         lenient().when(permissionGateway.userHasPermissions(eq("scorer"),
             eq(new ScoringPermissionCode[]{ScoringPermissionCode.RECORD_SCORING_RESULTS}), eq(1))).thenReturn(true);
@@ -125,7 +125,7 @@ class RecordScoringHistoryServiceTest {
         command.setRecordedByUsername("viewer");
 
         assertThrows(ForbiddenException.class, () -> service.recordScore(command));
-        verify(competitionLookup, never()).findById(any());
+        verify(competitionLookup, never()).findForScoring(any());
     }
 
     private ScoringCompetition activeCompetition() {
@@ -140,7 +140,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScorePersistsEntryWithProvidedClock() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).name("ssh").totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
         when(competitorLookup.findById(2)).thenReturn(Optional.of(ScoringCompetitor.builder().id(2).build()));
         when(competitorLookup.isCompetitorInCompetition(1, 2)).thenReturn(true);
@@ -165,7 +165,7 @@ class RecordScoringHistoryServiceTest {
     void recordScoreLocksTheCompetitorAndCriterionBeforeSavingAndHolding() {
         // spec 0040: an agent batch waits until the score and its hold are committed
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).name("ssh").totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
         when(competitorLookup.findById(2)).thenReturn(Optional.of(ScoringCompetitor.builder().id(2).build()));
         when(competitorLookup.isCompetitorInCompetition(1, 2)).thenReturn(true);
@@ -174,15 +174,16 @@ class RecordScoringHistoryServiceTest {
 
         service.recordScore(command(5.0));
 
-        InOrder order = inOrder(scoreLocks, scoringHistoryRepository, holdRepository);
+        InOrder order = inOrder(scoreLocks, competitionLookup, scoringHistoryRepository, holdRepository);
         order.verify(scoreLocks).lock(1, 2, 3);
+        order.verify(competitionLookup).findForScoring(1);
         order.verify(scoringHistoryRepository).save(any(ScoringHistoryEntry.class));
         order.verify(holdRepository).holdIfNotHeld(eq(1), eq(2), eq(3), eq(7), any());
     }
 
     @Test
     void recordScoreThrowsWhenCompetitionMissing() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.empty());
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.recordScore(command(5.0)));
         verify(scoringHistoryRepository, never()).save(any());
@@ -190,7 +191,7 @@ class RecordScoringHistoryServiceTest {
 
     @Test
     void recordScoreThrowsWhenCriterionMissing() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.empty());
 
         assertThrows(EntityNotFoundException.class, () -> service.recordScore(command(5.0)));
@@ -199,7 +200,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScoreThrowsWhenPointsExceedTotal() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
 
         assertThrows(ValidationException.class, () -> service.recordScore(command(11.0)));
@@ -208,7 +209,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScoreThrowsWhenPointsAreNegative() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
 
         assertThrows(ValidationException.class, () -> service.recordScore(command(-1.0)));
@@ -217,7 +218,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScoreRefusesCriterionNotLinkedToTheCompetition() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
         when(competitionCriterionRepository.isLinked(1, 3)).thenReturn(false);
 
@@ -229,7 +230,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScoreRefusesNegativePointsWhenCriterionHasNoTotal() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(null).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
 
         ValidationException ex = assertThrows(ValidationException.class, () -> service.recordScore(command(-50.0)));
@@ -240,7 +241,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScoreThrowsWhenCompetitorMissing() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
         when(competitorLookup.findById(2)).thenReturn(Optional.empty());
 
@@ -250,7 +251,7 @@ class RecordScoringHistoryServiceTest {
     @Test
     void recordScoreThrowsWhenCompetitorNotInCompetition() {
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(activeCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(activeCompetition()));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
         when(competitorLookup.findById(2)).thenReturn(Optional.of(ScoringCompetitor.builder().id(2).build()));
         when(competitorLookup.isCompetitorInCompetition(1, 2)).thenReturn(false);
@@ -266,7 +267,7 @@ class RecordScoringHistoryServiceTest {
             .endTime(Timestamp.from(fixedNow.minusSeconds(3600)))
             .build();
         ScoringCriterion criterion = ScoringCriterion.builder().id(3).totalPoints(10.0).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(expired));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(expired));
         when(scoringCriterionRepository.findById(3)).thenReturn(Optional.of(criterion));
         when(competitorLookup.findById(2)).thenReturn(Optional.of(ScoringCompetitor.builder().id(2).build()));
         when(competitorLookup.isCompetitorInCompetition(1, 2)).thenReturn(true);
@@ -286,7 +287,7 @@ class RecordScoringHistoryServiceTest {
 
     @Test
     void recordScoreRefusesPublishedScores() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(publishedCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(publishedCompetition()));
 
         StateConflictException ex = assertThrows(StateConflictException.class, () -> service.recordScore(command(5.0)));
         assertEquals("Scores of competition 'Final' are published. Turn off Publish Scores before changing scores.",
@@ -297,7 +298,7 @@ class RecordScoringHistoryServiceTest {
 
     @Test
     void recordScoreInAppRefusesPublishedScores() {
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(publishedCompetition()));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(publishedCompetition()));
         when(userLookup.findUserId("judge")).thenReturn(Optional.of(7));
 
         assertThrows(StateConflictException.class, () -> service.recordScoreInApp(
@@ -310,7 +311,7 @@ class RecordScoringHistoryServiceTest {
     void recordScoreInArchivedCompetitionKeepsArchivedMessage() {
         ScoringCompetition archived = ScoringCompetition.builder()
             .id(1).name("Final").publishScores(true).archivedAt(fixedNow).build();
-        when(competitionLookup.findById(1)).thenReturn(Optional.of(archived));
+        when(competitionLookup.findForScoring(1)).thenReturn(Optional.of(archived));
 
         StateConflictException ex = assertThrows(StateConflictException.class, () -> service.recordScore(command(5.0)));
         assertEquals("Competition is archived", ex.getMessage());

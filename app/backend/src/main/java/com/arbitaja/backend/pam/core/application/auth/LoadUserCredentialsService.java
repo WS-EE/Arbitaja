@@ -28,7 +28,7 @@ public class LoadUserCredentialsService implements LoadUserCredentialsUseCase {
             .map(user -> new UserCredentials(
                 user.getUsername(),
                 user.getSaltedPassword(),
-                user.isLoginEnabled(),
+                user.isLoginEnabled() && userRepository.findAgentOfAccount(user.getId()).isEmpty(),
                 permissionRepository.findEffectivePermissionKeys(user.getId(), null)
             ));
     }

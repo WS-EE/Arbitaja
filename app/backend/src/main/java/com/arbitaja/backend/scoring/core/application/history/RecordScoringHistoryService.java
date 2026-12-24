@@ -82,7 +82,8 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
 
     private Recorded append(Integer competitionId, Integer competitorId, Integer criterionId, Double points,
                             Integer userId, String reason) {
-        ScoringCompetition competition = rules.competition(competitionId);
+        scoreLocks.lock(competitionId, competitorId, criterionId);
+        ScoringCompetition competition = rules.competitionForScoring(competitionId);
         if (competition.isArchived()) {
             // Keys limited to an archived competition are blocked, not revoked (spec 0024).
             throw new StateConflictException("Competition is archived");
@@ -98,10 +99,8 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
             throw ValidationException.competitionNotActive();
         }
 
-        // An agent batch waits until this score and its hold are committed (spec 0040).
-        scoreLocks.lock(competitionId, competitorId, criterionId);
         ScoringHistoryEntry saved = scoringHistoryRepository.save(score.row());
-        holds.holdIfChecked(competitionId, competitorId, criterionId, userId, now);
+        holds.holdIfChecked(competition, saved, now);
         return new Recorded(saved, competition, score.criterion());
     }
 }

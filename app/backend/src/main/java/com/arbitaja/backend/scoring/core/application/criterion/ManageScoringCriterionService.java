@@ -6,6 +6,7 @@ import com.arbitaja.backend.scoring.core.domain.exception.StateConflictException
 import com.arbitaja.backend.scoring.core.domain.model.DeletedDataRetention;
 import com.arbitaja.backend.scoring.core.domain.model.ScoringCriterion;
 import com.arbitaja.backend.scoring.core.port.in.criterion.ManageScoringCriterionUseCase;
+import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.criterion.CompetitionScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.criterion.ScoringCriterionRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
@@ -24,13 +25,14 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     private final ScoringCriterionRepositoryPort scoringCriterionRepository;
     private final CompetitionScoringCriterionRepositoryPort competitionCriterionRepository;
     private final ScoringCompetitionLookupPort competitionLookup;
+    private final ScoreLockPort scoreLocks;
     private final DeletedDataRetention retention;
 
     @Override
     @Transactional
     public ScoringCriterion createScoringCriterion(@NonNull UpsertScoringCriterionCommand command) {
-        if (command.getCompetitionId() != null && !competitionLookup.existsById(command.getCompetitionId())) {
-            throw EntityNotFoundException.competition(command.getCompetitionId());
+        if (command.getCompetitionId() != null) {
+            assertCompetitionChangeable(command.getCompetitionId());
         }
 
         ScoringCriterion criterion = toDomain(null, command);
@@ -45,6 +47,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public ScoringCriterion updateScoringCriterion(@NonNull Integer id, @NonNull UpsertScoringCriterionCommand command) {
+        scoreLocks.lockCriterionForUpdate(id);
         ScoringCriterion existing = scoringCriterionRepository.findById(id)
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(id));
 
@@ -55,7 +58,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
             assertNotFrozen(existing);
         }
         if (newTotal != null) {
-            scoringCriterionRepository.findHighestCurrentScore(id)
+            scoringCriterionRepository.findHighestRecoverableScore(id)
                 .filter(highest -> highest.points() > newTotal)
                 .ifPresent(highest -> {
                     throw EntityInUseException.totalBelowRecordedScore(
@@ -82,6 +85,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void deleteScoringCriterion(@NonNull Integer id) {
+        scoreLocks.lockCriterionForUpdate(id);
         ScoringCriterion criterion = scoringCriterionRepository.findById(id)
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(id));
         if (scoringCriterionRepository.hasScoringHistory(id)) {
@@ -98,6 +102,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void addScoringCriterionToCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
+        scoreLocks.lockCriterionForUpdate(criterionId);
         assertCompetitionChangeable(competitionId);
         if (scoringCriterionRepository.findById(criterionId).isEmpty()) {
             throw EntityNotFoundException.scoringCriterion(criterionId);
@@ -108,6 +113,7 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
     @Override
     @Transactional
     public void removeScoringCriterionFromCompetition(@NonNull Integer competitionId, @NonNull Integer criterionId) {
+        scoreLocks.lockCriterionForUpdate(criterionId);
         assertCompetitionChangeable(competitionId);
         if (scoringCriterionRepository.findById(criterionId).isEmpty()) {
             throw EntityNotFoundException.scoringCriterion(criterionId);
@@ -117,7 +123,8 @@ public class ManageScoringCriterionService implements ManageScoringCriterionUseC
 
     /** An archived competition's criteria links can't change (spec 0024); a deleted one is not found. */
     private void assertCompetitionChangeable(Integer competitionId) {
-        competitionLookup.findById(competitionId)
+        // Take the competition lock before saving a new criterion or changing an existing link.
+        competitionLookup.findForRoutingChange(competitionId)
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId))
             .assertNotArchived();
     }

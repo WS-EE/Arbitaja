@@ -21,6 +21,13 @@ public class RoleHierarchyPersistenceAdapter implements RoleHierarchyRepositoryP
     private final EffectivePermissionsRequestCache requestCache;
 
     @Override
+    public void lockForEdit() {
+        repository.lockForEdit();
+        // A concurrent edit can commit while this request waits for the lock.
+        requestCache.clear();
+    }
+
+    @Override
     public List<RoleRef> findJuniors(@NonNull Integer roleId) {
         return toRefs(repository.findJuniors(roleId));
     }

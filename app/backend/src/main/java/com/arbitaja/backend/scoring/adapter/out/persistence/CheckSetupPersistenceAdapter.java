@@ -261,6 +261,20 @@ public class CheckSetupPersistenceAdapter implements CheckSetupRepositoryPort {
     // Checks
 
     @Override
+    public Map<Integer, Integer> findCheckCriteria(@NonNull Integer competitionId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT id, criterion_id FROM scoring_check WHERE competition_id = :competitionId""")
+            .setParameter("competitionId", competitionId)
+            .getResultList();
+        Map<Integer, Integer> criteria = new LinkedHashMap<>();
+        for (Object result : rows) {
+            Object[] row = (Object[]) result;
+            criteria.put(integer(row[0]), integer(row[1]));
+        }
+        return criteria;
+    }
+
+    @Override
     public List<ScoringCheck> findChecks(@NonNull Integer competitionId) {
         return list(CHECKS + "WHERE competition_id = :competitionId ORDER BY id", Map.of("competitionId", competitionId),
             CheckSetupPersistenceAdapter::check);

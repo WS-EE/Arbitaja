@@ -1,5 +1,10 @@
 package com.arbitaja.backend.scoring.core.application.check;
 
+import com.arbitaja.backend.scoring.core.application.history.ScoringAuditDetails;
+import com.arbitaja.backend.scoring.core.domain.enums.ScoringAuditAction;
+import com.arbitaja.backend.scoring.core.domain.model.ScoringCompetition;
+import com.arbitaja.backend.scoring.core.domain.model.ScoringHistoryEntry;
+import com.arbitaja.backend.scoring.core.port.out.audit.ScoringAuditPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoringCheckLookupPort;
 import lombok.NonNull;
@@ -19,11 +24,19 @@ public class PersonScoreHolds {
 
     private final ScoringCheckLookupPort checks;
     private final ScoreHoldRepositoryPort holds;
+    private final ScoringAuditPort audit;
 
-    public void holdIfChecked(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId,
-                              Integer userId, @NonNull Instant at) {
-        if (checks.existsForCriterion(competitionId, criterionId)) {
-            holds.holdIfNotHeld(competitionId, competitorId, criterionId, userId, at);
+    public void holdIfChecked(@NonNull ScoringCompetition competition, @NonNull ScoringHistoryEntry score,
+                              @NonNull Instant at) {
+        Integer competitionId = competition.getId();
+        Integer criterionId = score.getScoringCriterionId();
+        Integer competitorId = score.getCompetitorId();
+        if (checks.existsForCriterion(competitionId, criterionId)
+            && holds.holdIfNotHeld(competitionId, competitorId, criterionId, score.getAddedByUserId(), at)) {
+            var details = ScoringAuditDetails.ofScore(competition, competitorId, criterionId, score.getScoringCriterionName());
+            details.put("score_id", score.getId());
+            details.put("points", score.getPointsGiven());
+            audit.record(ScoringAuditAction.SCORE_HELD, competitionId, details);
         }
     }
 }

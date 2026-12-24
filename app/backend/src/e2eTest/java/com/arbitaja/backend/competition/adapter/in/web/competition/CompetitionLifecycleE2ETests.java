@@ -23,6 +23,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -101,6 +102,62 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
             .andExpect(jsonPath("$.message").value("Publish the scores before archiving"));
     }
 
+    // Leave the earlier entity managed while changing the row through JDBC. This reproduces the
+    // state a waiting writer sees after a competing transaction commits, without committing fixtures.
+    @Test
+    void anEditRechecksTheArchiveUnderLockEvenIfItAlreadyReadTheCompetition() throws Exception {
+        endAndPublish();
+        competitionJpaRepository.findById(competitionId).orElseThrow();
+        jdbc.update("UPDATE competition SET archived_at = now() WHERE id = ?", competitionId);
+
+        mockMvc.perform(put("/v2/competition/{id}", competitionId).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("name", name + " renamed",
+                    "start_time", "2026-01-01T09:00:00Z", "end_time", "2026-01-01T18:00:00Z",
+                    "publish_scores", false, "organizer_id", fixture.adminId()))))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("archived")));
+
+        assertEquals(name, jdbc.queryForObject("SELECT name FROM competition WHERE id = ? AND archived_at IS NOT NULL",
+            String.class, competitionId));
+        assertCompetitionLocked();
+    }
+
+    @Test
+    void unarchiveCannotReviveACompetitionDeletedSinceTheEarlierRead() throws Exception {
+        archive();
+        jdbc.update("UPDATE competition SET deleted_at = now() WHERE id = ?", competitionId);
+
+        mockMvc.perform(post("/v2/competition/{id}/unarchive", competitionId)).andExpect(status().isNotFound());
+
+        assertTrue(jdbc.queryForObject("""
+            SELECT archived_at IS NOT NULL AND deleted_at IS NOT NULL FROM competition WHERE id = ?""",
+            Boolean.class, competitionId));
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT COUNT(*) FROM audit_event WHERE competition_id = ? AND action = 'COMPETITION_UNARCHIVED'""",
+            Integer.class, competitionId));
+        assertCompetitionLocked();
+    }
+
+    @Test
+    void deleteRechecksTheNameAfterAcquiringTheLock() throws Exception {
+        archive();
+        jdbc.update("UPDATE competition SET name = ? WHERE id = ?", name + " changed", competitionId);
+
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("current competition name")));
+
+        assertTrue(jdbc.queryForObject("SELECT deleted_at IS NULL FROM competition WHERE id = ?",
+            Boolean.class, competitionId));
+        assertCompetitionLocked();
+    }
+
+    private void assertCompetitionLocked() {
+        // PostgreSQL records the row lock in xmax even when the transaction only rejected the write.
+        assertTrue(jdbc.queryForObject("SELECT xmax = pg_current_xact_id()::xid FROM competition WHERE id = ?",
+            Boolean.class, competitionId));
+    }
+
     @Test
     void anArchivedCompetitionIsReadOnly() throws Exception {
         archive();
@@ -127,30 +184,67 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
             .andExpect(jsonPath("$.archived_at").doesNotExist());
     }
 
-    @Test
-    void anArchivedCompetitionRefusesApiKeysWithoutRevokingThem() throws Exception {
-        String key = objectMapper.readTree(mockMvc.perform(post("/v2/user/me/api-keys")
+    private String createScopedKey(int id) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(post("/v2/user/me/api-keys")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("name", unique("key"), "competition_id", competitionId))))
+                .content(objectMapper.writeValueAsString(Map.of("name", unique("key"), "competition_id", id))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("secret").asText();
-        archive();
+    }
 
+    private void assertKeyBlockedByArchive(String key) throws Exception {
         mockMvc.perform(post("/v2/scoring/history").header("X-API-KEY", key).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("competition_id", competitionId,
                     "competitor_id", competitorId, "criteria_id", criterionId, "points", 1))))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message").value(containsString("archived")));
-        assertEquals(0, jdbc.queryForObject(
-            "SELECT COUNT(*) FROM api_key WHERE competition_id = ? AND revoked_at IS NOT NULL", Integer.class,
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT COUNT(*) FROM api_key WHERE competition_id = ? AND revoked_at IS NULL", Integer.class,
             competitionId));
+    }
+
+    @Test
+    void anArchivedCompetitionRefusesApiKeysWithoutRevokingThem() throws Exception {
+        String key = createScopedKey(competitionId);
+        archive();
+        assertKeyBlockedByArchive(key);
+    }
+
+    @Test
+    void anActiveScopedKeyBlocksDeletionOfACompetitionWithoutScores() throws Exception {
+        int unscored = fixture.competition();
+        createScopedKey(unscored);
+        mockMvc.perform(delete("/v2/competition/{id}", unscored))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("active API keys")));
+    }
+
+    private void assignOrganiser() {
+        int userId = fixture.noRolesUser();
+        jdbc.update("INSERT INTO user_role (user_id, role_id, competition_id) SELECT ?, id, ? FROM role WHERE name = 'organiser'",
+            userId, competitionId);
+    }
+
+    @Test
+    void restoringAScoredCompetitionPreservesItsOrganiserAndScopedKey() throws Exception {
+        assignOrganiser();
+        String key = createScopedKey(competitionId);
+        archive();
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
+        entityManager.clear();
+        mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/v2/competition/{id}/restore", competitionId)).andExpect(status().isOk());
+        assertKeyBlockedByArchive(key);
+        mockMvc.perform(get("/v2/scoring/history/competition/{id}", competitionId)
+                .with(user(E2EFixture.NO_ROLES_USER)))
+            .andExpect(status().isOk());
     }
 
     @Test
     void anOrganiserArchivesButDoesNotUnarchiveOrDelete() throws Exception {
         endAndPublish();
-        int userId = fixture.noRolesUser();
-        jdbc.update("INSERT INTO user_role (user_id, role_id, competition_id) SELECT ?, id, ? FROM role WHERE name = 'organiser'",
-            userId, competitionId);
+        assignOrganiser();
         var organiser = user(E2EFixture.NO_ROLES_USER);
 
         mockMvc.perform(post("/v2/competition/{id}/archive", competitionId).with(organiser)).andExpect(status().isOk());
@@ -160,14 +254,37 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
     }
 
     @Test
+    void deletionRequiresTheCurrentNameOfTheArchivedCompetition() throws Exception {
+        archive();
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isConflict());
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name + "x"))
+            .andExpect(status().isConflict());
+        mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+    }
+
+    @Test
+    void creatingACriterionCannotChangeAnArchivedCompetition() throws Exception {
+        archive();
+        String criterion = unique("new criterion");
+        mockMvc.perform(post("/v2/scoring/criteria").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("competition_id", competitionId, "name", criterion,
+                    "total_points", 10, "is_manual", true))))
+            .andExpect(status().isConflict());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM scoring_criteria WHERE name = ?", Integer.class, criterion));
+    }
+
+    @Test
     void aCompetitionWithScoresIsDeletedOnlyWhenArchivedAndCanBeRestored() throws Exception {
         mockMvc.perform(delete("/v2/competition/{id}", competitionId))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message").value("Competition '" + name + "' has recorded scores. Archive it first."));
 
         archive();
-        mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
         entityManager.clear();
+
+        mockMvc.perform(get("/v2/competitor/competition/{id}", competitionId)).andExpect(status().isNotFound());
 
         // Hidden everywhere, with its scores left in place.
         mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isNotFound());
@@ -193,6 +310,9 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.archived_at").value(notNullValue()));
         mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+        mockMvc.perform(get("/v2/competitor/competition/{id}", competitionId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(competitorId));
         assertEquals(1, jdbc.queryForObject(
             "SELECT COUNT(*) FROM audit_event WHERE action = 'COMPETITION_RESTORED' AND competition_id = ?",
             Integer.class, competitionId));
@@ -208,7 +328,8 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
         CommittedPurgeData data = committedSetUpData();
         try {
             archive();
-            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
             int keptCompetition = data.competition(fixture.competition());
             int sharedCompetitor = fixture.competitor(data.school(fixture.school()), keptCompetition);
             fixture.enrol(sharedCompetitor, competitionId);
@@ -268,7 +389,8 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
         String blocker = "e2e_purge_blocker_" + competitionId;
         try {
             archive();
-            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
             String otherName = unique("Purged");
             int other = data.competition(fixture.competition(otherName));
             jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);

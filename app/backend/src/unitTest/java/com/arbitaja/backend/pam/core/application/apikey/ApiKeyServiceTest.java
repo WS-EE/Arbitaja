@@ -113,7 +113,7 @@ class ApiKeyServiceTest {
     void refusesMoreActiveKeysThanTheLimit() {
         when(currentActor.require()).thenReturn(SCORER);
         when(permissionRepository.findEffectivePermissionKeys(7, null)).thenReturn(Set.of("RECORD_SCORING_RESULTS"));
-        when(apiKeys.countActive(7, NOW)).thenReturn(2L);
+        when(apiKeys.countActiveForUpdate(7, NOW)).thenReturn(2L);
 
         assertEquals(409, assertThrows(ApiKeyException.class, () -> service.createOwnKey(
             new ManageApiKeysUseCase.CreateApiKeyCommand("k", null, null))).getStatus().value());

@@ -64,7 +64,9 @@ public class ApiKeyPersistenceAdapter implements ApiKeyRepositoryPort {
     }
 
     @Override
-    public long countActive(@NonNull Integer userId, @NonNull Instant now) {
+    public long countActiveForUpdate(@NonNull Integer userId, @NonNull Instant now) {
+        // A separate count sees all keys committed while we waited for the owner.
+        repository.lockOwner(userId);
         return repository.countActive(userId, now);
     }
 

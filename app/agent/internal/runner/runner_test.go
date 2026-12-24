@@ -30,6 +30,7 @@ type fakeArbitaja struct {
 	assignment api.Assignment
 	refuse     bool
 	outcomes   []api.Outcome
+	late       int
 	notMod     int
 	seen       []string // every request's headers and body, to check for leaked secrets
 }
@@ -63,6 +64,10 @@ func (f *fakeArbitaja) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		results := make([]api.OutcomeResult, len(req.Outcomes))
 		for i, o := range req.Outcomes {
 			results[i] = api.OutcomeResult{RunID: o.RunID, Status: "recorded"}
+			if f.assignment.Competition.AgentScoringClosedAt != nil {
+				results[i].Status = "refused"
+				f.late++
+			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"results": results})
 	default:
@@ -222,6 +227,128 @@ func TestClosingStopsRounds(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	if h.rounds.Load() != after {
 		t.Fatal("rounds went on after agent scoring was closed")
+	}
+}
+
+// Hold the only execution slot until the agent has received the new assignment.
+func startQueuedRound(t *testing.T) (*harness, string) {
+	t.Helper()
+	dir := t.TempDir()
+	target := api.Target{CompetitorID: 7, Address: dir}
+	a := assignment()
+	a.Agent.Concurrency = 1
+	a.Scripts = []api.Script{
+		{ID: 1, Interpreter: "sh", Body: `touch "$ARB_TARGET/started"
+while [ ! -f "$ARB_TARGET/finish" ]; do sleep 0.02; done`},
+		{ID: 2, Interpreter: "sh", Body: `touch "$ARB_TARGET/queued"`},
+	}
+	a.Checks = []api.Check{
+		{ID: 1, ScriptID: 1, Transport: "local", MatchRule: "exit_code", Targets: []api.Target{target}},
+		{ID: 2, ScriptID: 2, Transport: "local", MatchRule: "exit_code", Targets: []api.Target{target}},
+	}
+	fake := &fakeArbitaja{assignment: a}
+	h := start(t, fake, "")
+	waitFor(t, "the first script to start", func() bool {
+		_, err := os.Stat(filepath.Join(dir, "started"))
+		return err == nil
+	})
+	return h, dir
+}
+
+func finishQueuedRound(t *testing.T, h *harness, dir, revision string) {
+	t.Helper()
+	waitFor(t, "the updated assignment", func() bool {
+		a, _ := h.runner.current()
+		return a != nil && a.Revision == revision
+	})
+	if err := os.WriteFile(filepath.Join(dir, "finish"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the current round to finish", func() bool { return h.rounds.Load() >= 1 })
+	if _, err := os.Stat(filepath.Join(dir, "queued")); !os.IsNotExist(err) {
+		t.Fatal("the queued script started after the assignment changed")
+	}
+}
+
+func TestReassignmentStopsQueuedScripts(t *testing.T) {
+	h, dir := startQueuedRound(t)
+	h.fake.update(func(a *api.Assignment) {
+		a.Revision = "reassigned"
+		a.Checks = a.Checks[1:]
+		a.Checks[0].ID = 3
+		a.Scripts[1].Body = "true"
+	})
+	finishQueuedRound(t, h, dir, "reassigned")
+	waitFor(t, "the new assignment to run", func() bool {
+		return h.fake.results()[[2]int{3, 7}] == "pass"
+	})
+	if results := h.fake.results(); results[[2]int{1, 7}] != "pass" || len(results) != 2 {
+		t.Fatalf("want only the running check and the new check, got %v", results)
+	}
+}
+
+func TestClosingStopsQueuedScriptsUntilReopened(t *testing.T) {
+	h, dir := startQueuedRound(t)
+	fake := h.fake
+	fake.update(func(a *api.Assignment) {
+		a.Revision = "closed"
+		a.Competition.AgentScoringClosedAt = ptr(time.Now())
+		a.Competition.ScoringOpen = false
+	})
+	finishQueuedRound(t, h, dir, "closed")
+	waitFor(t, "the refusal of the late outcome", func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		return fake.late == 1
+	})
+	fake.update(func(a *api.Assignment) {
+		a.Revision = "reopened"
+		a.Competition.AgentScoringClosedAt = nil
+		a.Competition.ScoringOpen = true
+	})
+	waitFor(t, "both scripts to run after reopening", func() bool {
+		return h.rounds.Load() >= 2 && fake.results()[[2]int{2, 7}] == "pass"
+	})
+}
+
+func TestLargeScriptOutput(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("local checks are refused as root")
+	}
+	exec := &Executor{Local: &transport.Local{}}
+	for _, tc := range []struct {
+		name, rule, args, want string
+	}{
+		{"before", "contains", "16", "pass"},
+		{"across", "contains", "1048574", "pass"},
+		{"after", "contains", "1048577", "pass"},
+		{"absent", "contains", "1048577 absent", "fail"},
+		{"exit code", "exit_code", "1048577", "pass"},
+		{"exact", "exact", "1048577", "error"},
+		{"regex", "regex", "1048577", "error"},
+		{"wildcard", "wildcard", "1048577", "error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, ok := exec.Run(context.Background(), Job{
+				Check: api.Check{Transport: "local", MatchRule: tc.rule, Args: tc.args},
+				Script: api.Script{Interpreter: "sh", Body: `
+printf '%*s' "$1" ''
+printf '%s' "${2-marker}"
+printf '%8192s' '' >&2
+printf '%8192s' ''
+`},
+				Target: api.Target{ExpectedOutput: "marker", Pattern: "^ *$"},
+			})
+			if !ok || out.Outcome != tc.want {
+				t.Fatalf("outcome = %q, want %q", out.Outcome, tc.want)
+			}
+			if len(out.Stdout) != ReportedOutput || len(out.Stderr) != ReportedOutput {
+				t.Fatalf("output size: stdout %d, stderr %d", len(out.Stdout), len(out.Stderr))
+			}
+			if tc.want == "error" && !strings.Contains(out.Stderr, "stdout") {
+				t.Error("the agent did not report which output exceeded the limit")
+			}
+		})
 	}
 }
 

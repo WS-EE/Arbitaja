@@ -8,6 +8,8 @@ import com.arbitaja.backend.pam.adapter.in.web.user.dto.request.OverwriteUserRol
 import com.arbitaja.backend.pam.adapter.in.web.user.dto.request.UpdateUserRequest;
 import com.arbitaja.backend.pam.adapter.out.persistence.entity.UserJpaEntity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +23,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,7 +48,7 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
     void createUserEndpointSuccess() throws Exception {
         SignupRequest request = SignupRequest.builder()
             .username(unique("create"))
-            .password("pass123")
+            .password("pass1234")
             .fullName("Create User")
             .email(unique("create") + "@example.com")
             .schoolId(fixture.school())
@@ -63,6 +67,44 @@ class UserControllerV2E2ETests extends PamWebE2EBase {
             .andExpect(jsonPath("$.id").isNumber())
             .andExpect(jsonPath("$.username").value(request.getUsername()))
             .andExpect(jsonPath("$.personal_data.full_name").value(request.getFullName()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/v2/user/create", "/v2/user/admin-create"})
+    @WithMockUser(username = "admin")
+    void directCreationRefusesSevenCharacters(String path) throws Exception {
+        mockMvc.perform(post(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(signupPayloadJson(unique("create"), "1234567", "Create User",
+                    unique("create") + "@example.com", fixture.school())))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("The new password must be at least 8 characters long"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void anExistingShortPasswordStillWorksAtLogin() throws Exception {
+        CreatedUser created = createUserThroughApi("existing");
+        UserJpaEntity account = userJpaRepository.findById(created.id()).orElseThrow();
+        account.setSaltedPassword(passwordEncoder.encode("legacy"));
+        userJpaRepository.saveAndFlush(account);
+
+        mockMvc.perform(formLogin("/login-user").user(created.username()).password("legacy"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void savingAProfileWithoutASchoolIdKeepsTheCurrentSchool() throws Exception {
+        CreatedUser created = createUserThroughApi("profile");
+        UpdateUserRequest request = UpdateUserRequest.builder()
+            .username(created.username()).fullName("New Name").email(created.request().getEmail()).build();
+
+        mockMvc.perform(put("/v2/user/{id}", created.id()).with(user(created.username()))
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.personal_data.full_name").value("New Name"))
+            .andExpect(jsonPath("$.personal_data.school.id").value(created.request().getSchoolId()));
     }
 
     @Test

@@ -173,11 +173,12 @@ public class ScoringHistoryTableControllerV2 {
     @DeleteMapping
     @RequiresScoringPermission(value = {DELETE_SCORING_RESULTS, VIEW_SCORING_HISTORY}, competitionParam = "competitionId")
     @Operation(summary = "Delete all scores matching the filters",
-        description = "Deletes every row that counts and matches the filters, with their chains. 409 if the number of "
-            + "matching rows isn't expected_count.")
+        description = "Supply the exact competition_name and expected_count. HTTP 409 if the name or the "
+            + "number of matching rows has changed.")
     public ResponseEntity<DeletedScoresResponse> deleteMatching(
         @PathVariable Integer competitionId,
         @RequestParam(name = "expected_count") long expectedCount,
+        @RequestParam(name = "competition_name") String competitionName,
         @RequestParam(name = "competitor_id", required = false) Integer competitorId,
         @RequestParam(name = "criteria_id", required = false) Integer criteriaId,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
@@ -187,7 +188,7 @@ public class ScoringHistoryTableControllerV2 {
         HistoryFilter filter = new HistoryFilter(competitorId, criteriaId, from, to, false, false, null);
         log.info("Deleting scores of competition {} matching {}, expecting {}", competitionId, filter, expectedCount);
         return ResponseEntity.ok(mapper.toResponse(
-            manageHistory.deleteMatching(competitionId, filter, expectedCount, reason, username())));
+            manageHistory.deleteMatching(competitionId, filter, expectedCount, competitionName, reason, username())));
     }
 
     @PostMapping("/restore")

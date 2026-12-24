@@ -76,6 +76,7 @@ class CompetitorUserLinkE2ETests extends PamWebE2EBase {
             .andExpect(jsonPath("$.user.username").value(judge.username()))
             .andExpect(jsonPath("$.personal_data.full_name").value(judge.request().getFullName()));
         assertEquals("Typed Name", shownIn(published, competitorId));
+        assertSavedName(published, competitorId);
         assertEquals(judge.request().getFullName(), shownIn(running, competitorId));
         int later = createCompetition("Later", true);
         enrol(competitorId, later);
@@ -90,6 +91,7 @@ class CompetitorUserLinkE2ETests extends PamWebE2EBase {
                     "full_name", "Renamed Judge", "email", judge.request().getEmail()))))
             .andExpect(status().isOk());
         assertEquals("Typed Name", shownIn(published, competitorId));
+        assertSavedName(published, competitorId);
         assertEquals("Renamed Judge", shownIn(running, competitorId));
 
         // A linked competitor's name is the user's; its alias isn't.
@@ -111,6 +113,7 @@ class CompetitorUserLinkE2ETests extends PamWebE2EBase {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.user").doesNotExist());
         assertEquals("Typed Name", shownIn(published, competitorId));
+        assertSavedName(published, competitorId);
         assertEquals("Typed Name", shownIn(running, competitorId));
         assertEquals(2, jdbc.queryForObject("""
             SELECT count(*) FROM audit_event WHERE target_user_id = ?
@@ -146,6 +149,7 @@ class CompetitorUserLinkE2ETests extends PamWebE2EBase {
         mockMvc.perform(delete("/v2/user/{id}", judge.id())).andExpect(status().isOk());
 
         assertEquals("Typed Name", shownIn(published, competitorId));
+        assertSavedName(published, competitorId);
         assertEquals(judge.request().getFullName(), shownIn(running, competitorId));
         mockMvc.perform(get("/v2/competitor/{id}", competitorId)).andExpect(jsonPath("$.user").doesNotExist());
     }
@@ -242,6 +246,14 @@ class CompetitorUserLinkE2ETests extends PamWebE2EBase {
 
     private int createCompetition(String name) {
         return createCompetition(name, false);
+    }
+
+    private void assertSavedName(int competitionId, int competitorId) throws Exception {
+        String path = "/v2/scoring/dashboard/competition/{id}/criteria";
+        mockMvc.perform(get(path, competitionId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.competitors[0].name").value("Typed Name"));
+        mockMvc.perform(get(path + "/competitor/{competitor}", competitionId, competitorId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Typed Name"));
     }
 
     private int createCompetition(String name, boolean published) {

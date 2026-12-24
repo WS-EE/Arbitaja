@@ -95,18 +95,29 @@ func (r *Reporter) Run(ctx context.Context) {
 
 // send reports the pending outcomes in batches and returns those still unsent.
 func (r *Reporter) send(ctx context.Context, pending []api.Outcome) ([]api.Outcome, error) {
+	limit := api.MaxBatch
 	for len(pending) > 0 {
-		n := min(len(pending), api.MaxBatch)
+		n := min(len(pending), limit)
 		results, err := r.Client.Report(ctx, pending[:n])
 		if err != nil {
 			var status *api.StatusError
-			if errors.As(err, &status) && status.Code == http.StatusBadRequest {
+			if !errors.As(err, &status) {
+				return pending, err
+			}
+			switch status.Code {
+			case http.StatusRequestEntityTooLarge:
+				// JSON escaping can push a valid batch over a proxy's byte limit.
+				if n > 1 {
+					limit = n / 2
+					continue
+				}
+				r.Log.Error("dropping outcome rejected as too large", "run_id", pending[0].RunID, "status", status.Code)
+			case http.StatusBadRequest:
 				// Arbitaja refused the batch as a whole; sending it again won't help.
 				r.Log.Error("Arbitaja refused a batch of outcomes", "count", n, "error", err)
-				pending = pending[n:]
-				continue
+			default:
+				return pending, err
 			}
-			return pending, err
 		}
 		for _, res := range results {
 			if strings.EqualFold(res.Status, "refused") {

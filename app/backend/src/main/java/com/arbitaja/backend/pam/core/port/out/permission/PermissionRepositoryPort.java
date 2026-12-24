@@ -39,8 +39,9 @@ public interface PermissionRepositoryPort {
     /** findEffectivePermissionKeys in the global scope for several users at once; users without keys are left out. */
     java.util.Map<Integer, Set<String>> findGlobalPermissionKeysOfUsers(@NonNull java.util.Collection<Integer> userIds);
 
-    /** Like findEffectivePermissionKeys, from the assignments of the active roles only (DSD). */
-    Set<String> findActivePermissionKeys(@NonNull Integer userId, Integer competitionId, @NonNull Set<Integer> activeRoleIds);
+    /** Start from active assignments and stop at any junior blocked by a dynamic set. */
+    Set<String> findActivePermissionKeys(@NonNull Integer userId, Integer competitionId,
+                                         @NonNull Set<Integer> activeRoleIds, @NonNull Set<Integer> blockedJuniors);
 
     /** The permission keys granted to the role itself, without its juniors'. */
     Set<String> findKeysOfRole(@NonNull Integer roleId);

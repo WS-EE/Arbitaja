@@ -14,6 +14,9 @@ public interface ScoreLockPort {
     record ScoreKey(@NonNull Integer competitorId, @NonNull Integer criterionId) {
     }
 
+    /** Wait for all scores on this criterion before checking its maximum and changing it (decision 0043). */
+    void lockCriterionForUpdate(@NonNull Integer criterionId);
+
     /** Waits for and takes the lock of one competitor and criterion: a person's score. */
     void lock(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId);
 

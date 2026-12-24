@@ -34,6 +34,9 @@ const chartOption = computed(() => {
     )
     const maxTimestamp = timestamps.length ? Math.max(...timestamps) : undefined
     const styles = seriesStyles(props.results.map(c => c.competitor_id))
+    // ECharts toggles series by name. Use the stable ID there, and format it for display only.
+    const names = new Map(props.results.map(c => [String(c.competitor_id), c.name]))
+    const label = (id: string) => names.get(id) ?? id
     const fontSize = props.large ? 20 : 12
 
     return {
@@ -53,7 +56,7 @@ const chartOption = computed(() => {
                 if (!params.length) return ''
                 const time = new Date(params[0].value[0]).toLocaleTimeString()
                 const lines = params.map(p =>
-                    `<span style="color:${escapeHtml(p.color)}">●</span> ${escapeHtml(p.seriesName)}: <b>${escapeHtml(p.value[1])}</b>`
+                    `<span style="color:${escapeHtml(p.color)}">●</span> ${escapeHtml(label(p.seriesName))}: <b>${escapeHtml(p.value[1])}</b>`
                 )
                 return `${escapeHtml(time)}<br/>${lines.join('<br/>')}`
             },
@@ -61,6 +64,7 @@ const chartOption = computed(() => {
         legend: {
             bottom: 0,
             type: 'scroll',
+            formatter: label,
             textStyle: { fontSize },
             itemWidth: props.large ? 40 : 25,
             itemHeight: props.large ? 20 : 14,
@@ -100,7 +104,7 @@ const chartOption = computed(() => {
             const style = styles.get(competitor.competitor_id)
             return {
                 id: competitor.competitor_id,
-                name: competitor.name,
+                name: String(competitor.competitor_id),
                 type: 'line',
                 step: 'end',
                 symbol: style?.symbol,

@@ -23,6 +23,7 @@ import com.arbitaja.backend.scoring.core.port.out.check.ScoreHoldRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort.ScoreKey;
 import com.arbitaja.backend.scoring.core.port.out.history.ScoringHistoryRepositoryPort;
+import com.arbitaja.backend.scoring.core.port.out.security.ScoringPermissionGatewayPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,20 +35,25 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -62,7 +68,7 @@ class ReportCheckOutcomesServiceTest {
     private static final Instant END = Instant.parse("2026-12-12T18:00:00Z");
 
     @Mock
-    private AgentRequests agentRequests;
+    private ScoringPermissionGatewayPort permissions;
     @Mock
     private CheckSetupRepositoryPort setup;
     @Mock
@@ -89,14 +95,19 @@ class ReportCheckOutcomesServiceTest {
 
     @BeforeEach
     void setUp() {
+        var agentRequests = new AgentRequests(setup, rules, permissions, Clock.fixed(NOW, ZoneOffset.UTC));
         service = new ReportCheckOutcomesService(agentRequests, setup, runs, holds, rules, new AgentScores(history), history,
             scoreLocks);
         competition = ScoringCompetition.builder().id(3).name("Final")
             .startTime(Timestamp.from(END.minusSeconds(8 * 3600))).endTime(Timestamp.from(END))
             .publishScores(false).build();
-        when(agentRequests.authorize(request)).thenAnswer(invocation ->
-            new AgentRequests.Authorized(agent, competition, 1, NOW));
+        when(setup.findAgentByUser(request.userId())).thenReturn(Optional.of(agent));
+        when(permissions.userHasPermissions(any(), any(), anyInt())).thenReturn(true);
+        when(setup.findAgents(3)).thenReturn(List.of(agent));
+        when(rules.competitionForScoring(3)).thenAnswer(invocation -> competition);
         checks = new ArrayList<>(List.of(check));
+        when(setup.findCheckCriteria(3)).thenAnswer(invocation -> checks.stream()
+            .collect(Collectors.toMap(ScoringCheck::getId, ScoringCheck::getCriterionId)));
         when(setup.findChecks(3)).thenAnswer(invocation -> checks);
         when(setup.findMemberships(3)).thenReturn(List.of(new CheckSetupRepositoryPort.Membership(7, null)));
         when(rules.checkableCriteria(3)).thenAnswer(invocation -> new HashMap<>(Map.of(9, criterion)));
@@ -169,6 +180,20 @@ class ReportCheckOutcomesServiceTest {
     }
 
     @Test
+    void publicationOrClosureAfterAuthorizationAppliesToTheWaitingReport() {
+        ScoringCompetition current = ScoringCompetition.builder().id(3).startTime(competition.getStartTime())
+            .endTime(competition.getEndTime()).publishScores(true).build();
+        when(rules.competitionForScoring(3)).thenReturn(current);
+
+        assertEquals(Status.UNCHANGED, report(outcome("pass")).status());
+        current.setPublishScores(false);
+        current.setAgentScoringClosedAt(NOW);
+        assertEquals(Status.REFUSED, report(outcome("pass")).status());
+        verify(runs, times(1)).saveLatest(any());
+        verify(history, never()).save(any());
+    }
+
+    @Test
     void aReplayOrAnOlderRunChangesNothing() {
         ReportedOutcome replay = outcome("pass");
         when(runs.findExistingRunIds(any())).thenReturn(Set.of(replay.runId()));
@@ -227,6 +252,8 @@ class ReportCheckOutcomesServiceTest {
         assertEquals(Status.RECORDED, results.get(0).status());
         assertEquals(Status.UNCHANGED, results.get(1).status());
         assertEquals(98, results.subList(2, 100).stream().filter(r -> r.status() == Status.RECORDED).count());
+        verify(setup, times(1)).findCheckCriteria(3);
+        verify(setup, times(1)).findAgents(3);
         verify(setup, times(1)).findChecks(3);
         verify(setup, times(1)).findMemberships(3);
         verify(rules, times(1)).checkableCriteria(3);
@@ -252,17 +279,35 @@ class ReportCheckOutcomesServiceTest {
         service.report(request, List.of(outcome("pass"), outcome("fail").toBuilder().checkId(6).build(),
             unknownCheck, noCompetitor));
 
-        InOrder order = inOrder(setup, scoreLocks, holds, history);
-        order.verify(setup).findChecks(3);
+        InOrder order = inOrder(setup, scoreLocks, rules, holds, history);
+        order.verify(setup).findAgentByUser(request.userId());
+        order.verify(setup).findCheckCriteria(3);
         order.verify(scoreLocks).lockAll(3, List.of(new ScoreKey(7, 9), new ScoreKey(7, 10)));
+        order.verify(rules).competitionForScoring(3);
+        order.verify(setup).findAgents(3);
+        order.verify(setup).touchAgent(agent.getId(), NOW, request.agentVersion());
+        order.verify(setup).findChecks(3);
+        order.verify(setup).findMemberships(3);
         order.verify(holds).findOpenInCompetition(3);
         order.verify(history).findCurrentInCompetition(3);
+    }
+
+    @Test
+    void aCheckCreatedWhileTheBatchWaitsHasNoScoreLock() {
+        doAnswer(invocation -> {
+            checks.add(check.toBuilder().id(6).build());
+            return null;
+        }).when(scoreLocks).lockAll(anyInt(), anyCollection());
+
+        assertEquals(Status.REFUSED, report(outcome("pass").toBuilder().checkId(6).build()).status());
+        verify(runs, never()).saveLatest(any());
+        verify(history, never()).save(any());
     }
 
     @Test
     void moreThan100OutcomesAreRefusedAsAWhole() {
         List<ReportedOutcome> batch = Collections.nCopies(101, outcome("pass"));
         assertThrows(ValidationException.class, () -> service.report(request, batch));
-        verify(agentRequests, never()).authorize(any());
+        verify(setup, never()).findAgentByUser(any());
     }
 }

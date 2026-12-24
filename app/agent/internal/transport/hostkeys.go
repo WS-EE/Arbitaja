@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -35,9 +37,10 @@ type HostKeys struct {
 	// backend that shows the learned keys must read them, and local scripts must not).
 	Owner *[2]int
 
-	mu       sync.Mutex
-	entries  []hostEntry
-	saveFail bool
+	mu           sync.Mutex
+	entries      []hostEntry
+	saveFail     bool
+	needsNewline bool // the existing file ends without a line break
 }
 
 // Policy is the host key checking mode.
@@ -56,7 +59,7 @@ type hostEntry struct {
 	patterns []string
 	key      ssh.PublicKey
 	revoked  bool
-	// trusted marks keys entered by hand (LoadHostKeyFiles): where they name a host, only they count.
+	// trusted marks keys entered by hand. Where they name a host, only they count.
 	trusted bool
 }
 
@@ -72,42 +75,49 @@ func LoadHostKeys(path string, policy Policy) (*HostKeys, error) {
 		return nil, err
 	}
 	h.Policy, h.Path = policy, path
+	h.needsNewline = len(data) > 0 && data[len(data)-1] != '\n'
 	return h, nil
 }
 
-// LoadHostKeyFiles reads the hand-entered keys of trusted (may be missing) and the learned keys of learned,
-// the file AcceptNew appends to (spec 0042). Where trusted names a host, only its keys count for it.
-func LoadHostKeyFiles(trusted, learned string, policy Policy) (*HostKeys, error) {
-	h, err := LoadHostKeys(learned, AcceptNew)
+// Update changes the built-in agent's policy and hand-entered keys. Checks already in progress
+// and new checks must share the same learned keys, including any that could not be saved.
+func (h *HostKeys) Update(trusted []byte, policy Policy, forgotten map[string][]string) (int, error) {
+	t, err := ParseHostKeys(trusted)
 	if err != nil {
-		return nil, err
-	}
-	h.Policy = policy
-	data, err := os.ReadFile(trusted)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("reading the trusted host keys: %w", err)
-	}
-	t, err := ParseHostKeys(data)
-	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	for i := range t.entries {
 		t.entries[i].trusted = true
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	removed := 0
+	if len(forgotten) > 0 {
+		removed, err = Forget(h.Path, forgotten, h.Owner)
+		if err != nil {
+			return 0, err
+		}
+	}
+	h.entries = slices.DeleteFunc(h.entries, func(e hostEntry) bool {
+		return e.trusted || (!e.revoked && matchesForget(e.patterns, e.key, forgotten))
+	})
+	h.Policy = policy
 	h.entries = append(t.entries, h.entries...)
-	return h, nil
+	return removed, nil
 }
 
 // ParseHostKeys parses known_hosts content.
 func ParseHostKeys(data []byte) (*HostKeys, error) {
 	h := &HostKeys{Policy: Strict}
-	rest := data
-	for len(bytes.TrimSpace(rest)) > 0 {
-		marker, hosts, key, _, next, err := ssh.ParseKnownHosts(rest)
+	for line := range bytes.Lines(data) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		marker, hosts, key, _, _, err := ssh.ParseKnownHosts(line)
 		if err != nil {
 			return nil, fmt.Errorf("known_hosts: %w", err)
 		}
-		rest = next
 		if marker == "cert-authority" {
 			continue
 		}
@@ -132,12 +142,12 @@ func KnownName(address string) string {
 // reached through one, else empty.
 func (h *HostKeys) Callback(via string) ssh.HostKeyCallback {
 	return func(hostname string, _ net.Addr, key ssh.PublicKey) error {
-		if h.Policy == Off {
-			return nil
-		}
 		// One check at a time, so two first connections to the same host learn one key, not two.
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		if h.Policy == Off {
+			return nil
+		}
 		name := KnownName(hostname)
 		candidates := h.candidates(name, via)
 		marshaled := key.Marshal()
@@ -162,9 +172,7 @@ func (h *HostKeys) Callback(via string) ssh.HostKeyCallback {
 	}
 }
 
-// fileLocks holds one lock per known_hosts file, shared by every HostKeys with that Path and by Forget: the
-// built-in agent replaces a competition's HostKeys while runs started with the old one may still learn keys,
-// and Forget rewrites the file (spec 0042). Without it an append between Forget's read and rename is lost.
+// fileLocks serializes appends with Forget's read and rename of the same file.
 var fileLocks sync.Map
 
 func fileLock(path string) *sync.Mutex {
@@ -193,7 +201,12 @@ func (h *HostKeys) learn(name, via string, key ssh.PublicKey) {
 			err = f.Chown(h.Owner[0], h.Owner[1])
 		}
 		if err == nil {
+			// A final comment without a line break would hide the first learned key.
+			if h.needsNewline {
+				line = "\n" + line
+			}
 			_, err = f.WriteString(line)
+			h.needsNewline = err != nil
 		}
 		if cerr := f.Close(); err == nil {
 			err = cerr
@@ -209,11 +222,11 @@ func (h *HostKeys) learn(name, via string, key ssh.PublicKey) {
 // as OpenSSH does. Otherwise a server offering several keys could answer with one that isn't listed, and
 // the check would fail although the host is known. Empty (Go's default list) when no key is known or under Off.
 func (h *HostKeys) Algorithms(address, via string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if h.Policy == Off {
 		return nil
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	candidates := h.candidates(KnownName(address), via)
 	seen := map[string]bool{}
 	var algorithms []string
@@ -338,8 +351,7 @@ func wildcardMatch(pattern, s string) bool {
 }
 
 // Forget removes learned keys from a known_hosts file (spec 0042): every line whose names include one of the
-// forgotten names and whose key has that name's fingerprint ("SHA256:…"). A key learned again later has
-// another fingerprint, so an old forget entry never removes it. The file is rewritten through a temporary
+// forgotten names and whose key has that name's fingerprint ("SHA256:…"). The file is rewritten through a temporary
 // file and kept with its owner; it returns how many lines went. A missing file forgets nothing.
 func Forget(path string, forgotten map[string][]string, owner *[2]int) (int, error) {
 	lock := fileLock(path)
@@ -389,26 +401,65 @@ func forgets(line string, forgotten map[string][]string) bool {
 	if err != nil || marker != "" {
 		return false
 	}
+	return matchesForget(hosts, key, forgotten)
+}
+
+func matchesForget(hosts []string, key ssh.PublicKey, forgotten map[string][]string) bool {
+	if len(forgotten) == 0 {
+		return false
+	}
 	fingerprint := ssh.FingerprintSHA256(key)
 	for _, host := range hosts {
-		for _, f := range forgotten[host] {
-			if f == fingerprint {
-				return true
-			}
+		if slices.Contains(forgotten[host], fingerprint) {
+			return true
 		}
 	}
 	return false
 }
 
-// ParseForget reads a forget file: "<name> <SHA256 fingerprint>" per line; blank lines and # comments skipped.
-func ParseForget(data []byte) map[string][]string {
-	out := map[string][]string{}
+type forgottenKey struct {
+	host, fingerprint string
+}
+
+const legacyForgetHeader = "# forgotten up to "
+
+// Each host and fingerprint pair has its own request time. Earlier files had one time for the list.
+func forgetTimes(data []byte) map[forgottenKey]time.Time {
+	out := map[forgottenKey]time.Time{}
+	var at time.Time
 	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, legacyForgetHeader) || strings.HasPrefix(line, "# forgotten at ") {
+			at, _ = time.Parse(time.RFC3339Nano, line[strings.LastIndexByte(line, ' ')+1:])
+			continue
+		}
 		fields := strings.Fields(line)
 		if len(fields) != 2 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
-		out[fields[0]] = append(out[fields[0]], fields[1])
+		out[forgottenKey{fields[0], fields[1]}] = at
 	}
 	return out
+}
+
+// PendingForget excludes requests that the agent already acknowledged, including after a restart.
+func PendingForget(request, applied []byte) map[string][]string {
+	previous := forgetTimes(applied)
+	current := forgetTimes(request)
+	oldAck := bytes.HasPrefix(applied, []byte(legacyForgetHeader))
+	oldList := bytes.HasPrefix(request, []byte(legacyForgetHeader))
+	pending := map[string][]string{}
+	for key, at := range current {
+		if done, ok := previous[key]; ok {
+			if at.Equal(done) || (oldAck && !at.After(done)) {
+				continue
+			}
+			// A legacy list with several entries cannot identify the one request that
+			// changed. Keep keys learned again until a per-key request identifies them.
+			if oldList && len(current) > 1 {
+				continue
+			}
+		}
+		pending[key.host] = append(pending[key.host], key.fingerprint)
+	}
+	return pending
 }

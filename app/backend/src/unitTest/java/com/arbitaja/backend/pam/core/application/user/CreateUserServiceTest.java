@@ -1,5 +1,6 @@
 package com.arbitaja.backend.pam.core.application.user;
 
+import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
 import com.arbitaja.backend.pam.core.domain.exception.DuplicateEntityException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.PersonalData;
@@ -52,6 +53,9 @@ class CreateUserServiceTest {
     private UserRoleRepositoryPort userRoleRepository;
 
     @Mock
+    private SeparationOfDuties separationOfDuties;
+
+    @Mock
     private PasswordEncoderPort passwordEncoder;
 
     @Mock
@@ -67,7 +71,7 @@ class CreateUserServiceTest {
     void signupUserCreatesSignupEntryWithEncodedPassword() {
         CreateUserUseCase.SignupCommand command = CreateUserUseCase.SignupCommand.builder()
             .username("alice")
-            .password("raw")
+            .password("password")
             .fullName("Alice")
             .email("alice@example.com")
             .schoolId(3)
@@ -75,7 +79,7 @@ class CreateUserServiceTest {
 
         when(userRepository.existsByUsername("alice")).thenReturn(false);
         when(schoolRepository.findById(3)).thenReturn(Optional.of(School.builder().id(3).name("School").build()));
-        when(passwordEncoder.encode("raw")).thenReturn("encoded");
+        when(passwordEncoder.encode("password")).thenReturn("encoded");
         when(signupUserRepository.save(any(SignupUser.class))).thenAnswer(inv -> inv.getArgument(0));
 
         SignupUser result = createUserService.signupUser(command);
@@ -90,7 +94,7 @@ class CreateUserServiceTest {
     void signupUserThrowsWhenUsernameAlreadyTaken() {
         CreateUserUseCase.SignupCommand command = CreateUserUseCase.SignupCommand.builder()
             .username("taken")
-            .password("p")
+            .password("password")
             .fullName("Taken")
             .email("taken@example.com")
             .build();
@@ -133,6 +137,7 @@ class CreateUserServiceTest {
         assertEquals("approved", result.getUsername());
         verify(userRepository, times(2)).save(any(User.class));
         verify(userRoleRepository).saveUserRole(any(UserRole.class));
+        verify(separationOfDuties).assertAssignmentsAllowed(20);
         verify(signupUserRepository).delete(signupUser);
     }
 

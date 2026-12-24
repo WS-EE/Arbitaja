@@ -183,6 +183,14 @@ func (r *Runner) round(ctx context.Context, a *api.Assignment) int {
 				return jobs
 			case sem <- struct{}{}:
 			}
+			// A new assignment can move a check or change its script while it waits for a slot.
+			// Finish running jobs and use the new assignment for the next round.
+			current, polledAt := r.current()
+			if current == nil || current.Revision != a.Revision || !r.open(current, polledAt) {
+				<-sem
+				wg.Wait()
+				return jobs
+			}
 			jobs++
 			wg.Add(1)
 			go func(job Job) {

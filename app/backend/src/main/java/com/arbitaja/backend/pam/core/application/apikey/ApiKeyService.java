@@ -7,6 +7,7 @@ import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.domain.enums.ApiKeyState;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.exception.ApiKeyException;
+import com.arbitaja.backend.pam.core.domain.exception.EntityInUseException;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.pam.core.domain.model.ApiKey;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeyKind;
@@ -127,6 +128,8 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
         Instant now = Instant.now(clock);
         return apiKeys.findByHash(ApiKeySecret.hash(secret))
             .filter(key -> key.stateAt(now) == ApiKeyState.ACTIVE)
+            // Older versions allowed personal keys on registered agent accounts.
+            .filter(key -> key.getKind() == ApiKeyKind.AGENT || userRepository.findAgentOfAccount(key.getUserId()).isEmpty())
             .map(key -> {
                 apiKeys.markUsed(key.getId(), now);
                 if (key.getKind() == ApiKeyKind.AGENT) {
@@ -139,6 +142,9 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
     }
 
     private CreatedApiKey create(Integer userId, String username, CreateApiKeyCommand command, CurrentActor.Actor actor) {
+        if (userRepository.findAgentOfAccount(userId).isPresent()) {
+            throw EntityInUseException.agentCredentials();
+        }
         if (command.name() == null || command.name().isBlank()) {
             throw ApiKeyException.nameRequired();
         }
@@ -158,9 +164,7 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
         if (expiresAt.isAfter(now.plus(Duration.ofDays(settings.maxLifetimeDays())))) {
             throw ApiKeyException.expiryTooLate(settings.maxLifetimeDays());
         }
-        if (apiKeys.countActive(userId, now) >= settings.maxActivePerUser()) {
-            throw ApiKeyException.tooManyActiveKeys(username, settings.maxActivePerUser());
-        }
+        settings.assertCanAddKey(username, apiKeys.countActiveForUpdate(userId, now));
 
         ApiKeySecret secret = ApiKeySecret.generate();
         ApiKey saved = apiKeys.create(ApiKey.builder()

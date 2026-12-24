@@ -32,13 +32,14 @@ var keptEnv = []string{"PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", 
 
 // LocalRun is one run on the agent host.
 type LocalRun struct {
-	Interpreter string
-	Ext         string
-	Before      []string // interpreter arguments before the file name
-	Script      string
-	Args        []string
-	Env         []string // NAME=value
-	Timeout     time.Duration
+	Interpreter   string
+	Ext           string
+	Before        []string // interpreter arguments before the file name
+	Script        string
+	Args          []string
+	Env           []string // NAME=value
+	ObserveStdout func([]byte)
+	Timeout       time.Duration
 }
 
 // Run writes the script to a private file, runs it with a timeout and deletes it.
@@ -70,13 +71,14 @@ func (l *Local) Run(ctx context.Context, run LocalRun) (Raw, error) {
 	cmd.Dir = dir
 	cmd.Env = append(baseEnv(dir), run.Env...)
 	var stdout, stderr limitedBuffer
+	stdout.observe = run.ObserveStdout
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 2 * time.Second
 	l.isolate(cmd)
 
 	started := time.Now()
 	err = cmd.Run()
-	raw := Raw{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Duration: time.Since(started)}
+	raw := output(&stdout, &stderr, started)
 	if runCtx.Err() != nil {
 		raw.TimedOut = true
 		raw.ExitCode = -1

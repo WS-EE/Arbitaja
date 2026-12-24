@@ -17,12 +17,12 @@ Arbitaja is the scoring system for the Estonian national vocational competition 
 ```text
 app/backend/     Spring Boot, Maven wrapper; src/{main,unitTest,integrationTest,e2eTest,architectureTest}
 app/frontend/    Vue 3 + Vite + TypeScript, Pinia, Bootstrap
-app/agent/       the Go scoring agent (own Dockerfile, not in compose)
-app/docker-build/, app/docker-compose.yaml   profiles dev, prod; copy app/.env-example to app/.env
+app/agent/       Go scoring agent (standalone or built-in)
+app/docker-build/, app/docker-compose.yaml   profiles dev, prod and optional agent
 docs/            reference for people and agents; index in docs/README.md
 ```
 
-Dev stack: `cd app && docker compose --profile dev up -d`, then app `http://localhost:3000/`, API `/api/...`, Swagger `/swagger`. Per-area commands are in the area rules and `docs/contributing.md`.
+Copy `app/.env-example` to `app/.env`. Start the dev stack with `cd app && docker compose --profile dev up -d`, then app `http://localhost:3000/`, API `/api/...`, Swagger `/swagger`. Per-area commands are in the area rules and `docs/contributing.md`.
 
 ## Conventions
 
@@ -37,7 +37,7 @@ The `quality-check` skill runs these. Run the ones that match what changed:
 | :--- | :--- |
 | backend Java | `cd app/backend && ./mvnw test` (unit + architecture, no DB) |
 | backend controllers, persistence | `cd app/backend && ./mvnw verify` (E2E need PostgreSQL) |
-| frontend | `cd app/frontend && npm run build` (no linter or test suite) |
+| frontend | `cd app/frontend && npm run build` and the [permission and role checks](docs/contributing.md#permission-and-role-checks) when relevant |
 | agent (Go) | see `.ai/rules/agent.md` |
 | any Markdown | `docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2` |
 | a Mermaid diagram | `docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/<file>.md -o /tmp/check.md` |

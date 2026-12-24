@@ -42,14 +42,15 @@ public class GetSessionService implements GetSessionUseCase {
         Integer userId = userRepository.findIdByUsername(username)
             .orElseThrow(() -> new EntityNotFoundException("User not found with username: " + username));
         List<RoleAssignment> assignments = userRoleRepository.findByUserId(userId);
-        Set<String> global = new TreeSet<>(sessionPermissions.keysOf(userId, null));
+        var keysByCompetition = sessionPermissions.keysByCompetition(userId);
+        Set<String> global = new TreeSet<>(keysByCompetition.apply(null));
 
         // Only competitions where the answer can differ from the global one.
         Set<Integer> competitions = new TreeSet<>(competitionScope.competitionsWhereCompetitor(userId));
         assignments.stream().map(RoleAssignment::competitionId).filter(id -> id != null).forEach(competitions::add);
         Map<Integer, Set<String>> perCompetition = new TreeMap<>();
         for (Integer competitionId : competitions) {
-            perCompetition.put(competitionId, new TreeSet<>(sessionPermissions.keysOf(userId, competitionId)));
+            perCompetition.put(competitionId, new TreeSet<>(keysByCompetition.apply(competitionId)));
         }
         // Switchable roles: the user's roles from dynamic sets, and which of them are on.
         Set<Integer> dynamic = separationOfDuties.dynamicRoleIds();

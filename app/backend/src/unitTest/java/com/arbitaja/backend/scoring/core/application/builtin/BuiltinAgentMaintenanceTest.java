@@ -7,6 +7,7 @@ import com.arbitaja.backend.scoring.core.port.out.agent.AgentAccountPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentFilesPort.Area;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort;
 import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.BuiltinAgentRef;
+import com.arbitaja.backend.scoring.core.port.out.builtin.BuiltinAgentRepositoryPort.ForgottenKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -82,13 +84,38 @@ class BuiltinAgentMaintenanceTest {
     @Test
     void aMissingKeyFileGetsANewKey() {
         when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, true)));
-        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END)))
+        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END), eq(true)))
             .thenReturn(new AgentAccountPort.Key(1, "arb_abc", "arb_secret", END.plus(Duration.ofDays(7))));
 
         maintenance.reconcile();
 
         assertEquals("arb_secret\n", files.text(Area.KEYS, "5.key"));
         assertNotNull(files.config);
+    }
+
+    @Test
+    void reEnablingAnAgentRecoversTheKeyRemovedOnDisable() {
+        files.write(Area.KEYS, "5.key", "arb_current\n".getBytes(StandardCharsets.UTF_8));
+        when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, false)));
+        maintenance.reconcile();
+        assertTrue(files.read(Area.KEYS, "5.key").isEmpty());
+
+        when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, true)));
+        when(accounts.renew(5, "C5", 105, 205, END, true))
+            .thenReturn(new AgentAccountPort.Key(2, "arb_new", "arb_recovered", END.plus(Duration.ofDays(7))));
+        maintenance.reconcile();
+        assertEquals("arb_recovered\n", files.text(Area.KEYS, "5.key"));
+    }
+
+    @Test
+    void anInactiveKeyFileAlsoNeedsRecovery() {
+        files.write(Area.KEYS, "5.key", "arb_revoked\n".getBytes(StandardCharsets.UTF_8));
+        when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, true)));
+        when(accountPort.activeKeyExpiry(205, "arb_revoked")).thenReturn(Optional.empty());
+        when(accounts.renew(5, "C5", 105, 205, END, true))
+            .thenReturn(new AgentAccountPort.Key(2, "arb_new", "arb_recovered", END.plus(Duration.ofDays(7))));
+        maintenance.reconcile();
+        assertEquals("arb_recovered\n", files.text(Area.KEYS, "5.key"));
     }
 
     @Test
@@ -99,7 +126,7 @@ class BuiltinAgentMaintenanceTest {
 
         maintenance.reconcile();
 
-        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any());
+        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any(), anyBoolean());
         assertEquals("arb_current\n", files.text(Area.KEYS, "5.key"));
     }
 
@@ -110,11 +137,11 @@ class BuiltinAgentMaintenanceTest {
         // Expires in 9 days, within the 14-day warning, but a new key would also end at END + 7 days.
         when(accountPort.activeKeyExpiry(205, "arb_current")).thenReturn(Optional.of(END.plus(Duration.ofDays(7))));
         maintenance.reconcile();
-        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any());
+        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any(), anyBoolean());
 
         // The end time moved later: now a renewal is worth it.
         when(accountPort.activeKeyExpiry(205, "arb_current")).thenReturn(Optional.of(NOW.plus(Duration.ofDays(3))));
-        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END)))
+        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END), eq(false)))
             .thenReturn(new AgentAccountPort.Key(2, "arb_new", "arb_new_secret", END.plus(Duration.ofDays(7))));
         maintenance.reconcile();
         assertEquals("arb_new_secret\n", files.text(Area.KEYS, "5.key"));
@@ -151,26 +178,40 @@ class BuiltinAgentMaintenanceTest {
     }
 
     @Test
-    void aForgetListGoesOnceTheAgentHasAppliedIt() {
+    void pruneOnlyAcknowledgedRequestsWhenAnotherHostWasAdded() {
         when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, false, true)));
-        List<BuiltinAgentRepositoryPort.ForgottenKey> entries = List.of(
-            new BuiltinAgentRepositoryPort.ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW));
-        when(repository.findAllForgottenKeys()).thenReturn(entries);
+        var first = new ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW);
+        var second = new ForgottenKey(5, "10.0.0.2", "SHA256:def", NOW.plusSeconds(5));
+        when(repository.findAllForgottenKeys()).thenReturn(List.of(first, second));
 
         maintenance.reconcile();
-        verify(repository, never()).deleteForgottenKeys(5);
+        verify(repository, never()).deleteForgottenKey(any());
 
-        files.files.put("STATE/forget-applied-5", BuiltinAgentMaintenance.forgetContent(entries));
+        files.files.put("STATE/forget-applied-5", BuiltinAgentMaintenance.forgetContent(List.of(first)));
         maintenance.reconcile();
-        verify(repository).deleteForgottenKeys(5);
+        verify(repository).deleteForgottenKey(first);
+        verify(repository, never()).deleteForgottenKey(second);
+        assertEquals("# forgotten at " + NOW + "\n10.0.0.1 SHA256:abc\n# forgotten at " + NOW.plusSeconds(5)
+                + "\n10.0.0.2 SHA256:def\n",
+            new String(BuiltinAgentMaintenance.forgetContent(List.of(first, second)), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aLegacyAcknowledgementCoversListedKeysOnlyUpToItsTimestamp() {
+        var earlier = new ForgottenKey(5, "a", "SHA256:abc", NOW.minusSeconds(1));
+        var again = new ForgottenKey(5, "b", "SHA256:def", NOW.plusSeconds(1));
+        var absent = new ForgottenKey(5, "c", "SHA256:ghi", NOW);
+        files.files.put("STATE/forget-applied-5",
+            ("# forgotten up to " + NOW + "\na SHA256:abc\nb SHA256:def\n").getBytes(StandardCharsets.UTF_8));
+        assertEquals(Set.of(earlier), BuiltinAgentMaintenance.acknowledged(files, 5, List.of(earlier, again, absent)));
     }
 
     @Test
     void forgettingTheSameKeyAgainChangesTheForgetFile() {
         var first = BuiltinAgentMaintenance.forgetContent(List.of(
-            new BuiltinAgentRepositoryPort.ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW)));
+            new ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW)));
         var again = BuiltinAgentMaintenance.forgetContent(List.of(
-            new BuiltinAgentRepositoryPort.ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW.plusSeconds(60))));
+            new ForgottenKey(5, "10.0.0.1", "SHA256:abc", NOW.plusSeconds(60))));
         assertFalse(java.util.Arrays.equals(first, again));
         assertTrue(new String(first, StandardCharsets.UTF_8).endsWith("\n10.0.0.1 SHA256:abc\n"));
     }

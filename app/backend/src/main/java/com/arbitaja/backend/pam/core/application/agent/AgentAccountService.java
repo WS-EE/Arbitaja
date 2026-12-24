@@ -4,6 +4,7 @@ import com.arbitaja.backend.pam.core.application.access.AccessAdministrationRule
 import com.arbitaja.backend.pam.core.application.access.CurrentActor;
 import com.arbitaja.backend.pam.core.application.audit.AuditTrail;
 import com.arbitaja.backend.pam.core.application.sod.SeparationOfDuties;
+import com.arbitaja.backend.pam.core.domain.enums.ApiKeyState;
 import com.arbitaja.backend.pam.core.domain.enums.AuditAction;
 import com.arbitaja.backend.pam.core.domain.enums.PermissionCode;
 import com.arbitaja.backend.pam.core.domain.exception.EntityNotFoundException;
@@ -122,6 +123,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .competitionId(competitionId)
             .details(AuditEvent.details("username", username, "via", "scoring agent")));
 
+        separationOfDuties.lockForAssignment();
         userRoleRepository.assign(user.getId(), scorer.getId(), competitionId, actorId);
         auditTrail.record(AuditEvent.builder()
             .action(AuditAction.ROLE_ASSIGNED)
@@ -130,7 +132,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
             .competitionId(competitionId)
             .details(AuditEvent.details("username", username, "role_name", scorer.getName(),
                 "competition_name", competitionName)));
-        separationOfDuties.assertStaticSetsHold(List.of(user.getId()));
+        separationOfDuties.assertAssignmentsAllowed(user.getId());
 
         AgentKey key = createKey(user.getId(), username, competitionId, competitionName, keyExpiresAt, actorId);
         log.info("Scoring agent account {} created in competition {}", username, competitionId);
@@ -154,12 +156,38 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public AgentKey renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId,
-                                    @NonNull Instant keyExpiresAt) {
+                                    @NonNull Instant keyExpiresAt, boolean recoverMissingKey) {
         User user = agentUser(userId);
         if (!user.getUsername().equals(USERNAME_PREFIX + competitionId + "-" + BUILTIN_NAME)) {
             throw EntityNotFoundException.user(userId);
         }
+        if (recoverMissingKey) {
+            makeRoomForRecovery(userId, competitionId);
+        }
         return createKey(userId, user.getUsername(), competitionId, competitionName(competitionId), keyExpiresAt, null);
+    }
+
+    /** Only the built-in agent has one managed key file. Disabling it removes that file. */
+    private void makeRoomForRecovery(Integer userId, Integer competitionId) {
+        Instant now = Instant.now(clock);
+        long active = apiKeys.countActiveForUpdate(userId, now);
+        if (active < settings.maxActivePerUser()) {
+            return;
+        }
+        // Keep the owner lock through createKey, which checks the limit again after these revocations.
+        apiKeys.findByUserId(userId).reversed().stream()
+            .filter(key -> key.getKind() == ApiKeyKind.AGENT && competitionId.equals(key.getCompetitionId()))
+            .filter(key -> key.stateAt(now) == ApiKeyState.ACTIVE)
+            .limit(active - settings.maxActivePerUser() + 1)
+            .forEach(key -> {
+                apiKeys.revoke(key.getId(), now);
+                auditTrail.record(AuditEvent.builder()
+                    .action(AuditAction.API_KEY_REVOKED)
+                    .targetUserId(userId)
+                    .competitionId(competitionId)
+                    .details(AuditEvent.details("username", key.getOwnerUsername(), "key_name", key.getName(),
+                        "key_prefix", key.getKeyPrefix(), "reason", "Built-in agent key recovery")));
+            });
     }
 
     @Override
@@ -234,6 +262,7 @@ public class AgentAccountService implements ManageAgentAccountsUseCase {
     private AgentKey createKey(Integer userId, String username, Integer competitionId, String competitionName,
                                Instant wanted, Integer actorId) {
         Instant now = Instant.now(clock);
+        settings.assertCanAddKey(username, apiKeys.countActiveForUpdate(userId, now));
         Instant latest = now.plus(Duration.ofDays(settings.maxLifetimeDays()));
         Instant expiresAt = wanted.isAfter(now) ? wanted : now.plus(Duration.ofDays(settings.defaultLifetimeDays()));
         if (expiresAt.isAfter(latest)) {
