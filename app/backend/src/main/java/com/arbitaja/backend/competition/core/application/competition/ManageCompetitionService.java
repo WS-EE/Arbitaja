@@ -142,11 +142,11 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
 
     @Override
     @Transactional
-    public void deleteCompetition(@NonNull Integer id, @NonNull String actorUsername) {
+    public void deleteCompetition(@NonNull Integer id, String competitionName, @NonNull String actorUsername) {
         Competition competition = load(id);
         long scores = competitionRepository.countScores(id);
         if (scores > 0) {
-            softDelete(competition, scores, actorUsername);
+            softDelete(competition, scores, competitionName, actorUsername);
             return;
         }
         long assignments = competitionRepository.countRoleAssignments(id);
@@ -181,13 +181,16 @@ public class ManageCompetitionService implements ManageCompetitionUseCase {
      * A competition with scores is only marked deleted, with everything left in place until the purge
      * (spec 0024, decisions/0027.*): it must be archived, and the actor needs the global DELETE_SCORING_RESULTS.
      */
-    private void softDelete(Competition competition, long scores, String actorUsername) {
+    private void softDelete(Competition competition, long scores, String competitionName, String actorUsername) {
         if (!competition.isArchived()) {
             throw StateConflictException.scoresNotArchived(competition.getName());
         }
         if (!permissionGateway.userHasPermissions(actorUsername,
             new CompetitionPermissionCode[]{CompetitionPermissionCode.DELETE_SCORING_RESULTS}, null)) {
             throw new ForbiddenException("Deleting a competition with scores needs the DELETE_SCORING_RESULTS permission");
+        }
+        if (!competition.getName().equals(competitionName)) {
+            throw new StateConflictException("Type the current competition name to confirm deletion.");
         }
         Instant now = Instant.now(clock);
         competitionRepository.markDeleted(competition.getId(), actorId(actorUsername), now);

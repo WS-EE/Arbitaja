@@ -12,6 +12,11 @@ import java.util.List;
 @Repository
 public interface RoleHierarchyJpaRepository extends JpaRepository<RoleHierarchyJpaEntity, Integer> {
 
+    // Take the same lock as role_hierarchy_no_cycle before either check, even when no pair exists yet.
+    @Modifying
+    @Query(value = "LOCK TABLE role_hierarchy IN SHARE ROW EXCLUSIVE MODE", nativeQuery = true)
+    void lockForEdit();
+
     /** Rows of [id, name] for the direct juniors of a role. */
     @Query(value = """
             SELECT r.id, r.name FROM role_hierarchy rh JOIN role r ON r.id = rh.junior_role_id

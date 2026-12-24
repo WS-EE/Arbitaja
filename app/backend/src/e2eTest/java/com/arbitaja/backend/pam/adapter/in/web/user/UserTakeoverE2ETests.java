@@ -103,6 +103,16 @@ class UserTakeoverE2ETests extends PamWebE2EBase {
     }
 
     @Test
+    void changingYourOwnPasswordAlsoRequiresEightCharacters() throws Exception {
+        CreatedUser owner = createUserThroughApi("owner");
+        mockMvc.perform(put("/v2/user/change-password/{id}", owner.id()).with(user(owner.username()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new ChangePasswordRequest(owner.password(), "1234567"))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(containsString("at least 8")));
+    }
+
+    @Test
     void shortPasswordIsRefused() throws Exception {
         CreatedUser weaker = createUserThroughApi("short");
 

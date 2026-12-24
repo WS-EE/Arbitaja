@@ -3,6 +3,9 @@ package com.arbitaja.backend.pam.adapter.in.web.apikey;
 import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
+import com.arbitaja.backend.pam.core.domain.exception.ApiKeyException;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeySettings;
+import com.arbitaja.backend.pam.core.port.in.agent.ManageAgentAccountsUseCase;
 import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,12 +16,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -39,6 +46,47 @@ class ApiKeyE2ETests extends PamWebE2EBase {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ManageAgentAccountsUseCase agentAccounts;
+
+    @Autowired
+    private ApiKeySettings settings;
+
+    @Test
+    @WithMockUser(username = "admin")
+    void standaloneAgentRenewalEnforcesTheLimit() throws Exception {
+        int competition = fixture.competition();
+        String path = "/v2/scoring/competition/{id}/agents";
+        String registered = mockMvc.perform(post(path, competition)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"lab\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int agent = objectMapper.readTree(registered).get("agent").get("id").asInt();
+
+        for (int i = 1; i < settings.maxActivePerUser(); ++i) {
+            mockMvc.perform(post(path + "/{agent}/key", competition, agent)).andExpect(status().isCreated());
+        }
+        mockMvc.perform(post(path + "/{agent}/key", competition, agent)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("API_KEY_MAX_ACTIVE_PER_USER")));
+        assertEquals(settings.maxActivePerUser(), jdbc.queryForObject(
+            "SELECT count(*) FROM api_key WHERE user_id = (SELECT user_id FROM scoring_agent WHERE id = ?)",
+            Integer.class, agent));
+    }
+
+    @Test
+    void builtinAgentAutomaticRenewalEnforcesTheLimit() {
+        int competition = fixture.competition();
+        Instant expiry = Instant.now().plus(7, ChronoUnit.DAYS);
+        var account = agentAccounts.createBuiltinAccount(competition, expiry);
+        for (int i = 1; i < settings.maxActivePerUser(); ++i) {
+            agentAccounts.renewBuiltinKey(account.userId(), competition, expiry, false);
+        }
+        var error = assertThrows(ApiKeyException.class,
+            () -> agentAccounts.renewBuiltinKey(account.userId(), competition, expiry, false));
+        assertTrue(error.getMessage().contains("API_KEY_MAX_ACTIVE_PER_USER"));
+        assertEquals(settings.maxActivePerUser(), agentAccounts.keysOf(account.userId()).size());
+        assertTrue(agentAccounts.activeKeyExpiry(account.userId(), account.key().secret()).isPresent());
+    }
 
     @Test
     void migrationAddsScorerRoleAndKeyPermissionAndDropsApiToken() {

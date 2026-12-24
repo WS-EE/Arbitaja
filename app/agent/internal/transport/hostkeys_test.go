@@ -100,6 +100,40 @@ func TestPlainLineCountsWhenNoScopedLineExists(t *testing.T) {
 	}
 }
 
+func TestEmptyKnownHostsAndComments(t *testing.T) {
+	for _, contents := range []string{"", "# reserved\n", "  # first\r\n\n# last"} {
+		t.Run(fmt.Sprintf("%q", contents), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "known_hosts")
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			const host = "web:22"
+			first, changed := newKey(t), newKey(t)
+			for _, policy := range []Policy{Strict, Off, AcceptNew} {
+				keys, err := LoadHostKeys(path, policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := keys.Callback("")(host, nil, first); (err != nil) != (policy == Strict) {
+					t.Fatalf("%s, first key: %v", policy, err)
+				}
+			}
+			for _, policy := range []Policy{Strict, AcceptNew} {
+				keys, err := LoadHostKeys(path, policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := keys.Callback("")(host, nil, first); err != nil {
+					t.Fatalf("%s lost the learned key: %v", policy, err)
+				}
+				if err := keys.Callback("")(host, nil, changed); err == nil {
+					t.Fatalf("%s accepted a changed key", policy)
+				}
+			}
+		})
+	}
+}
+
 func TestAlgorithmsFollowTheKnownKeys(t *testing.T) {
 	ed := newKey(t)
 	keys, err := ParseHostKeys([]byte(line("web.ws.ee", ed) + "\n" + line("jump.ws.ee/10.0.0.10", ed)))

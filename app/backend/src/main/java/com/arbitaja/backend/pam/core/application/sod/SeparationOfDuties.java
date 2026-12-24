@@ -35,6 +35,19 @@ public class SeparationOfDuties {
     private final RoleHierarchyRepositoryPort hierarchyRepository;
     private final SessionRolesPort sessionRoles;
 
+    /** Each ancestor of the senior role would inherit each descendant of the new juniors. */
+    public void assertCanInherit(Integer seniorId, List<Integer> newJuniors) {
+        List<SodConstraint> dynamic = constraints.findByKind(SodKind.DYNAMIC);
+        if (dynamic.isEmpty()) {
+            return;
+        }
+        Set<Integer> seniors = new HashSet<>(hierarchyRepository.findAllAbove(seniorId));
+        seniors.add(seniorId);
+        Set<Integer> juniors = new HashSet<>(newJuniors);
+        newJuniors.forEach(id -> juniors.addAll(hierarchyRepository.findAllBelow(id)));
+        dynamic.forEach(set -> set.assertNoInheritance(seniors, juniors));
+    }
+
     /** 409 if any of the users breaks a static set. */
     public void assertStaticSetsHold(Collection<Integer> userIds) {
         List<SodConstraint> statics = constraints.findByKind(SodKind.STATIC);

@@ -1,6 +1,6 @@
 # Recording and checking points
 
-Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringHistoryTableControllerV2`, `ScoringDashboardControllerV2`, `CheckRunControllerV2`, `HoldScoreService`, `ManageScoringHistoryService`, `app/frontend/src/components/generic/competitions/competitionShow.vue`, `competitionScoreHistory.vue`, `checks/competitionChecks.vue`, `views/competitionViews/competitionScoreChanges.vue`, `competitionChartResults.vue`, `competitionResultTabel.vue`, `competitorCriteriaResults.vue`, `components/generic/apiKeys/apiKeysCard.vue` · Checked against code: 2026-12-14
+Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringHistoryTableControllerV2`, `ScoringDashboardControllerV2`, `CheckRunControllerV2`, `HoldScoreService`, `ManageScoringHistoryService`, `app/frontend/src/components/generic/competitions/competitionShow.vue`, `competitionScoreHistory.vue`, `checks/competitionChecks.vue`, `views/competitionViews/competitionScoreChanges.vue`, `competitionChartResults.vue`, `competitionResultTabel.vue`, `competitorCriteriaResults.vue`, `components/generic/apiKeys/apiKeysCard.vue` · Checked against code: 2026-12-24
 
 ## Recording points
 
@@ -8,7 +8,7 @@ Points reach Arbitaja in three ways:
 
 - **With the Add score form** on the competition page, **Score history** tab: competitor, criterion (only those linked to the competition) and points, up to the criterion's maximum. You need `RECORD_SCORING_RESULTS` in the competition (the `judge` role has it).
 - **With a personal API key**, from a script or `curl`: [../app/add_history.md](../app/add_history.md). Create your own key on your profile page (**API keys**); you need the global `scorer` role, or the `judge` role in a competition. A judge must limit the key to their competition. For a check script, the organiser can set up a script account with its own key.
-- **From a scoring agent**, for criteria with an automatic check ([Automatic checks](#automatic-checks)).
+- **From a scoring agent**, for criteria with an automatic check ([Automatic checks](#automatic-checks)). The limit on active keys also applies to [agent key renewal](../security.md#the-api-keys). At the limit, manual renewal returns HTTP 409.
 
 Scores you record are recorded as yours. Things to know:
 
@@ -25,9 +25,10 @@ The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins
 - **Output.** A score that came from a check run, or from Set points on one, keeps that run's standard output, standard error and run id. With `VIEW_SCORING_CHECKS` too, its **Output** button opens them below the row, as plain text. A correction shows the output of the score it replaced (`Based on score #<id>`); deleted rows keep theirs. Agent scores recorded before December 2026 may say `(standard error not stored)`.
 
 - **Correct** (`EDIT_SCORING_HISTORY`; judges and admins) adds a correction with the new points. It keeps the original score time, so the chart's step stays in place, and the old row stays in the history, replaced. Correcting the same row twice answers `This score was corrected meanwhile. Reload and try again.`
-- **Delete** and **Delete all matching** (`DELETE_SCORING_RESULTS`; admins) remove a score with its corrections, or every score the filters match, after typing the competition's name. **Delete all matching** deletes the scores its summary counted: changing a filter closes the summary, so open it again. Deleted scores can be restored with **Show deleted** → **Restore** until the purge.
+- **Delete** removes one score and its corrections. **Delete all matching** removes all scores in the summary. Both actions require `DELETE_SCORING_RESULTS`. For **Delete all matching**, type the current competition name. If the filter changes, open the summary again.
+- **Restore** is available under **Show deleted** until the purge. If deletion or restoration would make a score exceed the maximum, the server rejects the change.
 - **Score changes** (linked from the tab) lists every correction, delete and restore: old and new points, who and when.
-- Once the scores are **published** nothing can be added (Add score or the API, also before the end time), corrected or deleted: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` An archived competition can't change at all.
+- The page hides **Add score** while **Publish Scores** is on. Once the scores are **published** nothing can be added (Add score or the API, also before the end time), corrected or deleted: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` An archived competition can't change at all.
 
 ## Automatic checks
 

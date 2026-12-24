@@ -93,13 +93,9 @@ public class ManageSodConstraintsService implements ManageSodConstraintsUseCase 
         }
         SodConstraint proposed = new SodConstraint(id, name, command.kind(), command.cardinality(), roles, null, null);
         if (command.kind() == SodKind.DYNAMIC) {
+            hierarchyRepository.lockForEdit();
             for (RoleRef senior : roles) {
-                Set<Integer> below = hierarchyRepository.findAllBelow(senior.id());
-                for (RoleRef junior : roles) {
-                    if (below.contains(junior.id())) {
-                        throw SodException.seniorAndJuniorInDynamicSet(senior.name(), junior.name());
-                    }
-                }
+                proposed.assertNoInheritance(Set.of(senior.id()), hierarchyRepository.findAllBelow(senior.id()));
             }
         } else {
             Set<String> breaking = separationOfDuties.usersBreaking(proposed);

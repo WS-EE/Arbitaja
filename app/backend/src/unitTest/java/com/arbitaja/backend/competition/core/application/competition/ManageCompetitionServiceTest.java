@@ -243,7 +243,7 @@ class ManageCompetitionServiceTest {
         when(scoringPurge.purgeCompetition(4))
             .thenReturn(new ScoringDataPurgePort.PurgedScoring(0, List.of(5), List.of(77)));
 
-        service.deleteCompetition(4, "admin");
+        service.deleteCompetition(4, null, "admin");
 
         // Spec 0041: the same removal as the purge, scoring (holds included) before PAM before the row.
         InOrder order = inOrder(scoringPurge, accessPurge, competitionRepository);
@@ -260,7 +260,7 @@ class ManageCompetitionServiceTest {
             .thenReturn(new ScoringDataPurgePort.PurgedScoring(1, List.of(), List.of()));
 
         // the exception rolls back the scoring purge's delete
-        assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, "admin"));
+        assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, null, "admin"));
         verifyNoInteractions(accessPurge);
         verify(competitionRepository, never()).purge(anyInt());
     }
@@ -271,7 +271,7 @@ class ManageCompetitionServiceTest {
         when(competitionRepository.countScores(4)).thenReturn(0L);
         when(competitionRepository.countRoleAssignments(4)).thenReturn(2L);
 
-        assertThrows(EntityInUseException.class, () -> service.deleteCompetition(4, "admin"));
+        assertThrows(EntityInUseException.class, () -> service.deleteCompetition(4, null, "admin"));
         verifyNoInteractions(scoringPurge, accessPurge);
         verify(competitionRepository, never()).purge(anyInt());
     }
@@ -281,7 +281,7 @@ class ManageCompetitionServiceTest {
         when(competitionRepository.findById(4)).thenReturn(Optional.of(Competition.builder().id(4).name("Scored Cup").build()));
         when(competitionRepository.countScores(4)).thenReturn(3L);
 
-        var ex = assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, "admin"));
+        var ex = assertThrows(StateConflictException.class, () -> service.deleteCompetition(4, null, "admin"));
 
         assertEquals("Competition 'Scored Cup' has recorded scores. Archive it first.", ex.getMessage());
         verify(competitionRepository, never()).purge(anyInt());
@@ -293,7 +293,7 @@ class ManageCompetitionServiceTest {
         when(competitionRepository.findById(4)).thenReturn(Optional.of(archived()));
         when(competitionRepository.countScores(4)).thenReturn(3L);
 
-        assertThrows(ForbiddenException.class, () -> service.deleteCompetition(4, "organiser"));
+        assertThrows(ForbiddenException.class, () -> service.deleteCompetition(4, "Old Cup", "organiser"));
         verify(competitionRepository, never()).markDeleted(anyInt(), any(), any());
     }
 
@@ -305,7 +305,7 @@ class ManageCompetitionServiceTest {
             eq(new CompetitionPermissionCode[]{CompetitionPermissionCode.DELETE_SCORING_RESULTS}), isNull())).thenReturn(true);
         when(organizerLookup.findByUsername("admin")).thenReturn(Optional.of(CompetitionOrganizer.builder().id(1).build()));
 
-        service.deleteCompetition(4, "admin");
+        service.deleteCompetition(4, "Old Cup", "admin");
 
         verify(competitionRepository).markDeleted(4, 1, now);
         verify(competitionRepository, never()).purge(anyInt());
@@ -318,7 +318,7 @@ class ManageCompetitionServiceTest {
     void deleteCompetitionThrowsWhenMissing() {
         when(competitionRepository.findById(404)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404, "admin"));
+        assertThrows(EntityNotFoundException.class, () -> service.deleteCompetition(404, null, "admin"));
         verify(competitionRepository, never()).purge(anyInt());
     }
 

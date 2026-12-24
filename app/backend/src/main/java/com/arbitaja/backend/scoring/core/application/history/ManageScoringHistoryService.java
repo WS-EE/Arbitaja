@@ -68,14 +68,13 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         if (historyRepository.isReplaced(scoreId)) {
             throw StateConflictException.correctedMeanwhile();
         }
+        scoreLocks.lock(competitionId, original.getCompetitorId(), original.getScoringCriterionId());
         ScoringCriterion criterion = rules.criterion(original.getScoringCriterionId())
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(original.getScoringCriterionId()));
         criterion.checkPoints(points);
 
         Integer userId = userId(username);
         Instant now = Instant.now(clock);
-        // An agent batch waits until this correction and its hold are committed (spec 0040).
-        scoreLocks.lock(competitionId, original.getCompetitorId(), original.getScoringCriterionId());
         ScoringHistoryEntry correction = historyRepository.saveCorrection(ScoringHistoryEntry.builder()
             .competitionId(competitionId)
             .competitorId(original.getCompetitorId())
@@ -89,7 +88,7 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
             .correctedAt(now)
             .reason(why)
             .build());
-        holds.holdIfChecked(competitionId, original.getCompetitorId(), original.getScoringCriterionId(), userId, now);
+        holds.holdIfChecked(competition, correction, now);
 
         Map<String, Object> details = ScoringAuditDetails.ofScore(competition, original.getCompetitorId(),
             original.getScoringCriterionId(), criterion.getName());
@@ -126,11 +125,14 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
 
     @Override
     @Transactional
-    public DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount,
+    public DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount, String competitionName,
                                         String reason, @NonNull String username) {
         String why = Reason.of(reason);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertScoresCanChange();
+        if (!competition.getName().equals(competitionName)) {
+            throw new StateConflictException("Type the current competition name to confirm deletion.");
+        }
         HistoryFilter selecting = filter.forDeleting();
         List<Integer> heads = archive.lockMatchingRows(competitionId, selecting);
         if (heads.size() != expectedCount) {
@@ -159,6 +161,7 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         Integer userId = userId(username);
         Instant now = Instant.now(clock);
         List<ScoringHistoryEntry> restored = archive.restoreFromArchive(chains);
+        checkMaximum(chains);
         UUID batchId = UUID.randomUUID();
         Map<String, Object> filter = new LinkedHashMap<>();
         filter.put("score_ids", List.copyOf(requested));
@@ -180,6 +183,7 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         Instant now = Instant.now(clock);
         UUID batchId = UUID.randomUUID();
         List<ScoringHistoryEntry> removed = archive.moveChainsToArchive(heads, batchId, userId, now);
+        checkMaximum(heads);
         archive.recordBatch(batchId, competition.getId(), DELETED, filter, reason, userId, now,
             removed.stream().map(ScoringHistoryEntry::getId).toList());
 
@@ -192,6 +196,12 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         details.put("reason", reason);
         audit.record(ScoringAuditAction.SCORES_DELETED, competition.getId(), details);
         return new DeletedScores(batchId, heads.size(), removed, null);
+    }
+
+    private void checkMaximum(List<Integer> movedIds) {
+        if (archive.exceedsMaximumAfterMove(movedIds)) {
+            throw new StateConflictException("This change would make a score exceed the maximum for its criterion.");
+        }
     }
 
     private static Map<String, Object> describe(HistoryFilter filter) {

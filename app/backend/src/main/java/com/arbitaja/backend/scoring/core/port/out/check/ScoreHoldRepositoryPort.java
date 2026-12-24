@@ -16,8 +16,8 @@ public interface ScoreHoldRepositoryPort {
 
     List<ScoreHold> findOpenInCompetition(@NonNull Integer competitionId);
 
-    /** Opens a hold unless one is open already; returns the open hold. */
-    ScoreHold holdIfNotHeld(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId,
+    /** Returns true only when this call opened a new hold. */
+    boolean holdIfNotHeld(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId,
                             Integer userId, @NonNull Instant at);
 
     void release(@NonNull Integer holdId, Integer userId, @NonNull Instant at);

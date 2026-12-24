@@ -9,6 +9,9 @@ import java.util.Set;
 /** The role hierarchy (role_hierarchy): the senior role inherits the junior role. */
 public interface RoleHierarchyRepositoryPort {
 
+    /** Serialize hierarchy and dynamic set edits until the transaction ends. Take the lock before validation. */
+    void lockForEdit();
+
     /** The roles the role inherits directly, by name. */
     List<RoleRef> findJuniors(@NonNull Integer roleId);
 

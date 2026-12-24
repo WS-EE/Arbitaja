@@ -30,7 +30,7 @@ class SignupControllerV2E2ETests extends PamWebE2EBase {
     void signupUserEndpointSuccess() throws Exception {
         SignupRequest request = SignupRequest.builder()
             .username(unique("signup"))
-            .password("signup123")
+            .password("signup12")
             .fullName("Signup User")
             .email(unique("signup") + "@example.com")
             .schoolId(fixture.school())
@@ -54,6 +54,16 @@ class SignupControllerV2E2ETests extends PamWebE2EBase {
 
         int signupId = objectMapper.readTree(response).get("userId").asInt();
         assertTrue(signupUserJpaRepository.findById(signupId).isPresent());
+    }
+
+    @Test
+    void signupRefusesSevenCharacters() throws Exception {
+        mockMvc.perform(post("/v2/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(signupPayloadJson(unique("signup"), "1234567", "Signup User",
+                    unique("signup") + "@example.com", fixture.school())))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("The new password must be at least 8 characters long"));
     }
 
     @Test

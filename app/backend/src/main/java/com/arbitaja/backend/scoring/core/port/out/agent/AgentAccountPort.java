@@ -32,8 +32,9 @@ public interface AgentAccountPort {
     /** The built-in agent's account, created by the backend itself without an actor (spec 0042). */
     Account createBuiltin(@NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
 
-    /** A new key for the built-in agent's account, by the backend itself (spec 0042). */
-    Key renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt);
+    /** Request recovery only when the managed file contains no active key for this account. */
+    Key renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt,
+                        boolean recoverMissingKey);
 
     /** When {@code secret} is an active agent key of the account: its expiry. */
     Optional<Instant> activeKeyExpiry(@NonNull Integer userId, @NonNull String secret);

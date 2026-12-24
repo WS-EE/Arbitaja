@@ -204,6 +204,30 @@ func TestSSHDirectAndThroughOverlappingJumpHosts(t *testing.T) {
 	}
 }
 
+func TestSSHObservesStdoutPastBufferLimit(t *testing.T) {
+	target := startServer(t, "checker", "pw", "end", nil)
+	keys, err := ParseHostKeys([]byte(knownLine(KnownName(target.addr), target.hostKey)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &SSH{HostKeys: keys}
+	observed := 0
+	raw, err := s.Run(context.Background(), SSHRun{
+		Address: target.addr, Target: login(t, "checker", "pw"), Command: command,
+		Stdin: []byte(`printf '%1048576s%s' '' "$MARKER"`), Timeout: 10 * time.Second,
+		ObserveStdout: func(chunk []byte) { observed += len(chunk) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.TimedOut || raw.ExitCode != 0 {
+		t.Fatalf("SSH run failed with exit code %d", raw.ExitCode)
+	}
+	if !raw.StdoutTruncated || len(raw.Stdout) != MaxOutput || observed != MaxOutput+len("end") {
+		t.Fatalf("truncated %v, stored %d, observed %d", raw.StdoutTruncated, len(raw.Stdout), observed)
+	}
+}
+
 func TestSSHFailuresCannotRun(t *testing.T) {
 	target := startServer(t, "checker", "pw", "x", nil)
 	other := startServer(t, "checker", "pw", "x", nil)

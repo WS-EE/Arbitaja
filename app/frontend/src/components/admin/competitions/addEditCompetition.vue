@@ -255,8 +255,8 @@ const confirmScoresOutside = async (id: number, start: string, end: string): Pro
 // Add/Save function
 const saveComp = async() => {
     try {
-        if (!start_time.value || !end_time.value || !score_showtime.value) {
-            throw new Error('Start time, end time, and score show time are required');
+        if (!start_time.value || !end_time.value) {
+            throw new Error('Start and end time are required');
         }
 
         const utcStart = DateTime.fromISO(start_time.value)
@@ -267,19 +267,16 @@ const saveComp = async() => {
             .setZone(DateTime.local().zoneName)
             .toUTC()
             .toISO();
-        const utcScoreShow = DateTime.fromISO(score_showtime.value)
-            .setZone(DateTime.local().zoneName)
-            .toUTC()
-            .toISO();
+        const utcScoreShow = score_showtime.value ? DateTime.fromISO(score_showtime.value).toUTC().toISO() : undefined
 
-        if (!utcStart || !utcEnd || !utcScoreShow) {
+        if (!utcStart || !utcEnd || utcScoreShow === null) {
             throw new Error('Invalid date values');
         }
         // The same rules and messages as the server (spec 0019). Same-format UTC ISO strings compare in time order.
         if (utcEnd <= utcStart) {
             throw new Error('The end time must be after the start time');
         }
-        if (utcScoreShow < utcStart || utcScoreShow > utcEnd) {
+        if (utcScoreShow && (utcScoreShow < utcStart || utcScoreShow > utcEnd)) {
             throw new Error('The score show time must be between the start and the end time');
         }
 
@@ -390,12 +387,8 @@ const saveComp = async() => {
         <div class="row justify-content-start pt-3">
             <div class="col">
                 <label for="score_showtime" class="form-label"
-                    title="
-                        Public accounts can only view score updates til this time. 
-                        After that they turn stale and scores will stop updating for the public.
-                        Scores will continue to update for admin users.
-                    ">
-                    Public Score Update Time
+                    title="Public updates stop at this time until you publish the scores. Leave this field empty to show updates until the end time.">
+                    Public Score Update Time (optional)
                     <i class="bi bi-info-circle"></i>
                 </label>
                 
@@ -462,8 +455,8 @@ const saveComp = async() => {
                     <input class="form-check-input" type="checkbox" id="makeOrganiser" v-model="makeOrganiser" />
                     <label class="form-check-label" for="makeOrganiser">Make this person the organiser</label>
                     <div class="form-text">
-                        Gives them the <code>organiser</code> role in this competition when you save: they can then edit it
-                        and its competitors, see unpublished results and record points. The name alone grants nothing.
+                        When you save, this person gets the <code>organiser</code> role for this competition.
+                        They can edit the competition and see unpublished results. This role does not let them record points.
                     </div>
                 </div>
             </div>

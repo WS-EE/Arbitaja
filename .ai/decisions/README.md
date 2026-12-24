@@ -89,3 +89,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0040 | Acting on another user's account, roles or keys needs every permission they would lose | accepted |
 | 0041 | Published scores refuse every new score, from people as from agents | accepted |
 | 0042 | The purge removes each deleted competition in its own transaction, and a competition is deleted outright through the purge's ports | accepted |
+| 0043 | The criterion maximum must cover each score that can count again | accepted |

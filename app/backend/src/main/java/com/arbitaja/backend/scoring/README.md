@@ -29,7 +29,7 @@ and checks with scoring agents (spec 0023), built in the same hexagonal style as
 - `GET /v2/scoring/criteria/{id}`
 - `GET /v2/scoring/criteria/by-competition/{competitionId}`
 - `POST /v2/scoring/criteria`
-- `PUT /v2/scoring/criteria/{id}`: returns **409** if the new `total_points` is below a score already recorded for the criterion.
+- `PUT /v2/scoring/criteria/{id}`: returns **409** if the new `total_points` is below any score that can count for the criterion. This includes earlier scores and deleted scores until the purge. A correction excludes the row that it replaces.
 - `DELETE /v2/scoring/criteria/{id}`: also removes its competition links. Returns **409** if any scores have been recorded for the criterion, or a check tests it.
 - `POST /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
 - `DELETE /v2/scoring/criteria/{criterionId}/competitions/{competitionId}`
@@ -46,7 +46,7 @@ and checks with scoring agents (spec 0023), built in the same hexagonal style as
 - `GET` (paged, filters) and `GET /filters`: `VIEW_SCORING_HISTORY`
 - `POST`: **Add score** in the app, `RECORD_SCORING_RESULTS`
 - `POST /{scoreId}/corrections`: `EDIT_SCORING_HISTORY`; 409 when the row is already replaced
-- `DELETE /{scoreId}`, `GET /summary`, `DELETE` (by filter, with `expected_count`), `POST /restore`: `DELETE_SCORING_RESULTS`
+- `DELETE /{scoreId}`, `GET /summary`, `DELETE` (by filter, with `expected_count` and the exact `competition_name`), `POST /restore`: `DELETE_SCORING_RESULTS`
 - `GET /changes`: the Score changes view of deletes and restores, `VIEW_SCORING_HISTORY`
 - `GET /{scoreId}/output`: the check output kept with an agent's score or its corrections, `VIEW_SCORING_HISTORY` and `VIEW_SCORING_CHECKS` (spec 0035)
 
@@ -76,7 +76,7 @@ Keys and passwords are write-only: responses carry only their fingerprint and wh
 - `GET /v2/scoring/dashboard/competition/{competitionId}/criteria`
 - `GET /v2/scoring/dashboard/competition/{competitionId}/criteria/competitor/{competitorId}`
 
-Both `criteria` endpoints list each criterion as `criterion_id`, `criterion_name`, `points` (the latest score, 0 if none) and `total_points` (the criterion's maximum, absent if it has none).
+Both `criteria` endpoints use the competition’s saved display name when one exists. They list each criterion as `criterion_id`, `criterion_name`, `points` (the latest score, 0 if none) and `total_points` (the criterion's maximum, absent if it has none).
 
 ## Performance notes
 

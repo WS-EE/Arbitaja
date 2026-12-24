@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import logo from '@/assets/media/logo.svg'
 import { RouterLink } from 'vue-router'
 import { apiClient } from '@/services/api'
+import { MIN_PASSWORD_LENGTH } from '@/utils/password'
 
 const username = ref('')
 const password = ref('')
@@ -66,8 +67,9 @@ const userSignup = async () => {
             <input id="signupUsername" type="text" class="form-control" v-model="username" placeholder="Username" required>
           </div>
           <div class="row">
-            <label for="signupPassword">Password:</label>
-            <input id="signupPassword" type="password" class="form-control" v-model="password" placeholder="Password" required>
+            <label for="signupPassword">Password (at least {{ MIN_PASSWORD_LENGTH }} characters)</label>
+            <input id="signupPassword" type="password" class="form-control" v-model="password" placeholder="Password"
+                   :minlength="MIN_PASSWORD_LENGTH" required>
           </div>
           <div class="row">
             <label for="password">Re-type Password:</label>

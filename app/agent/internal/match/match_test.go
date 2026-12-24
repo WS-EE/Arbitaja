@@ -1,6 +1,24 @@
 package match
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestContainsAcrossWrites(t *testing.T) {
+	const stdout = "abababababäöü-last"
+	for _, expected := range []string{"", "a", "abababäö", "äöü-last", "äü", stdout, stdout + "?"} {
+		for size := 1; size <= len(stdout); size++ {
+			search := NewSearch(expected)
+			for i := 0; i < len(stdout); i += size {
+				search.Observe([]byte(stdout[i:min(i+size, len(stdout))]))
+			}
+			if search.Found() != strings.Contains(stdout, expected) {
+				t.Errorf("wrong result for %q with writes of %d bytes", expected, size)
+			}
+		}
+	}
+}
 
 func TestPasses(t *testing.T) {
 	cases := []struct {

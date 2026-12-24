@@ -158,9 +158,7 @@ public class ApiKeyService implements ManageApiKeysUseCase, AuthenticateApiKeyUs
         if (expiresAt.isAfter(now.plus(Duration.ofDays(settings.maxLifetimeDays())))) {
             throw ApiKeyException.expiryTooLate(settings.maxLifetimeDays());
         }
-        if (apiKeys.countActive(userId, now) >= settings.maxActivePerUser()) {
-            throw ApiKeyException.tooManyActiveKeys(username, settings.maxActivePerUser());
-        }
+        settings.assertCanAddKey(username, apiKeys.countActiveForUpdate(userId, now));
 
         ApiKeySecret secret = ApiKeySecret.generate();
         ApiKey saved = apiKeys.create(ApiKey.builder()

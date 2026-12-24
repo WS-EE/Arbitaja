@@ -8,15 +8,16 @@ import (
 	"time"
 )
 
-// MaxOutput is how much of each output stream a run keeps for matching; the rest is dropped.
+// MaxOutput limits the bytes kept per stream. An observer can read stdout as it arrives.
 const MaxOutput = 1 << 20
 
 // Raw is what came back from a run.
 type Raw struct {
-	ExitCode int
-	Stdout   []byte
-	Stderr   []byte
-	TimedOut bool
+	ExitCode        int
+	Stdout          []byte
+	StdoutTruncated bool
+	Stderr          []byte
+	TimedOut        bool
 	// Duration is the time the script ran, without connecting.
 	Duration time.Duration
 }
@@ -33,27 +34,35 @@ func (e cannotRun) Is(target error) bool { return target == ErrCannotRun }
 // CannotRun wraps a message as ErrCannotRun.
 func CannotRun(msg string) error { return cannotRun{msg} }
 
-// limitedBuffer keeps the first MaxOutput bytes written to it and drops the rest.
+// limitedBuffer passes all bytes to the observer and keeps only the first MaxOutput bytes.
 type limitedBuffer struct {
-	mu  sync.Mutex
-	buf []byte
+	mu        sync.Mutex
+	buf       []byte
+	observe   func([]byte)
+	truncated bool
 }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if room := MaxOutput - len(b.buf); room > 0 {
-		if len(p) > room {
-			b.buf = append(b.buf, p[:room]...)
-		} else {
-			b.buf = append(b.buf, p...)
-		}
+	if b.observe != nil {
+		b.observe(p)
 	}
+	n := min(len(p), MaxOutput-len(b.buf))
+	b.buf = append(b.buf, p[:n]...)
+	b.truncated = b.truncated || n < len(p)
 	return len(p), nil
 }
 
-func (b *limitedBuffer) Bytes() []byte {
+func (b *limitedBuffer) snapshot() ([]byte, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return append([]byte(nil), b.buf...)
+	return append([]byte(nil), b.buf...), b.truncated
+}
+
+func output(stdout, stderr *limitedBuffer, started time.Time) Raw {
+	raw := Raw{Duration: time.Since(started)}
+	raw.Stdout, raw.StdoutTruncated = stdout.snapshot()
+	raw.Stderr, _ = stderr.snapshot()
+	return raw
 }

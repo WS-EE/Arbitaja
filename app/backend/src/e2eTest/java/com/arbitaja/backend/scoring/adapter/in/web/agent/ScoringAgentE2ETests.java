@@ -307,6 +307,33 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
     }
 
     @Test
+    void auditRecordsOneEventPerNewHoldAndRelease() throws Exception {
+        String personalKey = createPersonalApiKey(competitionId);
+        mockMvc.perform(post("/v2/scoring/history").header("X-API-KEY", personalKey).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("competition_id", competitionId, "competitor_id", competitorId,
+                    "criteria_id", criterionId, "points", 1))))
+            .andExpect(status().isCreated());
+        release().andExpect(status().isOk());
+
+        String path = "/v2/scoring/history/competition/{c}";
+        int score = idOf(mockMvc.perform(post(path, competitionId).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("competitor_id", competitorId, "criteria_id", criterionId, "points", 1))))
+            .andExpect(status().isCreated()));
+        release().andExpect(status().isOk());
+        mockMvc.perform(post(path + "/{id}/corrections", competitionId, score).contentType(MediaType.APPLICATION_JSON)
+            .content(json(Map.of("points", 1.5)))).andExpect(status().isCreated());
+        release().andExpect(status().isOk());
+        setPoints(1).andExpect(status().isOk());
+        setPoints(2).andExpect(status().isOk());
+        release().andExpect(status().isOk());
+
+        for (String action : List.of("SCORE_HELD", "SCORE_RELEASED")) {
+            assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE competition_id = ? AND action = ?",
+                Integer.class, competitionId, action), action);
+        }
+    }
+
+    @Test
     void agentsRecordAfterTheEndTimeUntilClosedAndTheChartFollows() throws Exception {
         endCompetitionAnHourAgo();
         assertEquals("recorded", reportOne("pass"));
@@ -515,7 +542,9 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
                 UPDATE competition SET start_time = now() - interval '2 days', end_time = now() - interval '1 day',
                        score_showtime = NULL, publish_scores = true WHERE id = ?""", competitionId);
             mockMvc.perform(post("/v2/competition/{id}/archive", competitionId)).andExpect(status().isOk());
-            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            String name = jdbc.queryForObject("SELECT name FROM competition WHERE id = ?", String.class, competitionId);
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+                .andExpect(status().isOk());
             jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);
 
             purgeDeletedData.purge();

@@ -58,6 +58,7 @@ public class HoldScoreService implements HoldScoreUseCase {
     public HeldScore setPoints(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId,
                                @NonNull Double points, UUID runId, String reason, @NonNull String username) {
         Integer userId = ScoringUsers.idOf(userLookup, username);
+        scoreLocks.lock(competitionId, competitorId, criterionId);
         Instant now = Instant.now(clock);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertAgentScoringOpen(now);
@@ -66,9 +67,6 @@ public class HoldScoreService implements HoldScoreUseCase {
             userId, now, why);
         ScoringCriterion criterion = score.criterion();
         ScoringCheck check = checkOf(competitionId, criterionId);
-        // An agent batch waits until this score and its hold are committed, and one that came first has
-        // committed its run before the run is compared below (spec 0040).
-        scoreLocks.lock(competitionId, competitorId, criterionId);
         // The judge decided from the run on screen: keep its output, unless a newer run has replaced it (spec 0035).
         CheckRun shown = null;
         if (runId != null) {
@@ -79,14 +77,16 @@ public class HoldScoreService implements HoldScoreUseCase {
 
         ScoringHistoryEntry row = score.row();
         ScoringHistoryEntry entry = history.save(shown == null ? row : row.withRunOutput(shown));
-        ScoreHold hold = holds.holdIfNotHeld(competitionId, competitorId, criterionId, userId, now);
+        boolean opened = holds.holdIfNotHeld(competitionId, competitorId, criterionId, userId, now);
+        ScoreHold hold = holds.findOpen(competitionId, competitorId, criterionId).orElseThrow();
 
         Map<String, Object> details = details(competition, competitorId, criterion);
         details.put("score_id", entry.getId());
         details.put("points", points);
         details.put("run_id", runId == null ? null : runId.toString());
         details.put("reason", why);
-        audit.record(ScoringAuditAction.SCORE_HELD, competitionId, details);
+        audit.record(opened ? ScoringAuditAction.SCORE_HELD : ScoringAuditAction.SCORE_ADDED_IN_APP,
+            competitionId, details);
         return new HeldScore(hold, entry);
     }
 
@@ -95,13 +95,12 @@ public class HoldScoreService implements HoldScoreUseCase {
     public ScoringHistoryEntry release(@NonNull Integer competitionId, @NonNull Integer competitorId,
                                        @NonNull Integer criterionId, @NonNull String username) {
         Integer userId = ScoringUsers.idOf(userLookup, username);
+        scoreLocks.lock(competitionId, competitorId, criterionId);
         Instant now = Instant.now(clock);
         ScoringCompetition competition = rules.competition(competitionId);
         competition.assertAgentScoringOpen(now);
         ScoringCriterion criterion = rules.linkedCriterion(competitionId, criterionId);
         ScoringCheck check = checkOf(competitionId, criterionId);
-        // The hold, the latest run and the score it records are read and written without a batch in between.
-        scoreLocks.lock(competitionId, competitorId, criterionId);
         ScoreHold hold = holds.findOpen(competitionId, competitorId, criterionId)
             .orElseThrow(() -> EntityNotFoundException.noHold(competitorId, criterionId));
         holds.release(hold.getId(), userId, now);
@@ -114,6 +113,8 @@ public class HoldScoreService implements HoldScoreUseCase {
                 .flatMap(agentId -> setup.findAgent(competitionId, agentId))
                 .map(ScoringAgent::getUserId);
             if (agentUser.isPresent()) {
+                // The latest run can predate a decrease in the maximum.
+                criterion.checkPoints(latest.get().getPoints());
                 recorded = agentScores.recordIfChanged(competitionId, competitorId, criterion, check,
                     latest.get().getPoints(), agentUser.get(), latest.get(), now).orElse(null);
             }

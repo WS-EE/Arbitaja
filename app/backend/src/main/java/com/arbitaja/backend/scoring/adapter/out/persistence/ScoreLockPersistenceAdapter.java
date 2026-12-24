@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 import java.util.List;
 
+import static com.arbitaja.backend.common.persistence.NativeValues.intArray;
 import static com.arbitaja.backend.common.persistence.NativeValues.longArray;
 
 /**
@@ -21,14 +22,29 @@ import static com.arbitaja.backend.common.persistence.NativeValues.longArray;
 @RequiredArgsConstructor
 public class ScoreLockPersistenceAdapter implements ScoreLockPort {
 
+    // PostgreSQL keeps two-integer keys separate from bigint score keys. Namespace 1 protects criterion maxima.
+    private static final int CRITERION_LOCK = 1;
     private static final long ID_BITS = 21;
     private static final long ID_MASK = (1L << ID_BITS) - 1;
 
     private final EntityManager entityManager;
 
     @Override
+    public void lockCriterionForUpdate(@NonNull Integer criterionId) {
+        entityManager.createNativeQuery("SELECT CAST(pg_advisory_xact_lock(:namespace, :criterionId) AS text)")
+            .setParameter("namespace", CRITERION_LOCK)
+            .setParameter("criterionId", criterionId)
+            .getSingleResult();
+    }
+
+    @Override
     public void lock(@NonNull Integer competitionId, @NonNull Integer competitorId, @NonNull Integer criterionId) {
-        entityManager.createNativeQuery("SELECT CAST(pg_advisory_xact_lock(:key) AS text)")
+        entityManager.createNativeQuery("""
+                SELECT CAST(pg_advisory_xact_lock_shared(:namespace, :criterionId) AS text),
+                       CAST(pg_advisory_xact_lock(:key) AS text)
+                """)
+            .setParameter("namespace", CRITERION_LOCK)
+            .setParameter("criterionId", criterionId)
             .setParameter("key", key(competitionId, competitorId, criterionId))
             .getSingleResult();
     }
@@ -45,10 +61,15 @@ public class ScoreLockPersistenceAdapter implements ScoreLockPort {
         }
         // Sorted here and in SQL: PostgreSQL calls a volatile function in the select list after ORDER BY.
         entityManager.createNativeQuery("""
-                SELECT CAST(pg_advisory_xact_lock(k) AS text)
+                SELECT CAST(pg_advisory_xact_lock_shared(:namespace, id) AS text)
+                FROM unnest(CAST(:criteria AS integer[])) AS id
+                UNION ALL
+                (SELECT CAST(pg_advisory_xact_lock(k) AS text)
                 FROM unnest(CAST(:keys AS bigint[])) AS k
-                ORDER BY k
+                ORDER BY k)
                 """)
+            .setParameter("namespace", CRITERION_LOCK)
+            .setParameter("criteria", intArray(scores.stream().map(ScoreKey::criterionId).distinct().sorted().toList()))
             .setParameter("keys", longArray(keys))
             .getResultList();
     }

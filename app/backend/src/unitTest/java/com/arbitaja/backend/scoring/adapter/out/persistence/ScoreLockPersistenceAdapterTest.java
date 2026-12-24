@@ -53,6 +53,7 @@ class ScoreLockPersistenceAdapterTest {
     void aPersonTakesOneKey() {
         adapter.lock(3, 7, 9);
 
+        verify(query).setParameter("criterionId", 9);
         verify(query).setParameter("key", ScoreLockPersistenceAdapter.key(3, 7, 9));
         verify(query).getSingleResult();
     }
@@ -65,6 +66,7 @@ class ScoreLockPersistenceAdapterTest {
         adapter.lockAll(3, List.of(new ScoreKey(8, 2), new ScoreKey(1, 9), new ScoreKey(8, 2)));
 
         verify(entityManager, times(1)).createNativeQuery(anyString());
+        verify(query).setParameter("criteria", "{2,9}");
         verify(query).setParameter("keys", "{" + low + "," + high + "}");
         verify(query).getResultList();
     }

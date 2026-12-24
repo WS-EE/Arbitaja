@@ -1,12 +1,14 @@
 # Recording points from external tools
 
-Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringCompetition.isScorePublished`, `ScoringExceptionHandler`, `PersonScoreHolds` · Checked against code: 2026-12-14
+Audience: automation authors (curl, Ansible, scripts) · Describes: `scoring/adapter/in/web/history/ScoringHistoryControllerV2`, `AddScoringHistoryRequest`, `ScoringHistoryEntryResponse`, `common/security/ApiKeyAuthenticationFilter`, `common/web/RequestErrorHandler`, `pam/adapter/in/web/apikey/ApiKeyControllerV2`, `RecordScoringHistoryService`, `ScoringCompetition.isActiveAt`, `ScoringCompetition.isScorePublished`, `ScoringExceptionHandler`, `PersonScoreHolds` · Checked against code: 2026-12-24
 
 Outside tools such as curl, Ansible and test scripts use this endpoint, so the request and response shapes below are a contract. Changing them breaks those tools.
 
 ## The request
 
-`POST /api/v2/scoring/history` with a JSON body and a personal API key in a header. The key replaces a login: the score is recorded **as the key's user**, who needs `RECORD_SCORING_RESULTS` in that competition: the global `scorer` role, or the `judge` role in that competition. Nobody may record in a competition they compete in. How to get a key is under [Getting an API key](#getting-an-api-key).
+Send a JSON body and a personal API key to `POST /api/v2/scoring/history`. The server records the score **as the owner of the key**. The request does not start a browser session or change an existing session. A login cookie cannot replace the key.
+
+The owner needs `RECORD_SCORING_RESULTS` in the competition. For example, assign `scorer` globally or `judge` in that competition. Competitors cannot record scores in their own competition. See [Getting an API key](#getting-an-api-key).
 
 Header:
 
@@ -172,7 +174,9 @@ When you create a key:
 
 A key works only on this endpoint: it can't log in or call any other API. Revoke a key that may have leaked at once, on your profile or, for admins, under **Admin → Access → API keys**. A revoked or expired key stops working at once, and so does a key whose user loses `RECORD_SCORING_RESULTS` or is deleted.
 
-Each user may have 10 active keys at once by default. The old shared `API_KEY` setting no longer exists; a server that still sets it logs a warning at start-up and ignores it.
+By default, each user can have 10 active keys. The limit includes all personal keys and agent keys for that account. At the limit, the server refuses a new key (HTTP 409). Revoke an unused key or wait for a key to expire. Before you rotate a key, make sure that the account has room for the new key.
+
+The server ignores the old shared `API_KEY` setting and logs a warning at startup if the setting is present.
 
 ## Removed endpoint
 

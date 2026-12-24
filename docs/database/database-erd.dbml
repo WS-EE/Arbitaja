@@ -1,23 +1,23 @@
 //User Data
 Table "user" {
   "id" INTEGER [pk, increment]
-  "username" varchar [unique, not null]
-  "salted_password" varchar [not null, note: 'bcrypt hash (BCryptPasswordEncoder(10); the seed uses crypt(..., gen_salt(\'bf\')))']
+  "username" varchar(255) [unique, not null]
+  "salted_password" varchar(255) [not null, note: 'bcrypt hash (BCryptPasswordEncoder(10); the seed uses crypt(..., gen_salt(\'bf\')))']
   "personal_data_id" integer
   "login_enabled" boolean [not null, default: true, note: 'false: no password login (script accounts); API keys still work']
 }
 
 Table "personal_data" {
   "id" INTEGER [pk, increment]
-  "full_name" varchar
-  "email" varchar
+  "full_name" varchar(255)
+  "email" varchar(255)
   "school_id" integer
   "created_at" timestamp
 }
 
 Table "school" {
   "id" INTEGER [pk, increment]
-  "name" varchar
+  "name" varchar(255) [not null]
   "created_at" timestamp
 }
 
@@ -25,7 +25,7 @@ Table "school" {
 // RBAC after spec 0005 (NIST model): ROLES, PRMS = OPS x OBS, PA, UA, RH
 Table "role" {
   "id" INTEGER [pk, increment]
-  "name" varchar [unique, not null]
+  "name" varchar(255) [unique, not null]
   "description" varchar(500)
   "is_system" boolean [not null, default: false, note: 'can\'t be renamed or deleted (decisions/0010)']
   "assignable_scope" varchar(16) [not null, default: 'global', note: 'global, competition or any']
@@ -46,10 +46,10 @@ Table "role_hierarchy" {
 
 Table "permission" {
   "id" INTEGER [pk, increment]
-  "key" varchar [unique, not null, note: 'OPERATION_OBJECT, e.g. VIEW_USERS; matches PermissionCode']
-  "name" varchar [not null]
+  "key" varchar(255) [unique, not null, note: 'OPERATION_OBJECT, e.g. VIEW_USERS; matches PermissionCode']
+  "name" varchar(255) [not null]
   "operation" varchar(32) [not null, note: 'view, manage, approve, assign, record, access, view_unpublished']
-  "object_type" varchar [not null, note: 'user, role, competition, scoring_result, ...']
+  "object_type" varchar(255) [not null, note: 'user, role, competition, scoring_result, ...']
   "scopable" boolean [not null, default: false, note: 'a competition-scoped assignment may grant it']
   "description" varchar(500)
 
@@ -146,7 +146,7 @@ Table "competition" {
 Table "competitor" {
   "id" INTEGER [pk, increment]
   "public_display_name_type" integer [note: '1 - full_name, 2 - school, 3 - alias']
-  "alias" varchar [note: 'For anonymose alias']
+  "alias" varchar(255) [note: 'Public alias']
   "personal_data_id" integer [note: 'the competitor\'s own data, never shared with a user (spec 0034)']
   "user_id" integer [note: 'spec 0034: the linked user; their data shows unless the membership kept the competitor\'s']
 
@@ -175,11 +175,11 @@ Table "competitor_competition" {
 // Allow user to signup
 Table "signup_user" {
   "id" INTEGER [pk, increment]
-  "username" varchar [unique, not null]
-  "salted_password" varchar [not null]
+  "username" text [unique, not null]
+  "salted_password" text [not null]
   "personal_data_id" int [not null]
   "is_approved" bool [not null]
-  "created_at" timestamp [not null]
+  "created_at" timestamptz [not null]
 }
 
 Table "scoring_criteria" {

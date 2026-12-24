@@ -25,7 +25,8 @@ public interface ApiKeyRepositoryPort {
     /** A user's keys, newest first, revoked and expired ones included. */
     List<ApiKey> findByUserId(@NonNull Integer userId);
 
-    long countActive(@NonNull Integer userId, @NonNull Instant now);
+    /** Serialize key creation for the same owner until this transaction ends. */
+    long countActiveForUpdate(@NonNull Integer userId, @NonNull Instant now);
 
     void revoke(@NonNull Integer id, @NonNull Instant at);
 

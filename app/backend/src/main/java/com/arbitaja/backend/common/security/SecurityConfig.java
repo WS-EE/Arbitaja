@@ -6,6 +6,7 @@ import com.arbitaja.backend.common.config.StartupSafetyChecks;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -107,6 +108,26 @@ public class SecurityConfig {
         return builder.build();
     }
 
+    /** A key authenticates one request. Keep browser cookies and session registration out of this chain. */
+    @Bean
+    @Order(1)
+    public SecurityFilterChain apiKeyFilterChain(HttpSecurity http, AuthenticationManager authenticationManager)
+        throws Exception {
+        return http
+            .securityMatcher(request -> ApiKeyAuthenticationFilter.requiredKind(request) != null)
+            .authenticationManager(authenticationManager)
+            .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
+                writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
+                UsernamePasswordAuthenticationFilter.class)
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .requestCache(AbstractHttpConfigurer::disable)
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .csrf(AbstractHttpConfigurer::disable)
+            .anonymous(AbstractHttpConfigurer::disable)
+            .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+            .build();
+    }
+
     @Bean
     public SecurityFilterChain filterChain(
         HttpSecurity http,
@@ -119,9 +140,6 @@ public class SecurityConfig {
             .addFilterBefore(new LoginLoggingFilter(), UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(new LoginThrottleFilter(loginThrottle, (response, message) ->
                 writeError(response, HttpStatus.TOO_MANY_REQUESTS, "Too many requests", message)),
-                UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
-                writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
                 UsernamePasswordAuthenticationFilter.class)
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)

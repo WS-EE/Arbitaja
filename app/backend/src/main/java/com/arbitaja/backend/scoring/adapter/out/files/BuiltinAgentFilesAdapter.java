@@ -130,6 +130,10 @@ public class BuiltinAgentFilesAdapter implements BuiltinAgentFilesPort {
         } catch (NoSuchFileException e) {
             return Optional.empty();
         } catch (IOException e) {
+            if (area == Area.KEYS) {
+                // An unreadable file can contain a working key. Retry without revoking it.
+                throw new UncheckedIOException(e);
+            }
             log.warn("Built-in agent: couldn't read {}/{}: {}", area, name, e.getMessage());
             return Optional.empty();
         }

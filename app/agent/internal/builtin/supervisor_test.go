@@ -279,7 +279,7 @@ func TestForgetIsAppliedOnceAndReported(t *testing.T) {
 // accept-new both first keys are trusted and neither is refused as a changed key (spec 0042).
 func TestCompetitionsLearnHostKeysSeparately(t *testing.T) {
 	dir := t.TempDir()
-	s := &Supervisor{cfg: &config.Config{KnownHostsDir: dir}}
+	s := &Supervisor{cfg: &config.Config{KnownHostsDir: dir, TrustedHostsDir: t.TempDir()}}
 	newKey := func() ssh.PublicKey {
 		pub, _, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
@@ -294,6 +294,7 @@ func TestCompetitionsLearnHostKeysSeparately(t *testing.T) {
 	keyOf := map[string]ssh.PublicKey{"1": newKey(), "2": newKey()}
 	for _, id := range []string{"1", "2"} {
 		trusted, learned, _ := s.paths(id)
+		writeFile(t, trusted, "# no hand-entered keys yet\n")
 		keys, err := transport.LoadHostKeyFiles(trusted, learned, transport.AcceptNew)
 		if err != nil {
 			t.Fatal(err)

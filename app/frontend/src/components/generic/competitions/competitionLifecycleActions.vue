@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ask, confirm } from '@/composables/useConfirm'
+import { confirmCompetitionDeletion } from '@/composables/confirmCompetitionDeletion'
+import { confirm } from '@/composables/useConfirm'
 import { formatDate } from '@/utils/format'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -53,19 +54,9 @@ const unarchive = async () => {
 }
 
 const remove = async () => {
-    const typed = await ask({
-        title: 'Delete competition',
-        message: archived.value
-            ? `Delete '${props.competition.name}' with its scores? It is hidden at once and purged after the retention period; `
-              + 'until then an admin can restore it.'
-            : `Delete '${props.competition.name}'?`,
-        inputLabel: "Type the competition's name to delete it",
-        mustEqual: props.competition.name,
-        confirmLabel: 'Delete',
-        variant: 'danger',
-    })
+    const typed = await confirmCompetitionDeletion(props.competition)
     if (typed === null) return
-    const response = await apiClient.competitions.remove(props.competition.id)
+    const response = await apiClient.competitions.remove(props.competition.id, typed)
     if (!response.success) {
         showAlert("Couldn't delete the competition.\n" + response.error.message, 'danger', 9000)
         return

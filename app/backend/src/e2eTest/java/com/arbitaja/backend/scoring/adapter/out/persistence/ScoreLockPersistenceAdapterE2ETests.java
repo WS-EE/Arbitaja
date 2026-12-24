@@ -64,6 +64,34 @@ class ScoreLockPersistenceAdapterE2ETests {
             ScoreLockPersistenceAdapter.key(COMPETITION, COMPETITOR, CRITERION + 1)));
     }
 
+    @Test
+    void scoringAndEditingTheMaximumExcludeEachOtherButAllowOtherScores() throws SQLException {
+        scoreLocks.lock(COMPETITION, COMPETITOR, CRITERION);
+        scoreLocks.lockAll(COMPETITION, List.of(new ScoreKey(COMPETITOR, CRITERION + 1)));
+        for (int id : List.of(CRITERION, CRITERION + 1)) {
+            assertFalse(tryCriterionLock(id, false));
+            assertTrue(tryCriterionLock(id, true));
+        }
+        assertTrue(tryCriterionLock(CRITERION + 2, false));
+        TestTransaction.end();
+        TestTransaction.start();
+        scoreLocks.lockCriterionForUpdate(CRITERION);
+        assertFalse(tryCriterionLock(CRITERION, true));
+        assertTrue(tryCriterionLock(CRITERION + 1, true));
+    }
+
+    private boolean tryCriterionLock(int id, boolean shared) throws SQLException {
+        String function = shared ? "pg_try_advisory_xact_lock_shared" : "pg_try_advisory_xact_lock";
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("SELECT " + function + "(1, ?)")) {
+            statement.setInt(1, id);
+            try (var result = statement.executeQuery()) {
+                result.next();
+                return result.getBoolean(1);
+            }
+        }
+    }
+
     /** Asks for the key on a connection of its own, waiting at most 300 ms; true when it got it. */
     private boolean lockFromAnotherConnection(long key) throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {

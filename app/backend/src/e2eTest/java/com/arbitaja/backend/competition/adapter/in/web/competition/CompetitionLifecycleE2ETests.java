@@ -160,14 +160,37 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
     }
 
     @Test
+    void deletionRequiresTheCurrentNameOfTheArchivedCompetition() throws Exception {
+        archive();
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isConflict());
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name + "x"))
+            .andExpect(status().isConflict());
+        mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+    }
+
+    @Test
+    void creatingACriterionCannotChangeAnArchivedCompetition() throws Exception {
+        archive();
+        String criterion = unique("new criterion");
+        mockMvc.perform(post("/v2/scoring/criteria").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("competition_id", competitionId, "name", criterion,
+                    "total_points", 10, "is_manual", true))))
+            .andExpect(status().isConflict());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM scoring_criteria WHERE name = ?", Integer.class, criterion));
+    }
+
+    @Test
     void aCompetitionWithScoresIsDeletedOnlyWhenArchivedAndCanBeRestored() throws Exception {
         mockMvc.perform(delete("/v2/competition/{id}", competitionId))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message").value("Competition '" + name + "' has recorded scores. Archive it first."));
 
         archive();
-        mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
         entityManager.clear();
+
+        mockMvc.perform(get("/v2/competitor/competition/{id}", competitionId)).andExpect(status().isNotFound());
 
         // Hidden everywhere, with its scores left in place.
         mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isNotFound());
@@ -193,6 +216,9 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.archived_at").value(notNullValue()));
         mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+        mockMvc.perform(get("/v2/competitor/competition/{id}", competitionId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(competitorId));
         assertEquals(1, jdbc.queryForObject(
             "SELECT COUNT(*) FROM audit_event WHERE action = 'COMPETITION_RESTORED' AND competition_id = ?",
             Integer.class, competitionId));
@@ -208,7 +234,8 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
         CommittedPurgeData data = committedSetUpData();
         try {
             archive();
-            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
             int keptCompetition = data.competition(fixture.competition());
             int sharedCompetitor = fixture.competitor(data.school(fixture.school()), keptCompetition);
             fixture.enrol(sharedCompetitor, competitionId);
@@ -268,7 +295,8 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
         String blocker = "e2e_purge_blocker_" + competitionId;
         try {
             archive();
-            mockMvc.perform(delete("/v2/competition/{id}", competitionId)).andExpect(status().isOk());
+            mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
             String otherName = unique("Purged");
             int other = data.competition(fixture.competition(otherName));
             jdbc.update("UPDATE competition SET deleted_at = now() - interval '91 days' WHERE id = ?", competitionId);

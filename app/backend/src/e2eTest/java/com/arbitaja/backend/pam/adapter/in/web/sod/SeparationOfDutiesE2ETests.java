@@ -13,10 +13,15 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +29,7 @@ import java.util.Map;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -41,6 +47,8 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
 
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private DataSource dataSource;
 
     @Test
     void migrationGrantsTheKeyToAdminAndSeedsNoSets() throws Exception {
@@ -111,6 +119,76 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
 
         // A senior and its junior can't share a dynamic set.
         createSet("judging", "dynamic", roleId("judge"), roleId("scorer")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aDynamicSetBlocksConcurrentHierarchyEditsUntilTheTransactionEnds() throws Exception {
+        int senior = createRole("senior", "VIEW_USERS");
+        int junior = createRole("junior", "VIEW_SIGNUPS");
+        createSet("review", "dynamic", senior, junior).andExpect(status().isCreated());
+
+        String lock = "LOCK TABLE role_hierarchy IN SHARE ROW EXCLUSIVE MODE NOWAIT";
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            try {
+                SQLException conflict = assertThrows(SQLException.class, () -> statement.execute(lock));
+                assertEquals("55P03", conflict.getSQLState(), conflict::getMessage);
+                connection.rollback();
+
+                TestTransaction.end();
+                statement.execute(lock);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aDynamicSetCannotIncludeIndirectInheritance() throws Exception {
+        int senior = createRole("senior", "VIEW_USERS");
+        int middle = createRole("middle", "VIEW_SCHOOLS");
+        int junior = createRole("junior", "VIEW_SIGNUPS");
+        setJuniors(senior, middle).andExpect(status().isOk());
+        setJuniors(middle, junior).andExpect(status().isOk());
+
+        createSet("review", "dynamic", junior, senior).andExpect(status().isBadRequest());
+        assertJuniors(senior, middle);
+        assertJuniors(middle, junior);
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
+    void anExistingDynamicSetPreventsDirectAndIndirectInheritance() throws Exception {
+        int senior = createRole("senior", "VIEW_USERS");
+        int middle = createRole("middle", "VIEW_SCHOOLS");
+        int junior = createRole("junior", "VIEW_SIGNUPS");
+        int other = createRole("other", "VIEW_SCHOOLS");
+        CreatedUser owner = createUserThroughApi("owner");
+        assignGlobal(owner.id(), senior).andExpect(status().isOk());
+        createSet("review", "dynamic", senior, junior).andExpect(status().isCreated());
+        setJuniors(senior, middle).andExpect(status().isOk());
+        setJuniors(middle, other).andExpect(status().isOk());
+
+        setJuniors(middle, junior).andExpect(status().isBadRequest());
+        setJuniors(senior, junior).andExpect(status().isBadRequest());
+
+        assertJuniors(senior, middle);
+        assertJuniors(middle, other);
+        assertEquals(List.of(senior), jdbc.queryForList(
+            "SELECT role_id FROM user_role WHERE user_id = ?", Integer.class, owner.id()));
+    }
+
+    private ResultActions setJuniors(int senior, int junior) throws Exception {
+        return mockMvc.perform(put("/v2/roles/{id}/juniors", senior).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("junior_role_ids", List.of(junior)))));
+    }
+
+    private void assertJuniors(int senior, int junior) {
+        assertEquals(List.of(junior), jdbc.queryForList(
+            "SELECT junior_role_id FROM role_hierarchy WHERE senior_role_id = ?", Integer.class, senior));
     }
 
     @Test

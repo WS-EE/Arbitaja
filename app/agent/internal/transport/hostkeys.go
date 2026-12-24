@@ -35,9 +35,10 @@ type HostKeys struct {
 	// backend that shows the learned keys must read them, and local scripts must not).
 	Owner *[2]int
 
-	mu       sync.Mutex
-	entries  []hostEntry
-	saveFail bool
+	mu           sync.Mutex
+	entries      []hostEntry
+	saveFail     bool
+	needsNewline bool // the existing file ends without a line break
 }
 
 // Policy is the host key checking mode.
@@ -72,6 +73,7 @@ func LoadHostKeys(path string, policy Policy) (*HostKeys, error) {
 		return nil, err
 	}
 	h.Policy, h.Path = policy, path
+	h.needsNewline = len(data) > 0 && data[len(data)-1] != '\n'
 	return h, nil
 }
 
@@ -101,13 +103,15 @@ func LoadHostKeyFiles(trusted, learned string, policy Policy) (*HostKeys, error)
 // ParseHostKeys parses known_hosts content.
 func ParseHostKeys(data []byte) (*HostKeys, error) {
 	h := &HostKeys{Policy: Strict}
-	rest := data
-	for len(bytes.TrimSpace(rest)) > 0 {
-		marker, hosts, key, _, next, err := ssh.ParseKnownHosts(rest)
+	for line := range bytes.Lines(data) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		marker, hosts, key, _, _, err := ssh.ParseKnownHosts(line)
 		if err != nil {
 			return nil, fmt.Errorf("known_hosts: %w", err)
 		}
-		rest = next
 		if marker == "cert-authority" {
 			continue
 		}
@@ -193,7 +197,12 @@ func (h *HostKeys) learn(name, via string, key ssh.PublicKey) {
 			err = f.Chown(h.Owner[0], h.Owner[1])
 		}
 		if err == nil {
+			// A final comment without a line break would hide the first learned key.
+			if h.needsNewline {
+				line = "\n" + line
+			}
 			_, err = f.WriteString(line)
+			h.needsNewline = err != nil
 		}
 		if cerr := f.Close(); err == nil {
 			err = cerr

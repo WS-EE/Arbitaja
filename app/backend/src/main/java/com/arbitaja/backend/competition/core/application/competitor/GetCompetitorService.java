@@ -3,6 +3,7 @@ package com.arbitaja.backend.competition.core.application.competitor;
 import com.arbitaja.backend.competition.core.domain.exception.EntityNotFoundException;
 import com.arbitaja.backend.competition.core.domain.model.Competitor;
 import com.arbitaja.backend.competition.core.port.in.competitor.GetCompetitorUseCase;
+import com.arbitaja.backend.competition.core.port.out.competition.CompetitionRepositoryPort;
 import com.arbitaja.backend.competition.core.port.out.security.CompetitorUserLinkGatewayPort;
 import com.arbitaja.backend.competition.core.port.out.competitor.CompetitorRepositoryPort;
 import lombok.NonNull;
@@ -19,8 +20,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class GetCompetitorService implements GetCompetitorUseCase {
 
-  private final CompetitorRepositoryPort competitorRepositoryPort;
-  private final CompetitorUserLinkGatewayPort userLink;
+    private final CompetitorRepositoryPort competitorRepositoryPort;
+    private final CompetitorUserLinkGatewayPort userLink;
+    private final CompetitionRepositoryPort competitions;
 
     @Override
     public Competitor getCompetitorById(@NonNull Integer id) {
@@ -29,6 +31,9 @@ public class GetCompetitorService implements GetCompetitorUseCase {
 
     @Override
     public Set<Competitor> getCompetitorsByCompetitionId(@NonNull Integer id) {
+        if (competitions.findById(id).isEmpty()) {
+            throw EntityNotFoundException.competition(id);
+        }
         return competitorRepositoryPort.findByCompetitionId(id);
     }
 

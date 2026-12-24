@@ -1,6 +1,6 @@
 # Maintenance
 
-Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` and `agent-config` volumes), `db.changelog/**` (Liquibase), `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-16
+Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` and `agent-config` volumes), `db.changelog/**` (Liquibase), `common/config/SeedChangeLogCustomizer`, `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-24
 
 Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
 
@@ -45,7 +45,9 @@ docker compose --profile prod up -d
 
 Image versions are pinned in `app/docker-build/` and `app/backend/pom.xml`, so `git pull` brings updated versions; the build fetches them. Build with `--no-cache` now and then to pick up a newer base image under the same tag.
 
-When the backend starts, **Liquibase** applies any new database changes automatically, and the changes can't be undone. **Take a backup before upgrading.** If the backend fails to start after an upgrade, read its log (below) before retrying. Liquibase stops at the first failing change and leaves the database as it was.
+**Take a backup before the upgrade.** At startup, Liquibase applies the new database changes in sequence. It stops at the first failure. Earlier changes can remain in the database. Read the backend log before you try again.
+
+A change to `ADMIN_USERNAME` after installation does not rename the administrator or change the initial role assignments. The production update for sample accounts runs only if the database received sample data. It disables password login for the sample accounts. The upgrade keeps accounts that were already disabled in that state.
 
 ## Moving from PostgreSQL 17 to 19
 

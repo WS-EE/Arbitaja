@@ -93,7 +93,7 @@ class RecordScoringHistoryServiceTest {
             competitionLookup, competitorLookup, scoringCriterionRepository, competitionCriterionRepository);
         service = new RecordScoringHistoryService(
             rules, scoringHistoryRepository, permissionGateway, userLookup, audit,
-            new PersonScoreHolds(checkLookup, holdRepository), scoreLocks, fixedClock);
+            new PersonScoreHolds(checkLookup, holdRepository, audit), scoreLocks, fixedClock);
         lenient().when(competitionCriterionRepository.isLinked(1, 3)).thenReturn(true);
         lenient().when(permissionGateway.userHasPermissions(eq("scorer"),
             eq(new ScoringPermissionCode[]{ScoringPermissionCode.RECORD_SCORING_RESULTS}), eq(1))).thenReturn(true);

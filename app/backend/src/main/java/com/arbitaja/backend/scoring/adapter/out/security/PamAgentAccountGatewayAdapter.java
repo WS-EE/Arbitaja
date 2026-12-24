@@ -36,8 +36,9 @@ public class PamAgentAccountGatewayAdapter implements AgentAccountPort {
     }
 
     @Override
-    public Key renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt) {
-        return key(pam(() -> agentAccounts.renewBuiltinKey(userId, competitionId, keyExpiresAt)));
+    public Key renewBuiltinKey(@NonNull Integer userId, @NonNull Integer competitionId, @NonNull Instant keyExpiresAt,
+                               boolean recoverMissingKey) {
+        return key(pam(() -> agentAccounts.renewBuiltinKey(userId, competitionId, keyExpiresAt, recoverMissingKey)));
     }
 
     @Override

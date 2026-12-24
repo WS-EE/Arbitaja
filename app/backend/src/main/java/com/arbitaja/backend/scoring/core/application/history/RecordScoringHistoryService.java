@@ -91,6 +91,7 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
             // Published scores refuse every new score, as they refuse agent outcomes (decisions/0041.*).
             throw StateConflictException.scoresPublished(competition.getName());
         }
+        scoreLocks.lock(competitionId, competitorId, criterionId);
         Instant now = Instant.now(clock);
         ScoreRecordingRules.PersonScore score = rules.personScore(competitionId, competitorId, criterionId, points,
             userId, now, reason);
@@ -98,10 +99,8 @@ public class RecordScoringHistoryService implements RecordScoringHistoryUseCase 
             throw ValidationException.competitionNotActive();
         }
 
-        // An agent batch waits until this score and its hold are committed (spec 0040).
-        scoreLocks.lock(competitionId, competitorId, criterionId);
         ScoringHistoryEntry saved = scoringHistoryRepository.save(score.row());
-        holds.holdIfChecked(competitionId, competitorId, criterionId, userId, now);
+        holds.holdIfChecked(competition, saved, now);
         return new Recorded(saved, competition, score.criterion());
     }
 }

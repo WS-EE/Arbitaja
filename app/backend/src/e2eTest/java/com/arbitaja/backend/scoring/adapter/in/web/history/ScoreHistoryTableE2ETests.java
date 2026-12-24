@@ -26,6 +26,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -228,6 +229,51 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
             .andExpect(status().isOk());
     }
 
+    private ResultActions setMaximum(int maximum) throws Exception {
+        String name = jdbc.queryForObject("SELECT name FROM scoring_criteria WHERE id = ?", String.class, criterionId);
+        return mockMvc.perform(put("/v2/scoring/criteria/{id}", criterionId).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("name", name, "total_points", maximum, "is_manual", true))));
+    }
+
+    @Test
+    void deletionCannotExposeAnExcessiveScoreFromAnOlderDatabase() throws Exception {
+        addAndGetId(9);
+        int latest = addAndGetId(3);
+        jdbc.update("UPDATE scoring_criteria SET total_points = 4 WHERE id = ?", criterionId);
+        mockMvc.perform(delete(BASE + "/{id}", competitionId, latest)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void restorationCannotExposeAnExcessiveScoreFromAnOlderDatabase() throws Exception {
+        int first = addAndGetId(9);
+        mockMvc.perform(delete(BASE + "/{id}", competitionId, first)).andExpect(status().isOk());
+        addAndGetId(1); // The earlier score can still count at a public cutoff before this score.
+        jdbc.update("UPDATE scoring_criteria SET total_points = 2 WHERE id = ?", criterionId);
+        mockMvc.perform(post(BASE + "/restore", competitionId).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("ids", List.of(first))))).andExpect(status().isConflict());
+    }
+
+    @Test
+    void earlierScoresCanCountAgainAfterDeletion() throws Exception {
+        addAndGetId(9);
+        int latest = addAndGetId(3);
+        setMaximum(4).andExpect(status().isConflict());
+        mockMvc.perform(delete(BASE + "/{id}", competitionId, latest)).andExpect(status().isOk());
+        assertEquals(9, criteriaSum());
+    }
+
+    @Test
+    void theMaximumProtectsRestorableScoresButNotReplacedRows() throws Exception {
+        int first = addAndGetId(9);
+        mockMvc.perform(delete(BASE + "/{id}", competitionId, first)).andExpect(status().isOk());
+        setMaximum(2).andExpect(status().isConflict());
+        mockMvc.perform(post(BASE + "/restore", competitionId).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("ids", List.of(first))))).andExpect(status().isOk());
+        assertEquals(9, criteriaSum());
+        correct(first, 2).andExpect(status().isCreated());
+        setMaximum(2).andExpect(status().isOk());
+    }
+
     @Test
     void deletingByFilterChecksTheCount() throws Exception {
         addAndGetId(1);
@@ -235,9 +281,14 @@ class ScoreHistoryTableE2ETests extends ScoringWebE2EBase {
         mockMvc.perform(get(BASE + "/summary", competitionId))
             .andExpect(jsonPath("$.count").value(2));
 
-        mockMvc.perform(delete(BASE, competitionId).param("expected_count", "5"))
-            .andExpect(status().isConflict());
+        String name = jdbc.queryForObject("SELECT name FROM competition WHERE id = ?", String.class, competitionId);
         mockMvc.perform(delete(BASE, competitionId).param("expected_count", "2"))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(delete(BASE, competitionId).param("expected_count", "2").param("competition_name", "wrong"))
+            .andExpect(status().isConflict());
+        mockMvc.perform(delete(BASE, competitionId).param("expected_count", "5").param("competition_name", name))
+            .andExpect(status().isConflict());
+        mockMvc.perform(delete(BASE, competitionId).param("expected_count", "2").param("competition_name", name))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.matched").value(2))
             .andExpect(jsonPath("$.removed.length()").value(2));

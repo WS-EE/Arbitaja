@@ -1,0 +1,16 @@
+#!/bin/sh
+# The nginx image sources this file before it expands the configuration templates.
+export SERVER_PORT="${SERVER_PORT:-8080}"
+export SERVER_BASE_PATH="${SERVER_BASE_PATH%/}"
+export NGINX_ENVSUBST_FILTER='^SERVER_(PORT|BASE_PATH)$'
+
+# Only insert a port number and a path into the nginx configuration.
+case "$SERVER_PORT" in
+    *[!0-9]*) echo "SERVER_PORT must be a number." >&2; exit 1 ;;
+esac
+case "$SERVER_BASE_PATH" in
+    *[!A-Za-z0-9._~/-]*|*//*|*/../*|*/..|*/./*|*/.) ;;
+    ""|/*) return 0 ;;
+esac
+echo "Use a path such as / or /arbitaja for SERVER_BASE_PATH." >&2
+exit 1

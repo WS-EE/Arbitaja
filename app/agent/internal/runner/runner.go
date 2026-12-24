@@ -183,6 +183,14 @@ func (r *Runner) round(ctx context.Context, a *api.Assignment) int {
 				return jobs
 			case sem <- struct{}{}:
 			}
+			// A poll can close scoring or revoke the key while this job waits for a slot.
+			// Let running scripts finish and leave their outcomes for Arbitaja to judge.
+			current, polledAt := r.current()
+			if current == nil || !r.open(current, polledAt) {
+				<-sem
+				wg.Wait()
+				return jobs
+			}
 			jobs++
 			wg.Add(1)
 			go func(job Job) {

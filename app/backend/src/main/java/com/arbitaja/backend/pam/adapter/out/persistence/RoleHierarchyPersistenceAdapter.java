@@ -21,6 +21,11 @@ public class RoleHierarchyPersistenceAdapter implements RoleHierarchyRepositoryP
     private final EffectivePermissionsRequestCache requestCache;
 
     @Override
+    public void lockForEdit() {
+        repository.lockForEdit();
+    }
+
+    @Override
     public List<RoleRef> findJuniors(@NonNull Integer roleId) {
         return toRefs(repository.findJuniors(roleId));
     }

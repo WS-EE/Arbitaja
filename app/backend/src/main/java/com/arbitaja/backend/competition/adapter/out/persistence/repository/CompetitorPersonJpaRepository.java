@@ -21,6 +21,6 @@ public interface CompetitorPersonJpaRepository extends JpaRepository<CompetitorP
                                                      Pageable pageable);
 
     @Query("SELECT p FROM CompetitorPersonJpaEntity p WHERE p.competitorId IN "
-        + "(SELECT cc.competitor.id FROM CompetitorCompetitionJpaEntity cc WHERE cc.competition.id = :competitionId)")
+        + "(SELECT cc.competitor.id FROM CompetitorCompetitionJpaEntity cc WHERE cc.competition.id = :competitionId AND cc.competition.deletedAt IS NULL)")
     List<CompetitorPersonJpaEntity> findByCompetitionId(@Param("competitionId") Integer competitionId);
 }

@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -82,13 +83,38 @@ class BuiltinAgentMaintenanceTest {
     @Test
     void aMissingKeyFileGetsANewKey() {
         when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, true)));
-        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END)))
+        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END), eq(true)))
             .thenReturn(new AgentAccountPort.Key(1, "arb_abc", "arb_secret", END.plus(Duration.ofDays(7))));
 
         maintenance.reconcile();
 
         assertEquals("arb_secret\n", files.text(Area.KEYS, "5.key"));
         assertNotNull(files.config);
+    }
+
+    @Test
+    void reEnablingAnAgentRecoversTheKeyRemovedOnDisable() {
+        files.write(Area.KEYS, "5.key", "arb_current\n".getBytes(StandardCharsets.UTF_8));
+        when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, false)));
+        maintenance.reconcile();
+        assertTrue(files.read(Area.KEYS, "5.key").isEmpty());
+
+        when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, true)));
+        when(accounts.renew(5, "C5", 105, 205, END, true))
+            .thenReturn(new AgentAccountPort.Key(2, "arb_new", "arb_recovered", END.plus(Duration.ofDays(7))));
+        maintenance.reconcile();
+        assertEquals("arb_recovered\n", files.text(Area.KEYS, "5.key"));
+    }
+
+    @Test
+    void anInactiveKeyFileAlsoNeedsRecovery() {
+        files.write(Area.KEYS, "5.key", "arb_revoked\n".getBytes(StandardCharsets.UTF_8));
+        when(repository.findBuiltinAgents()).thenReturn(List.of(agent(5, true, true)));
+        when(accountPort.activeKeyExpiry(205, "arb_revoked")).thenReturn(Optional.empty());
+        when(accounts.renew(5, "C5", 105, 205, END, true))
+            .thenReturn(new AgentAccountPort.Key(2, "arb_new", "arb_recovered", END.plus(Duration.ofDays(7))));
+        maintenance.reconcile();
+        assertEquals("arb_recovered\n", files.text(Area.KEYS, "5.key"));
     }
 
     @Test
@@ -99,7 +125,7 @@ class BuiltinAgentMaintenanceTest {
 
         maintenance.reconcile();
 
-        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any());
+        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any(), anyBoolean());
         assertEquals("arb_current\n", files.text(Area.KEYS, "5.key"));
     }
 
@@ -110,11 +136,11 @@ class BuiltinAgentMaintenanceTest {
         // Expires in 9 days, within the 14-day warning, but a new key would also end at END + 7 days.
         when(accountPort.activeKeyExpiry(205, "arb_current")).thenReturn(Optional.of(END.plus(Duration.ofDays(7))));
         maintenance.reconcile();
-        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any());
+        verify(accounts, never()).renew(anyInt(), anyString(), anyInt(), anyInt(), any(), anyBoolean());
 
         // The end time moved later: now a renewal is worth it.
         when(accountPort.activeKeyExpiry(205, "arb_current")).thenReturn(Optional.of(NOW.plus(Duration.ofDays(3))));
-        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END)))
+        when(accounts.renew(eq(5), anyString(), eq(105), eq(205), eq(END), eq(false)))
             .thenReturn(new AgentAccountPort.Key(2, "arb_new", "arb_new_secret", END.plus(Duration.ofDays(7))));
         maintenance.reconcile();
         assertEquals("arb_new_secret\n", files.text(Area.KEYS, "5.key"));

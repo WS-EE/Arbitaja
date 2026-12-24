@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/web/RequestErrorHandler`, `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `services/http.ts` (401), `composables/useAuthRehydrate.ts`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException`, `AgentRequests`, `ScoringCompetition.assertScoresCanChange`, the scoring agent (`app/agent`), the Server Built-in Agent (`BuiltinAgentService`, `BuiltinAgentFilesAdapter`) · Checked against code: 2026-12-16
+Audience: everyone · Describes: the module exception handlers (`*/adapter/in/web/*ExceptionHandler`), `common/web/RequestErrorHandler`, `common/security/SecurityConfig`, `app/frontend/src/App.vue` (startup check), `services/http.ts` (401), `composables/useAuthRehydrate.ts`, `ScoringCompetition.isActiveAt`, `Competition.validateTimes`, `common/security/ApiKeyAuthenticationFilter`, `ApiKeyException`, `ScopeException`, `HierarchyException`, `SodException`, `AgentRequests`, `ScoringCompetition.assertScoresCanChange`, the scoring agent (`app/agent`), the Server Built-in Agent (`BuiltinAgentService`, `BuiltinAgentFilesAdapter`) · Checked against code: 2026-12-24
 
 The API answers errors with `{"error": "...", "message": "..."}`, and the web app shows the `message` in an alert at the top of the page.
 
@@ -20,7 +20,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `Missing permission RECORD_SCORING_RESULTS in competition <id>` | 403 | The key's user may not record points (any more). | Ask an admin to give the user the `scorer` or `judge` role. |
 | `You need permission RECORD_SCORING_RESULTS to create API keys…` | 403 | Only users who may record points can create keys, and a judge can record only in their own competitions (never in one they compete in). | Limit the key to a competition where you judge, or ask an admin for the `scorer` role. |
 | `User '<name>' can't record scores, so a key would do nothing …` | 409 | An admin tried to create a key for a user without `RECORD_SCORING_RESULTS`. | Give the user the `scorer` role first. |
-| `User '<name>' already has <n> active API keys …` | 409 | The active-key limit (`API_KEY_MAX_ACTIVE_PER_USER`, 10 by default) is reached. | Revoke a key you no longer use. |
+| `User '<name>' already has <n> active API keys …` | 409 | Creation or renewal would exceed the limit of active keys per user (`API_KEY_MAX_ACTIVE_PER_USER`, 10 by default). | Revoke a key you no longer use. |
 | `A key can be valid for at most <n> days …`, `The expiry date must be in the future`, `Give the key a name …` | 400 | The new key's expiry date or name isn't allowed. | Pick an earlier date (the maximum is `API_KEY_MAX_LIFETIME_DAYS`), or give the key a name. |
 | `Missing required … permissions` | 403 | Your roles lack a permission key. | Ask an admin to add the key to one of your roles ([admin/users-roles-permissions.md](admin/users-roles-permissions.md)). |
 | `Authentication required` | 401 | The endpoint needs a permission and no one is logged in (the session expired, or a script called it without a login). | Log in again. |
@@ -29,7 +29,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `A role named '<name>' already exists` | 409 | Role names are unique. | Choose another name. |
 | `You can't assign role '<name>': it gives permissions you don't hold yourself (…)`, or `You can't grant these permissions to role '<name>' …` | 403 | No privilege escalation: you can only give permissions you hold yourself. The message lists the ones you lack. | Ask someone who holds them ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators)). |
 | `You can't reset the password of '<name>': they have permissions you don't hold (…)`, also with `change` or `delete` | 403 | No takeover: changing another user's account needs every permission they hold. | Ask someone who holds them ([admin/users-roles-permissions.md](admin/users-roles-permissions.md#rules-for-administrators)). |
-| `The new password must be at least 8 characters long` | 400 | Passwords set from now on need 8 characters or more. | Choose a longer password. |
+| `The new password must be at least 8 characters long` | 400 | Signup, account creation, password changes and resets require at least 8 characters. | Choose a longer password. |
 | `Old password is incorrect` | 400 | Changing your own password needs the current one, also for admins. | Enter your current password, or ask another admin to reset it. |
 | `Your session was ended. Log in again.` | 401 | An admin reset your password, renamed you or turned off your password login. The app takes you to the login page and back to where you were afterwards. | Log in again with the new details. |
 | `Couldn't load your permissions, so most actions are hidden. …` | — | You are logged in, but `GET /v2/user/me/session` failed, so the app shows nothing that needs a permission. | Reload the page. If it keeps failing, check the backend log. |
@@ -45,6 +45,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `Separation-of-duties set '<set>' is already broken by <users>. Change their roles first.` | 409 | A static set can't start out broken. | Change those users' roles, or the set. |
 | `You can't have <roles> active at once: separation-of-duties set '<set>' …` | 409 | A dynamic set limits the roles switched on together. | Switch one off under **Roles** in the top bar first. |
 | 403 on something your role should allow, with a **Roles** button in the top bar | 403 | The role is in a dynamic separation-of-duties set and is switched off in this session. | Switch it on under **Roles**. |
+| `A dynamic set can't hold both …` | 400 | One role inherits the other directly or through another role. | Remove the inheritance link or change the set. |
 | `Role '<name>' can't inherit itself` | 400 | A role was ticked under its own **Inherits**. | Untick it. |
 | `Role '<a>' can't inherit '<b>': '<b>' already inherits '<a>', so this would create a cycle` | 409 | Inheritance must not loop. | Remove the other direction first, or choose another role. |
 | `Role '<a>' already inherits '<b>' through another role` | 409 | The pair adds nothing: `<a>` already gets `<b>`'s permissions. | Leave it out. |
@@ -54,7 +55,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | The score chart stops updating | — | The competition's `score_showtime` has passed. This is intended. | Admins still see updates. |
 | `Start and end time are required` | 400 | A competition was saved without a start or end time. | Fill in both. |
 | `The end time must be after the start time` | 400 | A competition's end time is at or before its start. | Fix the times ([admin/running-a-competition.md](admin/running-a-competition.md)). |
-| `The score show time must be between the start and the end time` | 400 | The public score update time is before the start or after the end, so the public chart would be empty or show the final standings live. | Set it within the competition, usually a little before the end. |
+| `The score show time must be between the start and the end time` | 400 | The public score update time is before the start or after the end, so the public chart would be empty or show the final standings live. | Set it within the competition or leave it empty to show updates until the end time. |
 | `Competition is not active` | 400 | Scores were sent before the start time or after the end time. | Check the competition's times. Scores can't be recorded outside them. |
 | `Points given have to be between 0 and …` | 400 | The points exceed the criterion's total. | Send a value within the range. |
 | `Competitor '…' is linked to user '…'. Change the user's profile instead.` | 409 | A linked competitor's name, email or school was changed; they are the user's. | Change them on the user's profile, or unlink the competitor first. |
@@ -65,7 +66,7 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `User not found with id: …` | 404 | A competitor was linked to a user that doesn't exist. | Pick the user again; they may have been deleted. |
 | `Scoring criterion … is not part of competition …` | 404 | The criterion isn't linked to that competition. | Check the criterion ID, or link it on the **Criteria** tab of the competition admin page. |
 | `Points given can't be negative` | 400 | A negative score was sent. | Send 0 or more. |
-| `Scoring criterion '…' can't have total points …: a competitor in '…' already has …` | 409 | Lowering the total would leave a recorded score above it. | Keep the total, or record a lower score for that competitor first. |
+| `Scoring criterion '…' can't have total points …: a competitor in '…' already has …` | 409 | Lowering the total would leave a recorded score above it. | Check earlier scores and deleted scores. Keep the maximum high enough for each score that can count. |
 | `Competitor … is not assigned to competition …` | 404 | The competitor isn't in that competition (when recording points, or opening their per-criterion results). | Add them on the **Competitors** tab of the competition admin page. |
 | `… not found with id: …` | 404 | The ID doesn't exist. | Check the ID ([app/add_history.md](app/add_history.md#finding-the-ids)). |
 | `… cannot be deleted …`, `… is used by …`, `… is assigned to …` | 409 | Something still depends on what you are deleting. | See [admin/deleting-things.md](admin/deleting-things.md). |
@@ -81,6 +82,8 @@ The API answers errors with `{"error": "...", "message": "..."}`, and the web ap
 | `Competition '<name>' has recorded scores. Archive it first.` | 409 | A competition with scores is deleted only once archived. | Archive it, then delete ([admin/deleting-things.md](admin/deleting-things.md)). |
 | `A deleted competition is called '<name>'. Restore it or wait until <date>.` | 409 | A deleted competition keeps its name until the purge. | Choose another name, or restore it under **Admin → Competitions → All competitions → Deleted**. |
 | `This score was corrected meanwhile. Reload and try again.` | 409 | Someone else corrected the same row first. | Reload the score history and correct the current row. |
+| `Type the current competition name to confirm deletion.` | 409 | The name is missing or incorrect. | Reload the competition. Type its exact name. |
+| `This change would make a score exceed the maximum for its criterion.` | 409 | Deletion or restoration would expose an older score above the maximum. | Check the score history and the criterion maximum. |
 | `The filter now matches <n> scores, not <m>. Reload the summary and try again.` | 409 | Scores came in or changed after the delete summary was shown. | Reload the summary and confirm again. |
 | `This path takes a personal API key, not an agent key` (or the reverse) | 401 | A scoring agent's key was sent to the score endpoint, or a personal key to the agent API. | Use the right kind of key ([app/scoring-agents.md](app/scoring-agents.md)). |
 | `Scoring agent '<name>' is disabled`, `… doesn't accept calls from <address>`, `This key belongs to no scoring agent of its competition` | 403 | The agent was disabled, calls from an address outside its allowed ranges (behind a web proxy: the proxy's address), or its key isn't an agent's. | Enable the agent, fix its allowed addresses with **Edit** on the competition admin page (Agents tab), or register it again. |

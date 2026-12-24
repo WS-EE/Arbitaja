@@ -63,6 +63,9 @@ func SplitArgs(args string) ([]string, error) {
 	for _, r := range args {
 		switch {
 		case escaped:
+			if quote == '"' && r != '"' && r != '\\' {
+				word.WriteRune('\\')
+			}
 			word.WriteRune(r)
 			escaped = false
 		case quote == '\'':

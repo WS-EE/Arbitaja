@@ -1,6 +1,6 @@
 # Deployment
 
-Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-16
+Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `19-backend.envsh`, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-24
 
 Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
 
@@ -124,12 +124,14 @@ The compose file works with Docker and with rootless Podman (`podman-compose`). 
 
 ## Routing
 
-Both profiles forward `/api/<path>` to the backend at `/<path>`, removing the `/api` prefix. For example:
+Both profiles replace the public `/api` prefix with the internal path of the backend. At startup, nginx reads `SERVER_PORT` and `SERVER_BASE_PATH` from Compose. The backend health check uses the same settings. After a change to these settings, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. The images can stay the same.
+
+With the default settings, the routes are as follows.
 
 - `https://yourdomain.ee/api/v2/scoring/history` reaches the backend at `/v2/scoring/history`
 - `/api/health` reaches the backend's `/health`
 
-Every other path serves the web app.
+With `SERVER_PORT=9110` and `SERVER_BASE_PATH=/arbitaja`, the public address stays `/api/health`. The production proxy sends this request to `http://backend:9110/arbitaja/health`. The development proxy uses `backend-dev` and keeps `/swagger` and `/api-docs` public. Both proxies set the cookie path to `/` for the browser.
 
 ## Health check
 

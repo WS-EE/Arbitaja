@@ -1,6 +1,6 @@
 # Running a scoring agent
 
-Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `internal/builtin`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml`, the `agent` service of `app/docker-compose.yaml` · Checked against code: 2026-12-16
+Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `internal/builtin`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml`, the `agent` service of `app/docker-compose.yaml` · Checked against code: 2026-12-24
 
 The scoring agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja. It is one static binary (Linux, Windows, macOS) with no runtime to install, or a small Docker image. Usually it runs in the competition network, not next to Arbitaja. Where the checks test what the Arbitaja server itself reaches, the Compose stack can run one for every competition instead: see [Server Built-in Agent](#server-built-in-agent). What it sends and receives is in [app/scoring-agents.md](../app/scoring-agents.md).
 
@@ -76,7 +76,7 @@ Nothing from the configuration is ever sent to Arbitaja.
 
 Under `accept-new`, whoever answers at a target's address the first time is trusted from then on. Read the learned file after the first round and compare it with the real keys, or use `strict` with keys collected by `ssh-keyscan` beforehand when competitors could reach other teams' addresses before the agent's first round. `off` lets any machine answering at a target's address pass its checks; the agent warns about it at start.
 
-Hashed names, patterns and `[host]:port` work as in OpenSSH; `@cert-authority` lines are ignored.
+The agent ignores blank lines, comments that start with `#` and `@cert-authority` lines. A file with only comments works like an empty file. Hashed names, patterns and `[host]:port` work as in OpenSSH.
 
 When competitors' networks overlap (every team's machine is `10.0.0.10` behind its own jump host), each target has a different key under the same address. Those lines carry the jump host in front, separated by `/`; `accept-new` writes them so, and by hand they look like this:
 
@@ -121,9 +121,11 @@ With the bare binary, run it as an unprivileged user under systemd or a similar 
 ## What it does
 
 - Polls the assignment every 30 seconds (an unchanged one costs a `304`).
-- Runs rounds from the competition's start until agent scoring is closed, by Arbitaja's clock, also after the end time. Before the start and after closing it only polls. When Arbitaja refuses the key (disabled agent, revoked key, removed role), it stops rounds and keeps polling.
+- Starts rounds at the competition start time by Arbitaja's clock. Rounds continue after the end time until an organiser closes agent scoring.
+- Skips queued scripts when a poll reports closure or Arbitaja refuses the key. Scripts in progress can finish. Arbitaja refuses outcomes that arrive while scoring is closed. The agent continues to poll and resumes checks when scoring is open and the key is valid.
 - Runs each check for each competitor, at most `concurrency` at a time, then waits the round interval.
 - Reports outcomes in batches as runs finish, and keeps them (up to 10000) while Arbitaja can't be reached.
+- Reports up to 4096 bytes each for stdout and stderr. The [match rules](../app/scoring-agents.md#match-rules) give the limits for large outputs.
 - A failed SSH connection or login reports `error`, which changes no score; a script past its timeout reports `fail`.
 - Each run opens its own SSH connections. Keep `concurrency` under the jump hosts' `MaxStartups` (OpenSSH starts refusing at 10 unauthenticated connections).
 
@@ -145,7 +147,7 @@ The backend then gives every competition that isn't archived or deleted the buil
 ### What people do in the browser
 
 - **Admins** (`MANAGE_BUILTIN_AGENT`), on **Admin → System → Built-in agent**: see whether it runs (the most recent poll and its version), set host key checking (`accept-new`, `strict` or `off`), the server's default login and default jump login, and the competitions allowed to use those default logins (none by default: whoever sets up checks in an allowed competition can point the default key at any address the server reaches).
-- **Organisers** (`MANAGE_SCORING_AGENTS`), on the competition's **Agents** tab: make it the default agent or a competitor's agent (it runs nothing until then), and set the competition's logins on its **SSH logins** card: the competition's default login and default jump login, one per target host, host key checking (`accept-new`, `strict` or the server's), and the known host keys. See [running-a-competition.md](../admin/running-a-competition.md#the-server-built-in-agent).
+- **Organisers** with `MANAGE_SCORING_AGENTS` can select **Make default** on the competition's **Agents** tab or assign the agent to a competitor. A check can also name this agent directly. Use **SSH logins** to set the competition and host logins, jump logins, host key checking (`accept-new`, `strict` or the server's setting) and known host keys. See [running-a-competition.md](../admin/running-a-competition.md#the-server-built-in-agent).
 
 Logins merge from least to most specific: the server's default (only for allowed competitions) < the competition's default < the host's own. A private key (unencrypted OpenSSH or PEM, at most 16 KB, no passphrase) or a password is never shown again after saving: the page shows its fingerprint, when and by whom.
 

@@ -5,6 +5,7 @@
 package match
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"strings"
@@ -15,6 +16,38 @@ import (
 var Rules = []string{"exit_code", "exact", "contains", "wildcard", "regex"}
 
 var compiled sync.Map // pattern -> *regexp.Regexp
+
+// Search finds a literal across stdout writes without keeping the whole stream.
+type Search struct {
+	text  []byte
+	buf   []byte
+	found bool
+}
+
+func NewSearch(text string) *Search {
+	return &Search{text: []byte(text), found: text == ""}
+}
+
+// Observe waits for at least two lengths of text between searches so a long literal
+// and short writes do not cause repeated searches over the same bytes.
+func (s *Search) Observe(chunk []byte) {
+	if s.found {
+		return
+	}
+	s.buf = append(s.buf, chunk...)
+	if len(s.buf) < 2*len(s.text) {
+		return
+	}
+	s.found = bytes.Contains(s.buf, s.text)
+	// Only the last len(text)-1 bytes can start a match that ends in a later write.
+	n := len(s.text) - 1
+	copy(s.buf, s.buf[len(s.buf)-n:])
+	s.buf = s.buf[:n]
+}
+
+func (s *Search) Found() bool {
+	return s.found || bytes.Contains(s.buf, s.text)
+}
 
 // Passes reports whether a run passes. exact and wildcard compare the trimmed output; regex searches the
 // output without its final line breaks; contains searches it as it is. expected is the filled-in expected output, pattern the RE2 pattern

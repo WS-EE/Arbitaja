@@ -1,22 +1,25 @@
 # Users, roles and permissions
 
-Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `AgentAccountService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `0024-score-history-and-archiving.xml`, `0023-scoring-agents.xml`, `0030-agent-routing-and-competition-admin.xml`, `0042-built-in-agent.xml`, `AuditAction`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-16
+Audience: admins; developers adding endpoints · Describes: `pam/core/domain/enums/PermissionCode.java`, `CheckAccessService`, the `@Requires*Permission` annotations on the `*ControllerV2` classes, `PermissionPersistenceAdapter`, `AccessAdministrationRules`, `AuditTrail`, `ReviewAccessService`, `ApiKeyService`, `AgentAccountService`, `EffectivePermissions`, `ManageUserRolesService`, `GetUserService`, `CreateUserService`, `UpdateUserService`, `Passwords`, `userProfile.vue`, `GetSessionService`, `ManageRoleHierarchyService`, `SeparationOfDuties`, `ManageSodConstraintsService`, `SessionPermissions`, `db.changelog/migration/0005-*.xml`, `0024-score-history-and-archiving.xml`, `0023-scoring-agents.xml`, `0030-agent-routing-and-competition-admin.xml`, `0042-built-in-agent.xml`, `AuditAction`, `app/frontend/src/router/index.ts` · Checked against code: 2026-12-24
 
 Arbitaja uses role-based access control (RBAC) after the NIST model (ANSI/INCITS 359-2012). Spec `.ai/specs/0005.*` describes the whole model and the phases it is built in; this page describes what works today.
 
 ## Signups and users
 
 - **Signups.** Anyone can ask for an account on the signup page (`/login/2`): username, full name, email and password. The request waits under **Admin → People → Signup approvals**, where someone with `APPROVE_SIGNUPS` approves it (choosing the school) or declines it.
-- **Creating users directly.** Someone with `MANAGE_USERS` can create users under **Admin → People → Users**. A full name and an email are required, also for script accounts; saving a user later needs the email too.
+- **Direct account creation.** With `MANAGE_USERS`, you can create users under **Admin → People → Users** (`POST /v2/user/admin-create`). The separate `POST /v2/user/create` endpoint requires `APPROVE_SIGNUPS`. Supply a full name and an email address for each user, including script accounts.
 - **The `user` role.** Every new user gets the `user` role automatically.
 - **Usernames are unique.** A name is taken when a user **or a pending signup** has it: signing up, creating a user, approving a signup (under its own or a new name), renaming a user and registering a scoring agent all refuse it with 409 `User with username already exists: <name>`, so a pending signup can't be blocked by a user created with its name meanwhile. Names are case-sensitive. A username may contain only the letters A-Z and a-z, digits, `.`, `_` and `-`, on signup and when it is changed.
-- **Profiles and passwords.** Users can change their own profile and password; their own password always needs the current one, even for admins. Your own email can't change while it is the email of an unlinked competitor in a competition (409, see [Who counts as competing](#roles-in-one-competition)); the other fields still save. Every email change is in the audit log. Changing someone else's profile, username, login or password, or deleting them, needs `MANAGE_USERS` **and** every permission that user holds ([no takeover](#rules-for-administrators), `.ai/decisions/0040.*`). A new password needs at least 8 characters. Resetting someone's password, renaming them or turning off their login ends their open sessions; renaming yourself keeps yours.
+- **Passwords.** Use at least 8 characters when you sign up, create an account, change a password or reset a password. Existing passwords still work. To change your own password, enter your current password first. This also applies to admins.
+- **Profiles.** You can change your own profile. The profile shows your current school. With `VIEW_SCHOOLS`, you can select a school from the list. Without this permission, the page does not request the list. When you save other changes, the school stays the same.
+- **Email.** If your email matches an unlinked competitor, you cannot change it yourself (HTTP 409). See [Who counts as competing](#roles-in-one-competition). The audit log records each email change.
+- **Account administration.** To change another user's profile, username, login or password, you need `MANAGE_USERS` and all their permissions. This rule also applies to account deletion. See [Rules for administrators](#rules-for-administrators) and `.ai/decisions/0040.*`. If you reset another user's password, rename them or disable their login, the server ends their sessions. If you rename yourself, your session stays open.
 - **Script accounts.** Someone with `MANAGE_USERS` can turn off **Can log in with a password** on a user's page (`login_enabled`). The user then can't log in, but their API keys keep working. Use this for accounts that only record scores from scripts: give them the `scorer` role and an API key ([../app/add_history.md](../app/add_history.md)). Users who can't log in don't count for the [lock-out rule](#rules-for-administrators). Registering a scoring agent creates such an account for it (an `@agents.invalid` email, the `scorer` role in its competition); it is removed with the agent ([../app/scoring-agents.md](../app/scoring-agents.md)).
-- **Seeded accounts.** On first start the database gets the admin account, from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Dev and test databases (`APP_ENVIRONMENT`) also get two sample accounts:
+- **Initial accounts.** On first startup, the server creates an administrator from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. A later change to these settings does not rename the administrator or reset the password. Development and test databases also have two sample accounts.
   - a sample competitor, from `COMPETITOR_USERNAME` and `COMPETITOR_PASSWORD` (default `competitor` / `123`)
   - `noRolesTestUser` / `123`
 
-  A production server set up before these became dev-only still has them, with their login turned off; see [../security.md](../security.md).
+  A new production installation has no sample accounts. On an upgrade, the migration disables password login for sample accounts only if the database received sample data. See [Security](../security.md).
 
 ## How permissions work
 
@@ -84,7 +87,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 
 - **Inheritance applies in the scope of the assignment.** A `judge` in competition 12 is a `scorer` in competition 12 only. A competition assignment still gives only scopable permissions, inherited ones included.
 - **Seeded hierarchy:** `admin` inherits `organiser` and `user`; `organiser` inherits `user`; `judge` inherits `scorer` and `user`. `admin` also keeps every key itself, so changing or deleting `organiser` never weakens it. `scorer` may be assigned globally or in one competition.
-- **Refused changes:** a role inheriting itself (400); a pair that would close a cycle, or that is already implied through another role (409); a junior with permissions you don't hold yourself (403, the escalation rule); and removing a junior so that nobody can assign and manage roles any more (409, the lock-out rule). The database refuses cycles and implied pairs too.
+- The server rejects a link from a role to itself (HTTP 400). It rejects a cycle or a link that already exists through another role (HTTP 409). A junior role cannot give you permissions that you lack (HTTP 403). You cannot remove a junior role if nobody could then assign and manage roles (HTTP 409). The database also rejects cycles and links that already exist through another role.
 - A role that another role inherits can't be deleted (409): remove it from their **Inherits** first.
 - Every change is recorded in the audit log (`ROLE_INHERITANCE_ADDED`, `ROLE_INHERITANCE_REMOVED`).
 
@@ -100,7 +103,7 @@ A role can **inherit** other roles (its *juniors*): users with the role get the 
 | `MANAGE_USERS` | manage `user` | create users directly, edit or delete any user, change their passwords | no | admin |
 | `ASSIGN_ROLES` | assign `role` | give users roles and take them away (**Admin → People → Users → Edit**), within the [rules for administrators](#rules-for-administrators) | no | admin |
 | `VIEW_SIGNUPS` | view `signup` | list pending signups | no | admin |
-| `APPROVE_SIGNUPS` | approve `signup` | approve or decline signups | no | admin |
+| `APPROVE_SIGNUPS` | approve `signup` | approve or decline signups, create a user with `POST /v2/user/create` | no | admin |
 | `VIEW_ROLES` | view `role` | list and view roles and their permissions (`GET /v2/roles/{id}/permissions`) | no | admin |
 | `MANAGE_ROLES` | manage `role` | create, edit and delete roles and set their permissions | no | admin |
 | `VIEW_PERMISSIONS` | view `permission` | list and view permissions | no | admin |
@@ -166,7 +169,7 @@ A **separation-of-duties set** is a named group of roles with a limit (cardinali
 - **Static** sets limit what a user **holds**: an assignment, or a new inheritance, that would give someone *n* roles of the set (inherited roles count) is refused with 409 naming the set. A static set that existing users already break can't be created or changed (409, listing them).
 - **Dynamic** sets limit what a user has **switched on**: they may hold the roles, but each is off until they turn it on under **Roles** in the top bar (`PUT /v2/user/me/session/active-roles`), and turning on the *n*th is refused (409). The choice lasts for the login session. Every role outside a dynamic set is always on, and a role assigned or removed takes effect on the next request. API keys use every role their user holds.
 - Sets count **per scope**: roles in different competitions don't add up, but a global role counts in every competition.
-- A dynamic set can't hold a role and one it inherits (400): switching on the senior would switch on both.
+- A dynamic set cannot contain two roles if one inherits the other, directly or through other roles. The server checks this rule when you edit a set and when you edit the hierarchy. If two admins make these changes at the same time, the server finishes one change before it checks the other. If a change breaks the rule, the server returns HTTP 400. The rejected change has no effect on the hierarchy, sets or assignments.
 - The cardinality must be at most the number of roles in the set (400). A role in a set can't be deleted (409).
 - Creating, changing and deleting sets is in the audit log.
 

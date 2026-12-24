@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmCompetitionDeletion } from '@/composables/confirmCompetitionDeletion'
 import { confirm } from '@/composables/useConfirm'
 import { formatDateTime } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
@@ -34,10 +35,6 @@ const restore = async (competition: DeletedCompetitionResponse) => {
 };
 
 const statusFilter = ref('');
-const deleteId = ref<number | undefined>();
-const deleteName = ref<string | undefined>();
-const deleteArchived = ref(false);
-
 const { items: competitions, search, page, pageSize, totalElements, totalPages, isLoading, error,
         sortField, sortDir, load, onSearchInput, goToPage, setSort } =
     usePagedList<CompetitionResponse>(
@@ -50,34 +47,18 @@ const onStatusChange = () => {
     load();
 };
 
-const setToDelete = async (competition: CompetitionResponse) => {
-    deleteId.value = competition.id;
-    deleteName.value = competition.name;
-    deleteArchived.value = !!competition.archived_at;
-    if (await confirm({ title: 'Delete the competition', message: deleteArchived.value
-        ? `Delete the archived competition "${competition.name}" (ID: ${competition.id}) with its scores? It is hidden at once and purged after the retention period; until then it can be restored from the Deleted tab.`
-        : `Delete "${competition.name}" (ID: ${competition.id}) for good? A competition with scores must be archived first.`, confirmLabel: 'Delete', variant: 'danger' })) {
-        await deleteCompetition();
-    } else {
-        deleteId.value = undefined; deleteName.value = undefined;
-    }
-};
-
-const deleteCompetition = async () => {
+const deleteCompetition = async (competition: CompetitionResponse) => {
+    const typed = await confirmCompetitionDeletion(competition);
+    if (typed === null) return;
     try {
-        if (deleteId.value === undefined) throw new Error('No competition selected');
-        const response = await apiClient.competitions.remove(deleteId.value);
-        ensureOk(response)
-        showAlert(response.data.message ?? 'Competition "' + deleteName.value + '" deleted.', 'success', 9000);
+        const response = await apiClient.competitions.remove(competition.id, typed);
+        ensureOk(response);
+        showAlert(response.data.message ?? 'Competition deleted.', 'success', 9000);
         await load();
     } catch (e) {
         showAlert('Could not delete competition.\n' + errorMessage(e), 'danger', 9000);
-    } finally {
-        deleteId.value = undefined;
-        deleteName.value = undefined;
     }
 };
-
 
 onMounted(() => load());
 </script>
@@ -186,7 +167,8 @@ onMounted(() => load());
                             <RouterLink v-if="userStore.hasPrivilege('ACCESS_COMPETITION_ADMIN', competition.id)"
                                         :to="'/competition-admin/' + competition.id" class="btn btn-outline-success btn-sm me-1">Edit</RouterLink>
                             <button
-                                @click.prevent="setToDelete(competition)"
+                                v-if="userStore.hasPrivilege('MANAGE_COMPETITIONS')"
+                                @click.prevent="deleteCompetition(competition)"
                                 type="button"
                                 class="btn btn-danger btn-sm"
                             >Delete</button>

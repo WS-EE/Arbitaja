@@ -60,9 +60,6 @@ public class UpdateUserService implements UpdateUserUseCase {
     private final DeletedDataRetention retention;
     private final Clock clock;
 
-    /** Spec 0016; checked when a password is set, not on existing ones. */
-    static final int MIN_PASSWORD_LENGTH = 8;
-
     @Override
     @Transactional
     public User updateUserProfile(@NonNull UpdateUserCommand command) {
@@ -176,7 +173,7 @@ public class UpdateUserService implements UpdateUserUseCase {
         } else {
             assertMayManage(actor, user, "reset the password of");
         }
-        assertStrongEnough(command.getNewPassword());
+        Passwords.checkNewPassword(command.getNewPassword());
 
         user.setSaltedPassword(passwordEncoder.encode(command.getNewPassword()));
         userRepository.save(user);
@@ -209,13 +206,6 @@ public class UpdateUserService implements UpdateUserUseCase {
 
     private boolean holdsManageUsers(CurrentActor.Actor actor) {
         return sessionPermissions.keysOf(actor.id(), null).contains(PermissionCode.MANAGE_USERS.name());
-    }
-
-    static void assertStrongEnough(String password) {
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException(
-                "The new password must be at least " + MIN_PASSWORD_LENGTH + " characters long");
-        }
     }
 
     @Override

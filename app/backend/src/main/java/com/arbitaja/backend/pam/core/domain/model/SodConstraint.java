@@ -1,6 +1,7 @@
 package com.arbitaja.backend.pam.core.domain.model;
 
 import com.arbitaja.backend.pam.core.domain.enums.SodKind;
+import com.arbitaja.backend.pam.core.domain.exception.SodException;
 
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +17,20 @@ public record SodConstraint(Integer id, String name, SodKind kind, int cardinali
 
     public Set<Integer> roleIds() {
         return roles.stream().map(RoleRef::id).collect(Collectors.toSet());
+    }
+
+    /** A dynamic set cannot contain two roles if one inherits the other. */
+    public void assertNoInheritance(Set<Integer> seniors, Set<Integer> juniors) {
+        for (RoleRef senior : roles) {
+            if (!seniors.contains(senior.id())) {
+                continue;
+            }
+            for (RoleRef junior : roles) {
+                if (juniors.contains(junior.id()) && !senior.id().equals(junior.id())) {
+                    throw SodException.seniorAndJuniorInDynamicSet(senior.name(), junior.name());
+                }
+            }
+        }
     }
 
     /** The members among {@code roleIds}, when there are {@code cardinality} or more of them; else empty. */

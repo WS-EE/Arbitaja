@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
+import { MIN_PASSWORD_LENGTH } from '@/utils/password'
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { apiClient, SignupRequest, ensureOk } from '@/services/api';
@@ -40,7 +41,9 @@ const submit = async () => {
             <div class="mb-3 row">
                 <label class="col-sm-3 col-form-label">Password</label>
                 <div class="col-sm-9">
-                    <input v-model="form.password" type="password" class="form-control" required placeholder="password" />
+                    <input v-model="form.password" type="password" class="form-control" required
+                           :minlength="MIN_PASSWORD_LENGTH" aria-describedby="passwordHelp" />
+                    <div class="form-text" id="passwordHelp">Use at least {{ MIN_PASSWORD_LENGTH }} characters.</div>
                 </div>
             </div>
             <div class="mb-3 row">

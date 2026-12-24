@@ -60,8 +60,8 @@ public class ScoringCriterionPersistenceAdapter implements ScoringCriterionRepos
     }
 
     @Override
-    public Optional<RecordedScore> findHighestCurrentScore(@NonNull Integer criterionId) {
-        return scoringCriterionRepository.findHighestCurrentScore(criterionId).stream()
+    public Optional<RecordedScore> findHighestRecoverableScore(@NonNull Integer criterionId) {
+        return scoringCriterionRepository.findHighestRecoverableScore(criterionId).stream()
             .findFirst()
             .map(row -> new RecordedScore(NativeValues.decimal(row[0]), NativeValues.text(row[1])));
     }

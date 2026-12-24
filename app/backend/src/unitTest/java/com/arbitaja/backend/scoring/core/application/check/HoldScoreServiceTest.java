@@ -96,7 +96,9 @@ class HoldScoreServiceTest {
         when(setup.findCheckOfCriterion(3, 9)).thenReturn(Optional.of(check));
         when(history.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(holds.holdIfNotHeld(eq(3), eq(7), eq(9), eq(20), any()))
-            .thenReturn(ScoreHold.builder().id(11).heldByUsername("judge1").heldAt(NOW).build());
+            .thenReturn(true);
+        when(holds.findOpen(3, 7, 9)).thenReturn(Optional.of(
+            ScoreHold.builder().id(11).heldByUsername("judge1").heldAt(NOW).build()));
     }
 
     @Test
@@ -185,6 +187,7 @@ class HoldScoreServiceTest {
 
     @Test
     void releaseWithoutAHoldIsNotFoundAndWhilePublishedIsAConflict() {
+        when(holds.findOpen(3, 7, 9)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> service.release(3, 7, 9, "judge1"));
         competition.setPublishScores(true);
         assertThrows(StateConflictException.class, () -> service.release(3, 7, 9, "judge1"));

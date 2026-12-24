@@ -255,7 +255,8 @@ export const apiClient = {
     update: (id: number, payload: CompetitionUpsertRequest): Promise<ApiResponse<CompetitionResponse>> => unwrap(api.put(`/v2/competition/${id}`, payload)),
     // Spec 0027: how many recorded scores new times would leave outside, asked before saving them.
     scoresOutside: (id: number, startTime: string, endTime: string): Promise<ApiResponse<ScoresOutsideTimesResponse>> => unwrap(api.get(`/v2/competition/${id}/scores-outside?start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`)),
-    remove: (id: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/competition/${id}`)),
+    remove: (id: number, competitionName: string): Promise<ApiResponse<GeneralMessageResponse>> =>
+      unwrap(api.delete(`/v2/competition/${id}${withFilters({}, { competition_name: competitionName })}`)),
     addCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.post(`/v2/competition/${competitionId}/competitors/${competitorId}`)),
     removeCompetitor: (competitionId: number, competitorId: number): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.delete(`/v2/competition/${competitionId}/competitors/${competitorId}`)),
     overwriteCompetitors: (competitionId: number, payload: CompetitionCompetitorsUpdateRequest): Promise<ApiResponse<GeneralMessageResponse>> => unwrap(api.put(`/v2/competition/${competitionId}/competitors`, payload)),
@@ -317,8 +318,8 @@ export const apiClient = {
         unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}/${scoreId}${withFilters({}, { reason })}`)),
       summary: (competitionId: number, filter: HistoryFilter = {}): Promise<ApiResponse<HistorySummaryResponse>> =>
         unwrap(api.get(`/v2/scoring/history/competition/${competitionId}/summary${withFilters({}, filter)}`)),
-      deleteMatching: (competitionId: number, filter: HistoryFilter, expectedCount: number, reason?: string): Promise<ApiResponse<DeletedScoresResponse>> =>
-        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}${withFilters({}, { ...filter, expected_count: expectedCount, reason })}`)),
+      deleteMatching: (competitionId: number, filter: HistoryFilter, expectedCount: number, competitionName: string, reason?: string): Promise<ApiResponse<DeletedScoresResponse>> =>
+        unwrap(api.delete(`/v2/scoring/history/competition/${competitionId}${withFilters({}, { ...filter, expected_count: expectedCount, competition_name: competitionName, reason })}`)),
       restore: (competitionId: number, ids: number[], reason?: string): Promise<ApiResponse<ScoringHistoryEntryResponse[]>> =>
         unwrap(api.post(`/v2/scoring/history/competition/${competitionId}/restore`, { ids, reason })),
       /** Needs VIEW_SCORING_HISTORY and VIEW_SCORING_CHECKS in the competition. */

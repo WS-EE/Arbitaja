@@ -190,7 +190,7 @@ public class BuiltinAgentMaintenance implements MaintainBuiltinAgentUseCase {
             return;
         }
         AgentAccountPort.Key renewed = transaction.execute(status -> accounts.renew(ref.competitionId(),
-            ref.competitionName(), ref.agentId(), ref.userId(), ref.endTime()));
+            ref.competitionName(), ref.agentId(), ref.userId(), ref.endTime(), expiry.isEmpty()));
         writeKey(ref.competitionId(), renewed.secret());
         log.info("Built-in agent: new key for competition {} ({})", ref.competitionId(),
             expiry.isEmpty() ? "the key file was missing or not active" : "the key expires soon");

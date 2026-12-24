@@ -50,6 +50,7 @@ public class CreateUserService implements CreateUserUseCase {
     @Transactional
     public SignupUser signupUser(@NonNull SignupCommand command) {
         log.info("Processing signup for username: {}", command.getUsername());
+        Passwords.checkNewPassword(command.getPassword());
         Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
 
         PersonalData personalData = newPersonalData(command.getFullName(), command.getEmail(),
@@ -120,6 +121,7 @@ public class CreateUserService implements CreateUserUseCase {
     @Override
     public User createUser(@NonNull SignupCommand command) {
         log.info("Creating user with username: {}", command.getUsername());
+        Passwords.checkNewPassword(command.getPassword());
         Usernames.assertFree(userRepository, signupUserRepository, command.getUsername(), null);
 
         PersonalData personalData = personalDataRepository.save(newPersonalData(command.getFullName(),

@@ -563,7 +563,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a competition
-         * @description Without scores it is removed at once. With scores it must be archived, needs DELETE_SCORING_RESULTS as well, and is only marked deleted until the purge.
+         * @description Without scores it is removed at once. With scores it must be archived, needs DELETE_SCORING_RESULTS and the exact competition_name. It stays available for restoration until the purge.
          */
         delete: operations["deleteCompetition"];
         options?: never;
@@ -773,7 +773,7 @@ export interface paths {
         post: operations["addScore"];
         /**
          * Delete all scores matching the filters
-         * @description Deletes every row that counts and matches the filters, with their chains. 409 if the number of matching rows isn't expected_count.
+         * @description Supply the exact competition_name and expected_count. HTTP 409 if the name or the number of matching rows has changed.
          */
         delete: operations["deleteMatching"];
         options?: never;
@@ -5245,7 +5245,9 @@ export interface operations {
     };
     deleteCompetition: {
         parameters: {
-            query?: never;
+            query?: {
+                competition_name?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -5649,6 +5651,7 @@ export interface operations {
         parameters: {
             query: {
                 expected_count: number;
+                competition_name: string;
                 competitor_id?: number;
                 criteria_id?: number;
                 from?: string;

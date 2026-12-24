@@ -36,13 +36,15 @@ func TestEnvWithoutTargetHostKeepsAnEmptyTarget(t *testing.T) {
 
 func TestSplitArgs(t *testing.T) {
 	cases := map[string][]string{
-		"":                          nil,
-		"a b  c":                    {"a", "b", "c"},
-		`--url 'http://x/?a=1&b=2'`: {"--url", "http://x/?a=1&b=2"},
-		`"two words" x`:             {"two words", "x"},
-		`"say \"hi\"" a\ b`:         {`say "hi"`, "a b"},
-		`'$HOME' "$HOME"`:           {"$HOME", "$HOME"},
-		`''`:                        {""},
+		"":                                       nil,
+		"a b  c":                                 {"a", "b", "c"},
+		`--url 'http://x/?a=1&b=2'`:              {"--url", "http://x/?a=1&b=2"},
+		`"two words" x`:                          {"two words", "x"},
+		`"C:\Program Files\Example" "D:\qa\new"`: {`C:\Program Files\Example`, `D:\qa\new`},
+		`"path\\" "say \"hi\""`:                  {`path\`, `say "hi"`},
+		`"say \"hi\"" a\ b`:                      {`say "hi"`, "a b"},
+		`'$HOME' "$HOME"`:                        {"$HOME", "$HOME"},
+		`''`:                                     {""},
 	}
 	for in, want := range cases {
 		got, err := SplitArgs(in)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
+import { MIN_PASSWORD_LENGTH } from '@/utils/password'
 // Import required vue modules
 import { computed, ref } from 'vue';
 import { useUserStore } from '@/stores/userStore'
@@ -26,7 +27,6 @@ const props = defineProps({
 // (the backend decides whether you may, spec 0016).
 const store = useUserStore()
 const isOwnAccount = computed(() => store.id === props.userId)
-const MIN_PASSWORD_LENGTH = 8
 
 // Set empty variable for password reset
 const curPassword = ref<string>('')

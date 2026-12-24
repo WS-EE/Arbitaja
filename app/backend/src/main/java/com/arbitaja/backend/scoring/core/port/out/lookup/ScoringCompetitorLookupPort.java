@@ -13,6 +13,8 @@ public interface ScoringCompetitorLookupPort {
 
     Optional<ScoringCompetitor> findById(@NonNull Integer competitorId);
 
+    Optional<ScoringCompetitor> findInCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId);
+
     List<ScoringCompetitor> findByCompetitionId(@NonNull Integer competitionId);
 
     boolean isCompetitorInCompetition(@NonNull Integer competitionId, @NonNull Integer competitorId);

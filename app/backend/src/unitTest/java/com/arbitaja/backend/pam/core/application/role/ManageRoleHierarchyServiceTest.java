@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -78,7 +79,10 @@ class ManageRoleHierarchyServiceTest {
 
         var result = service.setJuniors(10, List.of(11));
 
-        verify(hierarchyRepository).add(10, 11);
+        var edits = inOrder(hierarchyRepository);
+        edits.verify(hierarchyRepository).lockForEdit();
+        edits.verify(hierarchyRepository).findJuniors(10);
+        edits.verify(hierarchyRepository).add(10, 11);
         ArgumentCaptor<AuditEvent.AuditEventBuilder> event = ArgumentCaptor.forClass(AuditEvent.AuditEventBuilder.class);
         verify(auditTrail).record(event.capture());
         assertEquals(AuditAction.ROLE_INHERITANCE_ADDED, event.getValue().build().getAction());

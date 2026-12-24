@@ -105,7 +105,7 @@ class ManageScoringHistoryServiceTest {
         InOrder order = inOrder(scoreLocks, historyRepository, holds);
         order.verify(scoreLocks).lock(COMPETITION, 3, 5);
         order.verify(historyRepository).saveCorrection(any());
-        order.verify(holds).holdIfChecked(COMPETITION, 3, 5, 42, NOW);
+        order.verify(holds).holdIfChecked(any(ScoringCompetition.class), any(ScoringHistoryEntry.class), eq(NOW));
         verify(audit).record(eq(ScoringAuditAction.SCORE_CORRECTED), eq(COMPETITION), anyMap());
     }
 
@@ -149,7 +149,7 @@ class ManageScoringHistoryServiceTest {
             assertThrows(StateConflictException.class, () -> service.correct(COMPETITION, SCORE, 7.0, null, "judge"));
             assertThrows(StateConflictException.class, () -> service.deleteOne(COMPETITION, SCORE, null, "admin"));
             assertThrows(StateConflictException.class,
-                () -> service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, null, "admin"));
+                () -> service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, "Noor meister", null, "admin"));
             assertThrows(StateConflictException.class, () -> service.restore(COMPETITION, List.of(SCORE), null, "admin"));
         }
         verifyNoInteractions(archive, audit);
@@ -173,7 +173,7 @@ class ManageScoringHistoryServiceTest {
         when(archive.lockMatchingRows(eq(COMPETITION), any())).thenReturn(List.of(1, 2, 3));
 
         StateConflictException refused = assertThrows(StateConflictException.class,
-            () -> service.deleteMatching(COMPETITION, asked, 2, null, "admin"));
+            () -> service.deleteMatching(COMPETITION, asked, 2, "Noor meister", null, "admin"));
 
         assertEquals(true, refused.getMessage().contains("3"));
         verify(archive).lockMatchingRows(COMPETITION, new HistoryFilter(3, null, null, null, false, false, null));
@@ -189,7 +189,7 @@ class ManageScoringHistoryServiceTest {
         when(archive.moveChainsToArchive(eq(List.of(1, 2)), any(), eq(1), eq(NOW)))
             .thenReturn(List.of(row(COMPETITION), row(COMPETITION)));
 
-        var deleted = service.deleteMatching(COMPETITION, HistoryFilter.none(), 2, null, "admin");
+        var deleted = service.deleteMatching(COMPETITION, HistoryFilter.none(), 2, "Noor meister", null, "admin");
 
         assertEquals(2, deleted.matched());
         verify(archive).recordBatch(eq(deleted.batchId()), eq(COMPETITION), eq(ManageScoringHistoryService.DELETED),
@@ -214,7 +214,7 @@ class ManageScoringHistoryServiceTest {
         when(userLookup.findUserId("admin")).thenReturn(Optional.of(1));
         when(archive.moveChainsToArchive(eq(List.of(1)), any(), eq(1), eq(NOW))).thenReturn(List.of(row(COMPETITION)));
 
-        service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, "  test run by mistake ", "admin");
+        service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, "Noor meister", "  test run by mistake ", "admin");
 
         verify(archive).recordBatch(any(), eq(COMPETITION), eq(ManageScoringHistoryService.DELETED), anyMap(),
             eq("test run by mistake"), eq(1), eq(NOW), any());
