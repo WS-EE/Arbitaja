@@ -1,5 +1,5 @@
 # Built with the JDK image and the Maven wrapper, like dev (decisions/0034).
-FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk AS build
+FROM docker.io/library/eclipse-temurin:27.0.1.1_4-jdk AS build
 WORKDIR /app
 COPY ./mvnw ./pom.xml /app/
 COPY ./.mvn /app/.mvn
@@ -7,7 +7,7 @@ COPY ./src /app/src
 # package stops before failsafe: since failsafe 3.6, -DskipTests no longer skips the integration tests
 RUN ./mvnw -B clean package -DskipTests
 
-FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jre-alpine
+FROM docker.io/library/eclipse-temurin:27.0.1.1_4-jre-alpine
 # Runs unprivileged (spec 0037), like the agent's image. The backend writes only to /tmp and the built-in agent's folders; logs go to standard output.
 # The built-in agent's folders (spec 0042) belong to it, mode 0700, so their volumes do too on first use.
 RUN addgroup -S -g 10001 arbitaja && adduser -S -D -H -u 10001 -G arbitaja arbitaja \
