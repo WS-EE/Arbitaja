@@ -8,7 +8,7 @@ curl, Ansible and test scripts depend on this API contract. Changes to the reque
 
 Send JSON to `POST /api/v2/scoring/history` with a [personal API key](#getting-an-api-key). Arbitaja records the score for the key owner. The request does not create or change a browser session. A login cookie cannot replace the key.
 
-The owner needs `RECORD_SCORING_RESULTS` in the competition, for example through global `scorer` or competition `judge`. Competitors cannot score their own competition.
+The owner must have `RECORD_SCORING_RESULTS` in the competition, for example through global `scorer` or competition `judge`. Competitors cannot score their own competition.
 
 | Required input | Value |
 | :--- | :--- |
@@ -29,7 +29,7 @@ Each request adds a history entry. Only the **latest** score for each competitor
 
 Use the status code in scripts. The JSON error body `{"error": "...", "message": "..."}` includes a `message` for people.
 
-Between the competition and criterion checks below, the server checks the archive status and then publication. Both can cause HTTP 409. If publication finishes first, the server rejects the pending score. Check publication before you retry.
+Between the competition and criterion checks below, the server checks the archive status and then publication. Each can cause HTTP 409. If publication finishes first, the server rejects the pending score. Check publication before you retry.
 
 ```mermaid
 ---
@@ -111,7 +111,7 @@ graph TB
 | `400 Bad Request` | Missing or `null` field | `<field>: must not be null` for each, for example `competition_id: must not be null; points: must not be null` |
 
 - **Criteria.** The server accepts only linked criteria. If you remove a link, history stays intact. The chart and table exclude those scores until you restore the link.
-- **Time.** The server clock sets the limits, including both start and end. Earlier or later submissions get `400 Competition is not active`. Scripts cannot add scores retroactively. Publication blocks scores (`409`) until an authorized editor turns off **Publish Scores**.
+- **Time.** The start and end times on the server clock are inclusive. Earlier or later submissions get `400 Competition is not active`. Scripts cannot add scores retroactively. Publication blocks scores (`409`) until an authorized editor turns off **Publish Scores**.
 - **Automatic checks.** A personal score [holds the criterion](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md) for that competitor. Agent outcomes cannot change it until a judge selects [**Release to agent**](../judge/recording-points.md#automatic-checks). The request and response stay the same.
 
 ## Examples
@@ -158,14 +158,14 @@ Keep the key outside the playbook. Store `arbitaja_api_key` in Ansible Vault or 
 
 Name the key for its use, for example `Ansible network checks`. If necessary, limit the key to one competition. Other competitions then return `403`. **Copy the key immediately.** Arbitaja shows it once and stores its hash and display prefix (`arb_…`).
 
-[Default limits](../operations/configuration.md#optional-backend-settings) allow 90 days per key, with a maximum of 365. The profile shows “expires soon” 14 days before expiry. Each account can have 10 active personal and agent keys combined. At the limit (HTTP 409), revoke an unused key or wait for expiry.
+Check the [key lifetime, expiry warning and account limit](../operations/configuration.md#api-key-limits). The profile shows “expires soon” before expiry. Active personal and agent keys count together. At the limit (HTTP 409), revoke an unused key or wait for expiry.
 
 To rotate without interruption, make sure the account permits another key. Create the replacement. Switch the script to it. Revoke the previous key.
 
 A personal key works only here. It cannot log in. If a key could have leaked, revoke it immediately on your profile or as administrator under **Admin → Access → API keys**. Expiry, revocation, user deletion or loss of `RECORD_SCORING_RESULTS` stops access immediately.
 
-At startup, the server warns about the previous shared `API_KEY` and ignores it.
+If `API_KEY` is set, the server logs a warning at startup and ignores the shared key.
 
 ## Removed endpoint
 
-The server no longer accepts query or form parameters at `POST /api/v1/competition/criteria/history/add?competition_id=...`. Switch scripts to the JSON request above.
+The server no longer has the endpoint `POST /api/v1/competition/criteria/history/add?competition_id=...`. Switch scripts from query or form parameters to the JSON request above.

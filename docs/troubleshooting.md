@@ -24,9 +24,9 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 | `Invalid username or password` | 401 | Incorrect credentials or disabled password login. | Examine the credentials. After initial startup, changing `ADMIN_PASSWORD` in `.env` has no effect. Production excludes sample logins (`competitor` and `noRolesTestUser`). Use an [API key for scripts](admin/users-roles-permissions.md#signups-and-users). |
 | `User with username already exists: <name>` | 409 | An account or pending signup reserves this username during signup, creation, approval and renaming. | Select another name or approve or decline the pending signup first. |
 | `User '<username>' is the account of scoring agent '<name>' in competition '<competition>'. …` | 409 | **Users** blocks agent account deletion and renaming. | Delete or rename the agent under **Agents** on the competition admin page. |
-| `You can't reset the password of '<name>': they have permissions you don't hold (…)`, also with `change` or `delete` | 403 | Account changes require all the user's global permissions. | Ask an [administrator](admin/users-roles-permissions.md#rules-for-administrators) who holds them. |
+| `You can't reset the password of '<name>': they have permissions you don't hold (…)`, also with `change` or `delete` | 403 | Changes to another account require `MANAGE_USERS` and all the user's global permissions. | Ask an [administrator](admin/users-roles-permissions.md#rules-for-administrators) who holds them. |
 | `The new password must be at least 8 characters long` | 400 | Signup, account creation, changes and resets require at least 8 characters. | Select a longer password. |
-| `Old password is incorrect` | 400 | Even admins need their current password. | Enter your current password or ask another admin for a reset. |
+| `Old password is incorrect` | 400 | You must supply your current password, also as an admin. | Enter your current password or ask another admin for a reset. |
 | `Your session was ended. Log in again.` | 401 | An admin reset your password, renamed your account or disabled password login. | Log in again with valid credentials. The app returns to your previous page. |
 | `Couldn't load your permissions, so most actions are hidden. …` | — | Login succeeded but `GET /v2/user/me/session` failed. The app hides actions that require permissions. | Reload the page. If the problem continues, check the backend log. |
 | `Your email is the email of competitor '<name>' in '<competition>'. …` | 409 | An unlinked competitor shares your email. The conflict of interest prevents you from changing it. Other fields can still change. | Ask an authorized admin to link you (`MANAGE_COMPETITORS` and `ASSIGN_ROLES`) or change your email (`MANAGE_USERS`). |
@@ -40,11 +40,11 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 | `A scoring agent account can use only agent keys.` | 409 | Attempt to enable login, reset a password or create a personal key for an agent. | Use **Agents** to manage the account. For direct scoring, use a separate user with scoring permission. |
 | `This API key is limited to competition <id>` | 403 | The key applies to another competition. | Use a key for this competition or an unrestricted key. |
 | `Missing permission RECORD_SCORING_RESULTS in competition <id>` | 403 | The key owner lacks scoring permission. | Ask an admin for `scorer` or `judge`. |
-| `You need permission RECORD_SCORING_RESULTS to create API keys…` | 403 | Only scorers can create keys. Judges can score only where they judge and never where they compete. | Limit the key to your competition or ask an admin for `scorer`. |
+| `You need permission RECORD_SCORING_RESULTS to create API keys…` | 403 | Personal key creation requires scoring permission. Judges can score only where they judge. They cannot score where they compete. | Limit the key to your competition or ask an admin for `scorer`. |
 | `User '<name>' can't record scores, so a key would do nothing …` | 409 | An admin requested a key for a user without `RECORD_SCORING_RESULTS`. | Give the user `scorer` first. |
-| `User '<name>' already has <n> active API keys …` | 409 | Creation or renewal exceeds `API_KEY_MAX_ACTIVE_PER_USER` (default 10). | Revoke an unused key. |
+| `User '<name>' already has <n> active API keys …` | 409 | Creation or renewal exceeds [`API_KEY_MAX_ACTIVE_PER_USER`](operations/configuration.md#api-key-limits). | Revoke an unused key. |
 | `A key can be valid for at most <n> days …`, `The expiry date must be in the future`, `Give the key a name …` | 400 | Invalid key name or expiration date. | Supply a name or select a future date within `API_KEY_MAX_LIFETIME_DAYS`. |
-| `You can't revoke a key of '<user>': it gives permissions you don't hold yourself (…)` | 403 | Revocation requires all the owner's permissions in the key's scope. | Ask the owner or someone with those permissions to revoke the key. |
+| `You can't revoke a key of '<user>': it gives permissions you don't hold yourself (…)` | 403 | To revoke another user's key, you must have `MANAGE_API_KEYS` and all their permissions in the key's scope. | Ask the owner or an authorized administrator to revoke the key. |
 | `This path takes a personal API key, not an agent key` (or the reverse) | 401 | Agent key on the personal score endpoint or personal key on the agent API. | Use the [correct key type](app/scoring-agents.md#agent-keys). |
 
 ## Roles and permissions
@@ -55,10 +55,10 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 | `A role named '<name>' already exists` | 409 | Duplicate role name. | Select another name. |
 | `You can't assign role '<name>': it gives permissions you don't hold yourself (…)`, or `You can't grant these permissions to role '<name>' …` | 403 | You lack the listed permissions. | Ask an [administrator](admin/users-roles-permissions.md#rules-for-administrators) who holds them. |
 | `You can't give yourself roles` | 403 | You can remove your own roles but cannot assign new ones to yourself. | Ask another user with assignment permission. |
-| `You can't remove role '<name>' from '<user>': it gives permissions you don't hold yourself (…)` | 403 | Like assignment, removal requires all permissions the role grants. The request changed nothing. | Keep the assignment or ask an [administrator](admin/users-roles-permissions.md#rules-for-administrators) with those permissions. |
-| `This change would leave no user who can both assign roles and manage roles …` | 409 | One user must retain both `ASSIGN_ROLES` and `MANAGE_ROLES`. | Give both to another user. Retry the change. |
+| `You can't remove role '<name>' from '<user>': it gives permissions you don't hold yourself (…)` | 403 | To add or remove another user's assignment, you must have all permissions it grants in that scope. The request changed nothing. | Keep the assignment or ask an [administrator](admin/users-roles-permissions.md#rules-for-administrators) with those permissions. |
+| `This change would leave no user who can both assign roles and manage roles …` | 409 | At least one user with password login must retain both `ASSIGN_ROLES` and `MANAGE_ROLES`. | Give both to another user. Retry the change. |
 | `Role '<name>' can only be assigned globally, not in one competition` / `… can only be assigned in a competition: choose one` | 400 | The role's **Assigned** setting excludes this scope. | Select the other scope or change **Assigned**. |
-| `Role '<name>' can only be assigned in a competition, so it can't hold permissions that work only globally: …` | 400 | A competition role permits only scopable permissions. | Remove the listed permissions or permit global assignment. |
+| `Role '<name>' can only be assigned in a competition, so it can't hold permissions that work only globally: …` | 400 | Only scopable permissions can apply to a competition-only role. | Remove the listed permissions or permit global assignment. |
 | `Role '<name>' can't change its scope: …` | 409 | Assignments or permissions conflict with **Assigned**. | Remove the listed assignments or permissions first. |
 | `Role '<name>' can't inherit itself` | 400 | The role appears under its own **Inherits**. | Clear the selection. |
 | `Role '<a>' can't inherit '<b>': '<b>' already inherits '<a>', so this would create a cycle` | 409 | The link would cause an inheritance cycle. | Remove the reverse link or select another role. |
@@ -80,7 +80,7 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 | Message or symptom | HTTP | Cause | Action |
 | :--- | :--- | :--- | :--- |
 | `User '<username>' competes in '<competition>', so they can't hold a role in that competition` | 409 | Competitors cannot judge or organize their competition. | Select another person. |
-| `The competition was saved, but the organiser role wasn't given.` | Varies | The competition and role assignment use separate requests. | Examine the warning and [contact permissions](admin/running-a-competition.md#4-the-competition). Select **Make this person the organiser** on the saved competition. Select **Save**. |
+| `The competition was saved, but the organiser role wasn't given.` | Varies | The competition and role assignment use separate requests. | Examine the warning. Check the [contact and your permissions](admin/running-a-competition.md#4-the-competition). Select **Make this person the organiser** on the saved competition. Select **Save**. |
 | 403 for scoring or **Criteria** in only one competition | 403 | Your role (such as `judge`) applies elsewhere or you compete here. | If eligible, ask an admin for the [competition role](admin/users-roles-permissions.md#roles-in-one-competition). |
 | `Scores are not published yet`, or no per-criterion table | 403 | `publish_scores` is off. | Wait for publication or ask an [admin](admin/running-a-competition.md#6-what-people-see-and-when). |
 | The score chart stops updating | — | The competition reached `score_showtime`. | No action necessary. Admins still see updates. |
@@ -102,7 +102,7 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 | `Competitor '…' is already linked to user '…'. Unlink it first.` | 409 | Another user already has this link. | Unlink the competitor. Link the correct user. |
 | `Competitor '…' isn't linked to a user.` | 409 | The competitor has no link to remove. | No action necessary. |
 | `User '…' is the account of scoring agent '…' in '…': a competitor can't be linked to an agent` | 403 | A link to an agent account would prevent the agent from scoring. | Link the competitor to their personal account. |
-| `You can't link a competitor to user '…': you need ASSIGN_ROLES` | 403 | The link affects user permissions. | Ask an authorized user with `ASSIGN_ROLES`. |
+| `You can't link a competitor to user '…': you need ASSIGN_ROLES` | 403 | The link prevents [access to scoring in that competition](admin/users-roles-permissions.md#conflict-of-interest). | Ask an authorized user with `ASSIGN_ROLES`. |
 | `User not found with id: …` | 404 | The selected user does not exist. | Select the user again. |
 
 ## Request errors
@@ -143,7 +143,7 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 | A check reports `error` with `the agent runs as root: set local_user` | — | `local` checks cannot run as root. | Set `local_user` or run the agent as an unprivileged user, as in the standalone Docker image. |
 | `target_host_id: is required for ssh checks` | 400 | `ssh` requires a target. Only `local` permits an empty target. | Select a target host or use `local`. |
 | Rejected outcome `Check <id> runs on another agent for competitor <id>` | — | The named agent, competition default or competitor assignment sends this check elsewhere. | Examine the agent in **Checks setup** and competitor selections under **Agents**. The previous agent drops the check at its next poll. |
-| **Checks setup** shows `No default agent.` | — | One or more competitors need a default agent. | Select an agent for the check or use **Make default** under **Agents**. For competitor routing, you can assign one agent to each competitor. |
+| **Checks setup** shows `No default agent.` | — | One or more competitors have no agent for this check. | Select an agent for the check or use **Make default** under **Agents**. For competitor routing, you can assign one agent to each competitor. |
 | **Checks setup** shows `Can't fill: …` and skips a competitor | — | A host or expected output uses a missing variable. | Supply it under **Competitor variables**. |
 | `Agent scoring of competition '<name>' is closed. Reopen it before changing checked scores.` | 409 | **Set points** and **Release** require open agent scoring. | Reopen scoring under **Agents** or record the score in **Score history** when permitted. |
 | `agent_id: is required when agent_mode is agent`, `agent_id: only with agent_mode agent` | 400 | Agent and mode are incompatible. | Select a named agent only in [`agent` mode](app/scoring-agents.md). |
@@ -158,7 +158,7 @@ The API returns `{"error": "...", "message": "..."}`. The app shows `message` at
 
 | Message or symptom | HTTP | Cause | Action |
 | :--- | :--- | :--- | :--- |
-| `APPLICATION FAILED TO START` … `Unsafe setting BUILTIN_AGENT_DIR: the backend can't write to …` | — | With `BUILTIN_AGENT_ENABLED=true`, the backend user needs writable agent volumes. | Use the [Compose volumes](operations/deployment.md#server-built-in-agent) or set `BUILTIN_AGENT_ENABLED=false`. |
+| `APPLICATION FAILED TO START` … `Unsafe setting BUILTIN_AGENT_DIR: the backend can't write to …` | — | With `BUILTIN_AGENT_ENABLED=true`, the backend user must have write access to the agent's `keys/` and `config/` directories. | Use the [Compose volumes](operations/deployment.md#server-built-in-agent) or set `BUILTIN_AGENT_ENABLED=false`. |
 | `The Server Built-in Agent isn't turned on on this server.` | 404 | With `BUILTIN_AGENT_ENABLED` off, the app hides **Admin → System → Built-in agent** and **SSH logins**. | [Enable the agent](operations/scoring-agent.md#server-built-in-agent). |
 | `Competition <id> has no Server Built-in Agent.` | 404 | Archived or deleted competition, or pending setup after activation (up to 5 minutes). | Unarchive the competition or wait a few minutes. |
 | `The Server Built-in Agent can't be renamed`, `… manages its key itself`, `… has no allowed addresses …`, `… can't be deleted: disable it instead` | 409 | The server manages this agent. | Disable it to stop it in this competition. |

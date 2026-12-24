@@ -16,7 +16,7 @@ The **public display name type** controls the name on competition and results pa
 
 ### Links to users
 
-Competitors and users have separate records. You can link a competitor to a user at any time, including a judge, scorer or admin ([decision 0035](../../.ai/decisions/0035.accepted.competitors-link-to-users-explicitly.md)). The [conflict of interest](users-roles-permissions.md#roles-in-one-competition) prevents the user from recording scores or seeing unpublished results there. The form excludes agent accounts (`agent-…`). A link would prevent the agent from scoring.
+Competitors and users have separate records. You can link a competitor to a user at any time, including a judge, scorer or admin ([decision 0035](../../.ai/decisions/0035.accepted.competitors-link-to-users-explicitly.md)). The [conflict of interest](users-roles-permissions.md#roles-in-one-competition) prevents the user from recording scores or seeing unpublished results there. The form excludes agent accounts (`agent-…`). The server rejects links to them (403). A link would prevent the agent from scoring.
 
 **Link** and **Unlink** require `MANAGE_COMPETITORS`, `ASSIGN_ROLES` and all the user's global permissions. With `VIEW_USERS`, **Possible user** shows matches by email or full name. Before you select **Link**, check the preview of differences and affected competitions.
 
@@ -31,7 +31,7 @@ Create criteria under **Admin → Competitions → Criteria**. Several competiti
 
 - **Name** and **description** appear in results.
 - **Total points** sets the maximum. Scores must be between zero and this maximum. The maximum must cover all scores that can count in any competition, including earlier scores and deleted scores until the purge. A correction excludes the score it replaces. HTTP 409 identifies the competition if a score exceeds the proposed maximum.
-- **Manual** permits only people to score. Delete any automatic check before you select this option.
+- **Manual** permits only people to score. If the criterion has an automatic check, delete it first.
 
 ## 4. The competition
 
@@ -41,7 +41,7 @@ Open **Admin → Competitions → All competitions → new**.
 | :--- | :--- |
 | Name | Identifies the competition on all pages. |
 | Start Time, End Time | Both are mandatory. The end must follow the start. The competition runs between these times, inclusive. **Add score** and personal keys work only during this period. |
-| Public Score Update Time (`score_showtime`) | Public updates stop at this time until publication. Admins continue to see updates. Select a time within the competition, usually shortly before the end to hide final results until the ceremony. An empty field (form or API) or the end time permits updates through the end. |
+| Public Score Update Time (`score_showtime`) | Public updates stop at this time until publication. Admins continue to see updates. The time must be within the competition. For example, select a time shortly before the end to hide final results until the ceremony. An empty field (form or API) or the end time permits updates through the end. |
 | Publish Scores (`publish_scores`) | Removes the public cutoff and gives authorized users [criterion results](#6-what-people-see-and-when). Publish after the ceremony. Early publication stops new scores from people and agents immediately until you clear this option ([decision 0041](../../.ai/decisions/0041.accepted.published-scores-refuse-every-new-score.md)). |
 | Organizer | Contact only. Selection requires `VIEW_USERS` and grants no permissions. |
 
@@ -55,11 +55,11 @@ A contact change, **Discard** or loss of a required permission clears the checkb
 
 ### Time changes
 
-The server checks times on every save, including API requests from organizers. Invalid times return [HTTP `400`](../troubleshooting.md#competition-times-and-results). Older competitions with invalid times work until the next save.
+The server checks times on each save, including API requests from organizers. Invalid times return [HTTP `400`](../troubleshooting.md#competition-times-and-results). Older competitions with invalid times work until the next save.
 
 Before a start or end time change, the form requests the count of scores outside the proposed times. The count excludes deleted and replaced rows. Each correction chain counts once. If applicable, the form shows the count, earliest score before the start and latest score after the end. Select **Save anyway** to confirm. **Cancel** keeps the form open.
 
-These scores never block a valid time change. They keep their times and the **Outside competition time** badge identifies them.
+These scores do not block a valid time change. They keep their times and the **Outside competition time** badge identifies them.
 
 - Earlier scores still count. The chart starts at the new start time, so lines can start above zero without a visible score.
 - Later scores stop counting in the chart, totals and criterion results. They count again if you extend the end time. With checks, [agent scoring](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md) can extend the cutoff until closure.
@@ -140,7 +140,7 @@ Open **Checks setup** (`MANAGE_SCORING_CHECKS`).
 
 | Agent option | Selection |
 | :--- | :--- |
-| **Competitor's default agent** (initial setting) | The competitor's agent, otherwise the competition default. Use for separate competitor networks. |
+| **Competitor's default agent** (initial setting) | The competitor's agent if set. If absent, the competition default. Use for separate competitor networks. |
 | **Competition's default agent** | One central agent for all competitors. |
 | Named agent | Always the specified agent. |
 
@@ -188,7 +188,7 @@ Variable names after `ARB_VAR_` use uppercase. Placeholders such as `{{team}}` a
 #### Windows targets
 
 - `cmd` receives each argument in double quotes. Thus `--port=8080` and `a,b` each stay one argument. Use `%~1` to remove quotes. `%1` keeps them.
-- Arguments permit letters, digits and `_ . : / = , @ + -` only. Double quotes and line breaks in values cause `error`.
+- For `cmd`, use only letters, digits and `_ . : / = , @ + -` in arguments. Other characters in arguments cause `error`. Values with double quotes or line breaks also cause `error`.
 - `cmd` reads scripts and values in the OEM code page (for example 437 or 850). Unsupported characters such as `✓` and typographic quotes change. Use `powershell` for other text.
 - Windows output uses that code page too. Compare ASCII text. Expected `ä` or `õ` does not match `Write-Output` there.
 - Windows omits empty variables. Check with `if (-not $env:ARB_VAR_TEAM)` or `if not defined ARB_VAR_TEAM`.
@@ -315,7 +315,7 @@ graph TB
 
 An **Archived** competition remains visible. Archiving locks times, name, publication, competitors, criterion links, scores, checks and agents. You can still review and change role assignments. **Unarchive** requires `UNARCHIVE_COMPETITIONS` (admins).
 
-If archiving finishes before an edit or criterion link, the server rejects the change (409). Reload the competition. Keys for archived or deleted competitions cannot work there but remain on file.
+If archiving finishes before an edit or criterion link, the server rejects the change (409). Reload the competition. Archiving or deletion blocks competition keys there without revoking them.
 
 **Delete** appears on **Details** and **All competitions**. Enter the competition name on either page.
 

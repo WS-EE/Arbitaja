@@ -10,7 +10,7 @@ Arbitaja records your user ID with each score. Enter the full score for a compet
 | :--- | :--- |
 | **Score history → Add score** on the competition page | You must have `RECORD_SCORING_RESULTS` in this competition (role `judge`). Select a competitor and a linked criterion. Enter the points. |
 | [Personal API key](../app/add_history.md) with a script or `curl` | Create a key under **API keys** on your profile. Use the global `scorer` role or the competition's `judge` role. Judges must limit keys to their competition. The organizer can arrange a separate script account and key for checks. |
-| [Scoring agent](#automatic-checks) | The criterion needs an automatic check. At the active key limit, manual [agent key renewal](../security.md#the-api-keys) returns HTTP 409. |
+| [Scoring agent](#automatic-checks) | The criterion must have an automatic check. At the active key limit, manual [agent key renewal](../security.md#the-api-keys) returns HTTP 409. |
 
 **Add score** and personal keys work from start to end, inclusive. [Automatic checks](#automatic-checks) can continue later. Points cannot exceed the criterion maximum. Publication stops all score changes.
 
@@ -24,7 +24,7 @@ Filter by competitor, criterion or time. Use **Show replaced** or **Show deleted
 
 | Action | Result or requirement |
 | :--- | :--- |
-| **Correct** | Judges and admins need `EDIT_SCORING_HISTORY`. The new row keeps the original time and chart position. The previous row stays under **Show replaced**. A second correction of the same row returns `This score was corrected meanwhile. Reload and try again.` |
+| **Correct** | Judges and admins must have `EDIT_SCORING_HISTORY`. The new row keeps the original time and chart position. The previous row stays under **Show replaced**. A second correction of the same row returns `This score was corrected meanwhile. Reload and try again.` |
 | **Delete** | Deletes one score with its corrections. Requires `DELETE_SCORING_RESULTS`. |
 | **Delete all matching** | Deletes all scores in the summary. Requires `DELETE_SCORING_RESULTS`. Enter the current competition name. If the filter changes, reopen the summary. |
 | **Restore** | Available under **Show deleted** until the purge. The server rejects a deletion or restoration that could cause a score above the maximum. |
@@ -44,11 +44,11 @@ An agent checks each competitor in rounds. A pass gives full points. A failure g
 
 ### Set or release a hold
 
-The two actions require `RECORD_SCORING_RESULTS`. They work from the start until the organizer closes agent scoring, even after the end time. Published scores and archived competitions prevent the two actions (HTTP 409).
+For each action, you must have `RECORD_SCORING_RESULTS`. They work from the start until the organizer closes agent scoring, even after the end time. Published scores and archived competitions prevent the two actions (HTTP 409).
 
 1. Open a run. The field shows the current score.
 2. Enter the points, including partial points if applicable.
-3. Select **Set points**. The score keeps the run output. The cell identifies who holds the criterion for this competitor. Later runs cannot change the score.
+3. Select **Set points**. The score keeps the run output. The cell identifies who holds the criterion for this competitor. Arbitaja stores later runs without changing the score during the hold.
 4. To end the hold, select **Release to agent**. If the latest points differ, Arbitaja records them immediately with the run output.
 
 **Add score**, personal keys and corrections also start a hold on a checked criterion ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)).

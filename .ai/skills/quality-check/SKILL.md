@@ -1,35 +1,30 @@
 ---
 name: quality-check
-description: "Pre-completion checks: simplifier, security-check, code-review and the AGENTS.md checks. Use when finishing work or when the user says quality-check."
+description: Check changed files before completion or on request. Include simplification, security and review.
 ---
 
-# Quality check (finish-work orchestrator)
+# Quality check
 
-Use the checks in `AGENTS.md` ("Checks before finishing"). Discover any remaining checks from the project's
-documentation and configuration.
+Inspect `git status --short` and the applicable diff, including new files. Check the requested PR against its base. If nothing substantive changed, stop. Check repository instructions and configuration for additional checks.
 
-Use this when wrapping **Agent** work that changed code or configuration. If nothing substantive changed, skip invented cleanup and answer normally.
+## Documentation only
 
-## Orchestrator (run in order)
+Use these steps for text alone. Also run the full review for code, configuration, executable examples, security changes or API contract changes. Honor explicit requests for individual skills.
 
-1. Check whether this turn changed code, configuration or documentation (`git status --short`). If nothing changed, don't invent cleanup work; continue to the final response. For a docs-only change, steps 2–4 still apply: simplify wording, check for secrets, and review the text against the code.
+1. Simplify the wording. Compare the result with the original. Preserve requirements, exceptions, risks, examples, identifiers and history.
+2. Check for secrets, unsafe instructions and detailed exploit steps. Compare private `app/.env` values in a script only. Do not print them. Example defaults are public.
+3. Review each file against the applicable rules, decisions, spec and code. Check facts, links, commands, dates, status and task lists. For history, preserve the original context.
+4. Apply the common checks below.
 
-2. If files changed, run the **code-simplifier** skill on the touched files to simplify and deslop the implementation while preserving exact behavior.
+## Full review
 
-3. Run the **security-check** skill on the changed files to investigate security problems, permission gaps, data exposure, and abuse paths.
+1. Run `code-simplifier` on changed files. Preserve behavior.
+2. Run `security-check` for permission gaps, data exposure and abuse.
+3. Run `code-review` against project rules and best practices.
 
-4. Run a full **code-review** skill pass on the changed files against project rules and best practices.
+## Common checks
 
-5. Apply clear security-check and code-review findings for correctness, security, standards, and maintainability. Ask before broad refactors, behavior changes, API contract changes, auth model changes, or ambiguous tradeoffs.
-
-6. Run the checks from the `AGENTS.md` table that match what changed:
-   - backend: `./mvnw test`, or `./mvnw verify`
-   - frontend: `npm run build`
-   - Markdown: markdownlint
-   - diagrams: render them with mermaid-cli
-
-   Review editor diagnostics if available. Fix clear local issues introduced by the work, and report checks that couldn't run, for example the E2E tests without PostgreSQL.
-
-7. Confirm the docs are in step (`.ai/rules/documentation.md`): rules, `docs/` pages and their `Checked against code` dates, the spec's task list and status, and any decision record.
-
-8. Keep the final response concise: summarize simplification, security fixes, review fixes, validation, and any unresolved findings.
+1. Correct clear findings. Ask before broad refactors, behavior changes, API or authentication changes and ambiguous trade-offs.
+2. Check all affected rules, pages, READMEs, specs and decisions against `.ai/rules/documentation.md`. Include `Checked against code` dates, tasks and status.
+3. Run the [applicable checks](../../../AGENTS.md#checks-before-finishing). Follow `markdown-standards` for Markdown and `mermaid-diagrams` for diagrams. Review available editor diagnostics. Correct local errors and repeat affected checks.
+4. Report simplifications, security and review fixes, results, unresolved issues and checks that could not run. Give the reason for each gap.

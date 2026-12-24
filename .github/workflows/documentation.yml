@@ -1,0 +1,32 @@
+name: Documentation checks
+
+on:
+  pull_request:
+    paths:
+      - AGENTS.md
+      - .ai/**
+      - docs/**
+      - app/**
+      - .github/dependabot.yml
+      - .github/workflows/agent-release.yml
+      - .github/workflows/documentation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check rule paths and section selection
+        run: python3 -B -m unittest discover -s .ai/tools
+      - name: Report token budgets
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/token-env"
+          "$RUNNER_TEMP/token-env/bin/pip" install -r .ai/tools/requirements.txt
+          "$RUNNER_TEMP/token-env/bin/python" .ai/tools/tokens.py | tee -a "$GITHUB_STEP_SUMMARY"

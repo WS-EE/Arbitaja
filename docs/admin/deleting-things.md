@@ -2,13 +2,13 @@
 
 Audience: admins and developers who change deletion rules · Describes: the `EntityInUseException` classes in `pam`, `competition` and `scoring` (`core/domain/exception/`), `ManageCompetitionService` (with `CompetitionRepositoryPort`'s role-assignment and API-key counts), `ManageSchoolService`, `ManageCompetitorService`, `ManageScoringCriterionService`, `CreateRoleService` (with `RoleHierarchyRepositoryPort.findSeniors` and `SodConstraintRepositoryPort.findNamesContainingRole`), `UpdateUserService`, `ManageScoringChecksService`, `ManageScoringAgentsService`, `ManageScoringHistoryService`, `BuiltinAgentService`, `PurgeDeletedDataService`, `common/web/DataIntegrityMessages` · Checked against code: 2026-12-24
 
-Arbitaja blocks deletions that would remove recorded scores or leave broken references. The app identifies the cause. The API returns `409 Conflict` with the same message.
+Arbitaja blocks deletions that would also delete scores or leave broken references. It deletes nothing. The app identifies the cause. The API returns `409 Conflict` with the same message.
 
 ```json
 {"error": "Domain error", "message": "School 'Tallinn Polytechnic' is used by 3 people (competitors, users or signups) and cannot be deleted. Move them to another school first."}
 ```
 
-Scores cannot be reconstructed. Use the [score and competition deletion procedures](#deleting-scores-and-competitions). **Deleted scores count until the purge.** Restoration requires the original competitor, criterion, competition and user who recorded the score. See `.ai/decisions/0024.*`, `.ai/decisions/0027.*` and `.ai/decisions/0010.*`.
+Scores cannot be reconstructed. Use the [score and competition deletion procedures](#deleting-scores-and-competitions). **Until the purge, all deletion checks treat deleted scores as recorded scores.** Restoration requires the original competitor, criterion, competition and user who recorded the score. See `.ai/decisions/0024.*`, `.ai/decisions/0027.*` and `.ai/decisions/0010.*`.
 
 ## What is refused, and what to do
 
@@ -67,7 +67,7 @@ On the competition admin page, **Competitors** and **Criteria** remove only link
 
 On **Score history**, `DELETE_SCORING_RESULTS` (admins by default) permits deletion of a score with its corrections or all matching scores (spec 0024). For all matches, enter the current competition name.
 
-The server checks publication after it locks the rows for deletion or restoration. If publication finishes first, the rows stay in place. HTTP 409 identifies the conflict.
+Published scores prevent deletion and restoration. The server checks publication again after it locks the rows. If publication finishes first, the rows stay in place. HTTP 409 identifies the conflict.
 
 - `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.`
 - `The filter now matches <n> scores, not <m>. Reload the summary and try again.` The count differs from the summary.

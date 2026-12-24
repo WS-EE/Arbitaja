@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `.github/dependabot.yml`, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-24
+Audience: developers · Describes: repository conventions, `.ai/tools/`, `.github/workflows/documentation.yml`, `.github/dependabot.yml`, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-24
 
 ## How the code is organised
 
@@ -56,6 +56,8 @@ See [AGENTS.md](../AGENTS.md) and `.ai/rules/` for area rules.
 
 Use the [Docker dev profile](operations/deployment.md#development). Open `http://localhost:3000/` for the app or `http://localhost:3000/swagger` for Swagger UI.
 
+Use `/api/...` in browser requests. [nginx](operations/deployment.md#routing) removes `/api` before the backend routes `/v2/...`, `/login-user`, `/logout` and `/health`.
+
 ## Tests and checks
 
 **Use a disposable, migrated PostgreSQL database for end-to-end tests.** Tests create their own data and roll it back. Purge tests commit and remove their data. They also remove **all** deleted competitions past the retention period.
@@ -103,7 +105,7 @@ node --test tests/competitionAdmin.mjs
 
 ## Updating dependencies
 
-Each Monday, Dependabot examines Maven, npm, Go modules, GitHub Actions and Docker images. It groups minor and patch updates per ecosystem in PRs to `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for `main`.
+Each Monday, Dependabot examines Maven, npm, Go modules, GitHub Actions, Docker images and the Python documentation tools. It groups minor and patch updates per ecosystem in PRs to `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for `main`.
 
 Before a merge, compare each version with decisions 0021 and 0034.
 
@@ -138,3 +140,20 @@ Claude Code uses `.claude/rules` and `.claude/skills` symlinks to `.ai/`. On Win
 ## Documentation
 
 Update documentation with the code. Put application behavior and operation in [docs/](README.md#writing-a-page). Update the `Checked against code` date. Keep development rules in `.ai/rules/` and reasons in `.ai/decisions/`.
+
+### Find a section
+
+For a lookup, run `python3 .ai/tools/section.py docs/troubleshooting.md` from the repository root. This lists the headings. Add a heading in quotes, for example `python3 .ai/tools/section.py docs/troubleshooting.md "API keys"`. The result includes the page header and all subsections. Check related sections for conditions and exceptions. Before any change, read the [required pages, rules, specs and decisions](../.ai/rules/documentation.md#before-a-change) in full.
+
+### Token report
+
+The [documentation workflow](../.github/workflows/documentation.yml) checks paths and section selection on documentation PRs. The job summary shows file sizes in `o200k_base` tokens. Actual context depends on the task. The budgets are advisory. Preserve required text above the limit.
+
+| Scope | Tokens |
+| :--- | ---: |
+| `AGENTS.md` and `documentation.md` together | 1,500 |
+| Each area rule | 3,000 |
+| Each decision, including superseded decisions | 750 |
+| Documentation checks (`quality-check` and `markdown-standards` together) | 1,500 |
+
+Run `python3 -B -m unittest discover -s .ai/tools` for the checks. For the report, use a Python 3.9 or later virtual environment. Run `python3 -m pip install -r .ai/tools/requirements.txt`. Run `python3 .ai/tools/tokens.py`. The first run downloads the encoding. The tool counts text locally.

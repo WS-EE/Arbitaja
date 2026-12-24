@@ -124,7 +124,7 @@ For earlier removal, decrease `DELETED_DATA_RETENTION_DAYS`. Restart the backend
 | Credential | Procedure |
 | :--- | :--- |
 | User or administrator password | Use the profile page or **Admin → People → Users** with `MANAGE_USERS`. `ADMIN_PASSWORD` in `.env` applies only at first start. |
-| [Personal API key](../app/add_history.md) | Keys expire after 90 days by default. For continuous service, create a replacement on the profile or script account page under **Admin → People → Users**. Switch the script to it. Revoke the previous key. Revoke a leaked key immediately. **Admin → Access → API keys** lists all keys. |
+| [Personal API key](../app/add_history.md) | Check the [key lifetime](configuration.md#api-key-limits). Before expiry, create a replacement on your profile or the script account page under **Admin → People → Users**. Switch the script to it. Revoke the previous key. Revoke a leaked key immediately. **Admin → Access → API keys** lists all keys. |
 | [Scoring agent key](scoring-agent.md) | Open **Admin → Competitions → All competitions → Edit → Agents → New key** (`MANAGE_SCORING_AGENTS`). Update the agent configuration. Restart the agent. First use disables the previous key. Default expiry is 7 days after competition end. The backend renews the Server Built-in Agent key. |
 | `APP_REMEMBER_ME_KEY` | Set at least 32 random characters in `.env` (`openssl rand -base64 48`). Restart the backend. Existing “remember me” cookies expire. Users must log in again. |
 | `POSTGRES_PASSWORD` | The database reads this only at creation. First change the database password (`docker exec -it postgresql psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`). Update `.env`. Restart the backend. |

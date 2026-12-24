@@ -1,6 +1,6 @@
 # Specs: what to build next
 
-Before work starts, use `_template.md` for each change. Agree on the acceptance criteria with the user.
+Before work starts, copy `_template.md` to one file per feature or change. Agree on the acceptance criteria with the user.
 
 ## File names carry the status
 
@@ -46,7 +46,7 @@ For each status change, rename the file with `git mv`. Keep the number and short
 | 0003 | Move agent documentation to `.ai/` and adapt skills | done |
 | 0004 | reCAPTCHA on login and signup (issue #3) | dropped |
 | 0005 | Full role-based access control (RBAC, issue #7) | done |
-| 0006 | API DTOs in Swagger (issue #18) | done |
+| 0006 | Only API DTOs in Swagger (issue #18) | done |
 | 0007 | Admins create users and admins (issue #23) | done |
 | 0008 | Full-screen competition chart or table (issue #26) | done |
 | 0009 | Automatic dashboard refresh and floating-point totals (issue #27) | done |
@@ -80,7 +80,7 @@ For each status change, rename the file with `git mv`. Keep the number and short
 | 0037 | Stricter production images and agent configuration | done |
 | 0038 | Access limits for email changes, role removal and key revocation | done |
 | 0039 | No human scores after publication | done |
-| 0040 | Simultaneous agent batches preserve human scores | done |
+| 0040 | Agent batches cannot replace human scores at the same time | done |
 | 0041 | Unknown rows must not prevent competition deletion or purge | done |
 | 0042 | Browser setup of a built-in scoring agent for all competitions | done |
 | 0043 | Decision validation | done |

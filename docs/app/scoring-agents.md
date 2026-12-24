@@ -52,11 +52,11 @@ graph TB
     class Server,Network group
 ```
 
-A standalone agent connects out from the competition network to Arbitaja's `/api/` over HTTPS and to targets over SSH. [The backend never connects to that network](../../.ai/decisions/0025.accepted.outbound-only-scoring-agent.md). Only the [Server Built-in Agent](#the-server-built-in-agent) runs beside Arbitaja with [SSH credentials from the browser](../../.ai/decisions/0037.accepted.server-built-in-agent-holds-credentials-from-the-browser.md).
+A standalone agent connects out from the competition network to Arbitaja's `/api/` over HTTPS and to targets over SSH. [The backend does not connect to that network](../../.ai/decisions/0025.accepted.outbound-only-scoring-agent.md). Only the [Server Built-in Agent](#the-server-built-in-agent) runs beside Arbitaja with [SSH credentials from the browser](../../.ai/decisions/0037.accepted.server-built-in-agent-holds-credentials-from-the-browser.md).
 
 ## Agent keys
 
-Register the agent under **Agents** on `/competition-admin/<id>`. This requires only `MANAGE_SCORING_AGENTS` in the competition. An organizer can register agents without `RECORD_SCORING_RESULTS`. Copy the key immediately. Arbitaja shows it once.
+Register the agent under **Agents** on `/competition-admin/<id>`. Only `MANAGE_SCORING_AGENTS` is necessary in the competition. An organizer can register agents without `RECORD_SCORING_RESULTS`. Copy the key immediately. Arbitaja shows it once.
 
 - Send `X-API-KEY` with each request. [Agent keys](../../.ai/decisions/0020.accepted.two-kinds-of-api-keys.md) work only on `/api/v2/scoring/agent/**`. Personal keys work only on `POST /api/v2/scoring/history`. The wrong key type or a session alone gives `401`.
 - Registration creates `agent-<competition id>-<agent name>` with `scorer` only in that competition. [Agent accounts](../security.md#the-api-keys) cannot use passwords or personal keys. A rename changes the account name and keeps the key. Role removal, agent deactivation or key revocation stops access immediately (`403` or `401`).
@@ -211,9 +211,9 @@ A `200` response gives one result per outcome in request order.
 | `held` | A judge holds this criterion for this competitor. The server saves only the run. |
 | `refused` | No run or score. Reasons include a check outside this competition, another assigned agent, a manual or unlinked criterion or an absent enrollment. Other reasons include a future start, an archive or closed agent scoring. |
 
-After a wait for a score, the server checks the assignment again, including both defaults. If another agent now runs the check, the server returns `refused`. After the server locks the assignment, a change waits for the report.
+After a wait for a score, the server checks the assignment again, including the competition and competitor defaults. If the check now belongs to a different agent, the server returns `refused`. After the server locks the assignment, a change waits for the report.
 
-A refusal affects only that outcome. **Checks** shows the latest run for each check and competitor. **Score history** retains each recorded score's `stdout`, `stderr`, `run_id` and `started_at` after later runs.
+A refusal affects only that outcome. The server keeps only the latest run for each check and competitor under **Checks**. **Score history** retains each recorded score's `stdout`, `stderr`, `run_id` and `started_at` after later runs.
 
 ## Errors
 
@@ -245,12 +245,12 @@ The competition and admin pages use a login session for these paths under `/api/
 
 - A check uses an `agent_mode` from [the assignment table](#get-the-assignment). Supply `agent_id` only for `agent`.
 - You can change `name`. If present, `competitor_ids` replaces the agent's competitor list.
-- `PUT agents/{id}/default` sets the competition default. For a competitor, send `{"agent_id": 3}` or use `null` for the default.
+- `PUT agents/{id}/default` sets the competition default. For a competitor, send `{"agent_id": 3}` or set `agent_id` to `null` for the competition default.
 - The audit log records changes and includes each script's SHA-256.
 
 ## The Server Built-in Agent
 
-When `BUILTIN_AGENT_ENABLED` is on, Compose runs the [Server Built-in Agent](../operations/scoring-agent.md#server-built-in-agent) beside Arbitaja (spec 0042). Each competition except archived or deleted ones gets this agent (`builtin: true` in `GET agents`, account `agent-<competition id>-builtin`). The backend manages its key for this API.
+Set `BUILTIN_AGENT_ENABLED` to `true` to add the [Server Built-in Agent](../operations/scoring-agent.md#server-built-in-agent) to each competition except archived or deleted competitions (spec 0042). Use the Compose `agent` profile to run it beside Arbitaja. `GET agents` shows `builtin: true`. The backend manages the key for `agent-<competition id>-builtin` on this API.
 
 - Only **Make default** selects this agent as [default](../../.ai/decisions/0038.accepted.built-in-agent-is-never-default-by-itself.md). Otherwise, the first manual registration sets the default. The built-in agent alone gives no automatic default. You cannot delete the default agent while other standalone agents exist.
 - `DELETE agents/{id}`, a new `name`, `POST agents/{id}/key` and nonempty `allowed_addresses` give `409`. Another agent cannot use the name `builtin` (`409`). Run settings, enabled status, `competitor_ids` and **Make default** work as usual.

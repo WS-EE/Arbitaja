@@ -11,7 +11,7 @@ On 2026-12-24, the diagram matched PostgreSQL 19 after Liquibase initialization.
 ## Reading notes
 
 - Quote the reserved word `user` as `"user"` in PostgreSQL.
-- Each school needs a name. The `created_at` timestamp in `signup_user` includes the time zone.
+- Each school must have a name. The `created_at` timestamp in `signup_user` includes the time zone.
 - A dash (`-`) indicates one-to-one. Each competition has at most one `builtin_agent_competition` row.
 - All foreign keys use `NO ACTION`. References prevent deletion. Arbitaja first [identifies the cause](../admin/deleting-things.md).
 - `scoring_history` is append-only. The latest unreplaced row (`replaces_id`) for each competitor and criterion gives the current score. Deleted rows stay in `scoring_history_deleted` until the [purge](../operations/maintenance.md#the-purge-of-deleted-data).

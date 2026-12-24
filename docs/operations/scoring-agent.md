@@ -11,7 +11,7 @@ A standalone agent usually runs in the competition network. For targets accessib
 1. Open **Admin → Competitions → All competitions → Edit** or **Checks → Set up checks and agents** on the competition page.
 2. Register an agent under **Agents** (`MANAGE_SCORING_AGENTS`). Copy the key immediately. Arbitaja shows it once.
 3. [Set up target hosts, scripts, checks and competitor variables](../admin/running-a-competition.md) there (`MANAGE_SCORING_CHECKS`).
-4. Select an agent host in the competition network. It must reach targets directly or through jump hosts. It also needs HTTPS access to Arbitaja, directly or through a web proxy.
+4. Select an agent host in the competition network. It must reach targets directly or through jump hosts. It must also have HTTPS access to Arbitaja, directly or through a web proxy.
 
 ## Download
 
@@ -79,7 +79,7 @@ The agent stops on these errors.
 | `ssh.hosts.<name>` | Overrides for the named Arbitaja target, including its `jump` login |
 | `allow_plain_http` | Permits `http://` for tests or the built-in agent on the Compose network. The key travels without encryption. |
 
-Prefer keys without passphrases. The agent cannot use keys with passphrases. It supplies passwords for password and keyboard-interactive authentication. Restrict read access to the agent key, SSH keys and password files to the agent user.
+Prefer SSH keys to passwords. The agent cannot use keys with passphrases. It supplies passwords for password and keyboard-interactive authentication. Give only the agent user read access to the agent key, SSH keys and password files.
 
 ### Host keys and jump hosts
 

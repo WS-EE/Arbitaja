@@ -1,4 +1,4 @@
-<!-- Use NNNN.status.short-name.md. Keep the status in the filename only. Use inactive/ for done and dropped specs (decisions/0022.*). -->
+<!-- Use NNNN.status.short-name.md. Use only draft, ready, in-progress, done or dropped in the filename. Do not repeat the status in the text. Use inactive/ for done and dropped specs (decisions/0022.*). -->
 # NNNN: Title
 
 Author: · Created: YYYY-MM-DD · Branch: · Done in:
@@ -24,7 +24,7 @@ What will users see? Include screens, API calls, permissions (`PermissionCode` k
 - Backend module (`pam`, `competition`, `scoring`), new use cases and ports, `/v2/...` endpoints and changes to `app.public-apis`
 - New Liquibase changesets and JPA entities in each module that maps the table. Do not edit an applied changeset.
 - Frontend routes, `apiClient` methods and `npm run generate:api`
-- Related decisions (`decisions/NNNN.*`), conflicts and user acceptance of risks
+- Related decisions (`decisions/NNNN.*`). List conflicts. For each conflict, did the user accept the risk?
 
 ## Acceptance criteria
 

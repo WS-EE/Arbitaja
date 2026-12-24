@@ -54,8 +54,8 @@ Arbitaja has no shared server key (`.ai/decisions/0020.*`). Each key acts as its
 
 - **Authentication.** For both [key paths](#how-requests-are-let-in), `SecurityConfig` selects a separate filter chain. `ApiKeyAuthenticationFilter` reads `X-API-KEY` for one request. A missing or incorrect key type gives HTTP 401 even with a login cookie. Other paths ignore this header. Key authentication creates no session and preserves any browser session ID. Password login changes the ID.
 - **Storage.** The server shows the full key once at creation. It stores the SHA-256 hash and first 12 characters for display.
-- **[Defaults](operations/configuration.md#optional-backend-settings).** Personal keys last 90 days, with a maximum of 365. You can restrict a key to one competition. Each account permits 10 active keys across both types. Revoked and expired keys do not count.
-- **Management.** Users with `RECORD_SCORING_RESULTS` can create personal keys. Users can revoke their own keys. Administrators with `MANAGE_API_KEYS` see all keys under **Admin → Access → API keys**. To create or revoke another user's key, they also need every owner permission in that scope (`403` otherwise, `.ai/decisions/0040.*`). The audit log records creation and revocation.
+- **[Lifetimes and limits](operations/configuration.md#api-key-limits).** You can restrict a personal key to one competition. Active personal and agent keys count together. Revoked and expired keys do not count.
+- **Management.** Users with `RECORD_SCORING_RESULTS` can create personal keys. Users can revoke their own keys. Administrators with `MANAGE_API_KEYS` see all keys under **Admin → Access → API keys**. To create or revoke another user's key, they must also have all owner permissions in that scope (`403` otherwise, `.ai/decisions/0040.*`). The audit log records creation and revocation.
 - **Access ends immediately** on expiry, revocation or loss of `RECORD_SCORING_RESULTS`. Deletion of a user removes the user's keys.
 
 Each registered agent uses a script account with `scorer` in one competition. Only agent keys work. Standalone registration requires `MANAGE_SCORING_AGENTS` in that competition. The backend creates the Server Built-in Agent account automatically.
@@ -66,7 +66,7 @@ Each registered agent uses a script account with `scorer` in one competition. On
 | Password reset, login activation or new personal key | HTTP 409 |
 | Request from a disabled agent or outside allowed addresses | HTTP 403 |
 
-Keep each agent key on its host. The key exposes assigned checks, scripts and expected output in one competition. Default expiry is 7 days after competition end.
+Keep each agent key on its host. The key exposes assigned checks, scripts and expected output in one competition. By default, it expires 7 days after competition end, subject to the maximum lifetime.
 
 - **Renewal.** Older keys work until expiry or first use of the new key. Each counts toward `API_KEY_MAX_ACTIVE_PER_USER`. At the limit, manual renewal gives HTTP 409. The built-in agent keeps its working key. The server retries at the next check.
 - **Built-in key recovery.** If the key file is missing or has no active key, the server creates a replacement. At the limit, it revokes only enough active agent keys for one replacement, oldest first, for that account and competition. The audit log records each revocation. A file read error delays recovery until the next check.
@@ -91,7 +91,7 @@ Agents initiate all connections (`.ai/decisions/0025.*`). The backend does not r
 
 ## CORS
 
-The backend permits requests with credentials from the origin of `VITE_APP_BASE_URL` and the Vite development origin `http://localhost:3000`. Production serves the frontend and `/api` from one origin, so the app needs CORS only for development.
+The backend permits requests with credentials from the origin of `VITE_APP_BASE_URL` and the Vite development origin `http://localhost:3000`. Production serves the frontend and `/api` from one origin, so CORS is necessary only for development.
 
 ## Keeping dependencies up to date
 

@@ -12,7 +12,7 @@ Arbitaja uses the NIST model for role-based access control (RBAC, ANSI/INCITS 35
 | Review requests | Under **Admin → People → Signup approvals**, select a school for approval or decline the request (`APPROVE_SIGNUPS`). |
 | Create an account directly | Use **Admin → People → Users** (`POST /v2/user/admin-create`, `MANAGE_USERS`). Separate endpoint `POST /v2/user/create` requires `APPROVE_SIGNUPS`. Supply a full name and email for each account, including scripts. |
 | Edit your profile | The profile shows your school. Only `VIEW_SCHOOLS` permits school selection. Without it, the page skips the school list and keeps the current school. |
-| Change your email | A match with an unlinked competitor can block changes (409). See [conflicts of interest](#conflict-of-interest). The audit log records each change. |
+| Change your email | A [conflict with an unlinked competitor](#conflict-of-interest) prevents you from changing your email (409). The audit log records each email change. |
 | Change another account | Follow the [admin rules](#rules-for-administrators). A password reset, username change or login deactivation ends that user's sessions. Your own username change keeps your session open. |
 
 New users receive `user` automatically. Usernames are case-sensitive and permit only A-Z, a-z, digits, `.`, `_` and `-`. Accounts and pending signups reserve names. Signup, creation, approval (original or changed name), renaming and agent registration reject duplicate names with HTTP 409. The message is `User with username already exists: <name>`.
@@ -38,7 +38,7 @@ New production installations have no sample accounts. On upgrade, the migration 
 
 A user has roles. Each role grants permissions. A permission specifies one operation on one object type, such as `view` on `user`. Its uppercase key follows `OPERATION_OBJECT` (`VIEW_USERS`). Code defines permissions. Only migrations create them. The app lists them read-only (`.ai/decisions/0011.*`).
 
-**CheckAccess** checks every required key in the request scope, globally or in [one competition](#roles-in-one-competition). Missing authentication returns 401. Missing permissions after login return 403. [Inherited permissions](#role-inheritance) count in the assignment scope. The `admin` role holds each key directly. No single key grants full access.
+Each permission check uses **CheckAccess**. It requires all endpoint keys in the request scope, globally or in [one competition](#roles-in-one-competition). Missing authentication returns 401. Missing permissions after login return 403. [Inherited permissions](#role-inheritance) count in the assignment scope. The default `admin` role holds each key directly. No single key grants full access.
 
 ```mermaid
 ---
@@ -90,14 +90,14 @@ Creation, deletion, criterion links, unarchiving, and listing or restoring delet
 
 ### Conflict of interest
 
-You compete if a competitor links to you or if an unlinked competitor has your email. The comparison ignores case and surrounding spaces. A shared email blocks access until the correct link or email resolves the conflict.
+Arbitaja checks each competitor in the competition. You compete there if a competitor links to your account or an unlinked competitor has your email. The comparison ignores case and surrounding spaces. A shared email blocks the permissions below until the correct link or email resolves the conflict.
 
 You cannot receive a role in that competition (409) or create a key for it. Even global roles lose these permissions there.
 
 - `RECORD_SCORING_RESULTS`, `VIEW_UNPUBLISHED_RESULTS`, `VIEW_SCORING_HISTORY`, `EDIT_SCORING_HISTORY`, `DELETE_SCORING_RESULTS`
 - `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS`, `MANAGE_SCORING_AGENTS`, `ACCESS_COMPETITION_ADMIN`
 
-You cannot change your email during a match with an unlinked competitor in a competition outside the deleted list (409). An authorized admin with `MANAGE_USERS` and all your global permissions can change it (`.ai/decisions/0039.*`).
+If your current email matches an unlinked competitor's email in a competition, you cannot change it yourself (409). Deleted competitions do not count. An admin with `MANAGE_USERS` and all your global permissions can change it (`.ai/decisions/0039.*`).
 
 [Competitor links](running-a-competition.md#links-to-users) change user permissions. Creation and removal require `MANAGE_COMPETITORS`, `ASSIGN_ROLES` and all the user's global permissions. The audit log records both. Edit the linked name, email and school in the user profile (`decisions/0035.*`).
 
@@ -118,9 +118,9 @@ Judges inherit permission to record points and see results only in their competi
 2. Select **Add**.
 3. Select **Save Roles**.
 
-Alternatively, select a contact with `VIEW_USERS` on the competition form. Select **Make this person the organiser** (`VIEW_ROLES` and a role named `organiser`). The contact field alone grants no permission.
+Alternatively, select a contact on the competition form. You must have `VIEW_USERS` to select the contact. Select **Make this person the organiser** (`VIEW_ROLES` and a role named `organiser`). The contact field alone grants no permission.
 
-Both methods require global `ASSIGN_ROLES`. The [admin rules](#rules-for-administrators) check escalation in the competition.
+For each method, you must have global `ASSIGN_ROLES`. The [admin rules](#rules-for-administrators) check escalation in the competition.
 
 ### Session permissions
 
@@ -132,7 +132,7 @@ Profile `permissions` (`GET /v2/user/auth` and `GET /v2/user/{id}`) include all 
 
 A senior role inherits permissions from its juniors and their juniors. Under **Inherits**, select junior roles (`PUT /v2/roles/{id}/juniors`, `MANAGE_ROLES`). The page marks permissions that come only from juniors as “inherited”.
 
-- Assignment scope limits inheritance. A `judge` in competition 12 inherits `scorer` only there. You can also assign `scorer` globally.
+- Assignment scope limits inheritance. A `judge` in competition 12 inherits `scorer` only there. You can assign `scorer` globally or in one competition.
 - In addition to the hierarchy above, `admin` inherits `organiser` and `user`. Its direct grants prevent permission loss if `organiser` changes or disappears.
 - The server rejects self-links (400), cycles and existing indirect links (409). The database also rejects cycles and redundant links.
 - A junior cannot grant permissions you lack (403). Removal must preserve a user who can assign and manage roles (409).
@@ -156,9 +156,9 @@ A senior role inherits permissions from its juniors and their juniors. Under **I
 | `MANAGE_ROLES` | manage `role` | Create, edit and delete roles. Set permissions. | no | admin |
 | `VIEW_PERMISSIONS` | view `permission` | List and view permissions. | no | admin |
 | `MANAGE_SOD_CONSTRAINTS` | manage `sod_constraint` | Create, change or delete sets under **Admin → Access → Separation of duties**. Viewing sets requires only `VIEW_ROLES`. | no | admin |
-| `MANAGE_API_KEYS` | manage `api_key` | Create and revoke other users' API keys under **Admin → People → Users**, subject to [admin rules](#rules-for-administrators). List all keys under **Admin → Access → API keys** (`GET /v2/api-keys`). You must have no permission to list or revoke your own keys. | no | admin |
+| `MANAGE_API_KEYS` | manage `api_key` | Create and revoke other users' API keys under **Admin → People → Users**, subject to [admin rules](#rules-for-administrators). List all keys under **Admin → Access → API keys** (`GET /v2/api-keys`). You can list or revoke your own keys without special permissions. | no | admin |
 | `VIEW_AUDIT_LOG` | view `audit_event` | Read **Admin → System → Audit log**. | no | admin |
-| `VIEW_COMPETITIONS` | view `competition` | Find competitions by name or competitor. Public lists and competition pages need no login. | yes | admin, user |
+| `VIEW_COMPETITIONS` | view `competition` | Find competitions by name or competitor. You can open public lists and competition pages without a login. | yes | admin, user |
 | `MANAGE_COMPETITIONS` | manage `competition` | Create or delete competitions globally. Edit competitions and manage competitor links within scope. | yes | admin, organiser |
 | `VIEW_COMPETITORS` | view `competitor` | List and view competitors. See full names and aliases in competition responses. Other viewers see only public display names. | no | admin |
 | `MANAGE_COMPETITORS` | manage `competitor` | Create, edit and delete competitors. | no | admin |
@@ -208,7 +208,7 @@ Migrations (`db.changelog/migration/0005-rbac-*.xml`) preserved each role’s ac
 
 Access to the admin panel requires `ACCESS_ADMIN_PANEL`.
 
-The global competition manager needs `ACCESS_COMPETITION_ADMIN` to open **Edit** and `VIEW_USERS` to select the organizer. Give this role only to people who may see all users and their role assignments.
+The global competition manager must have `ACCESS_COMPETITION_ADMIN` to open **Edit** and `VIEW_USERS` to select the organizer. Give this role only to people who may see all users and their role assignments.
 
 ## Separation of duties
 
@@ -248,16 +248,16 @@ See [deletion rules](deleting-things.md) and `.ai/decisions/0010.*`.
 
 NIST RBAC administrator rules apply to roles, grants and assignments.
 
-1. **No privilege escalation.** You must hold each permission you grant, including during role creation. Assignment and removal from another user require each permission the assignment gives in its scope. A failure returns 403 with missing keys and cancels the request. This restriction excludes removal of your own assignments and revocation of permissions from a role.
+1. **No privilege escalation.** You must hold each permission you grant, including during role creation. To add or remove a role for another user, you must have all permissions it grants in that scope. A failure returns 403 with missing keys and cancels the request. This restriction excludes removal of your own assignments and revocation of permissions from a role.
 2. **No self-assignment.** You can remove your own roles but cannot assign new ones to yourself (403).
-3. **No lock-out.** One user with password login must retain both `ASSIGN_ROLES` and `MANAGE_ROLES`. Otherwise role removal, permission revocation or account deletion fails (409) without changes.
+3. **No lock-out.** At least one user with password login must keep `ASSIGN_ROLES` and `MANAGE_ROLES` together. The server rejects role removal, permission revocation or account deletion that breaks this rule (409). Nothing changes.
 4. **No takeover.** Changes to another user's password, username, profile or login, and account deletion, require `MANAGE_USERS` and all their global permissions. This prevents a password reset from granting admin access. Creation or revocation of another user's API key requires `MANAGE_API_KEYS` and all their permissions in the key's scope. Failure returns 403 with missing keys (`.ai/decisions/0040.*`).
 
 **Agent exception.** Registration requires only `MANAGE_SCORING_AGENTS` to give the account `scorer` in one competition. An organizer can register agents without scoring because the account can only report check outcomes through the [agent API](../app/scoring-agents.md). The backend creates Server Built-in Agent accounts without an actor or grantor (spec 0042, `.ai/decisions/0037.*`).
 
 ### Assignment requests
 
-The user editor shows each grantor (`user_role.granted_by_user_id`). The role editor lists users, grantors and competitions. Both requests below require `ASSIGN_ROLES`.
+The user editor shows each grantor (`user_role.granted_by_user_id`). The role editor lists users, grantors and competitions. For each request, you must have `ASSIGN_ROLES`.
 
 - `PUT /v2/user/{id}/roles` replaces all assignments. Send `assignments`, for example `[{"role_id": 4, "competition_id": 1}, {"role_id": 1}]`. The older `roleIds` format sets only global roles and removes all other assignments.
 - `POST /v2/user/{id}/roles` adds one assignment with `{"role_id", "competition_id"}`.
@@ -275,14 +275,14 @@ The user editor shows each grantor (`user_role.granted_by_user_id`). The role ed
 | Separation-of-duties sets | **Admin → Access → Separation of duties**, `GET /v2/sod-constraints` | `VIEW_ROLES` |
 | Audit log, newest first by page. Filters include `action`, `actor_user_id`, `target_user_id` and `role_id`. | **Admin → System → Audit log**, `GET /v2/audit-events` | `VIEW_AUDIT_LOG` |
 
-Each transaction records the actor and names at that time. The app does not change or delete entries. Names remain available after account or role deletion.
+The server writes the audit entry in the same transaction as the change. It records the actor and names at that time. The app does not change or delete entries. Names remain available after account or role deletion.
 
 | Area | Audit events |
 | :--- | :--- |
-| Accounts | Direct creation, signup approval, declined signup (username and email), deletion, login activation or deactivation, password change or reset. Username and email changes include old and new values, including changes by others. |
+| Accounts | Direct creation, signup approval, declined signup (username and email), deletion, login activation or deactivation, password change or reset. Username and email changes show previous and new values, also for changes by others. |
 | Access | Role and set creation, edits and deletion. Permission grants and revocations, assignments and removals (including competition), inheritance changes, API key creation and revocation. |
 | Competitors | User links and removals, including automatic removal during user deletion. |
 | Competitions | Archive, unarchive, deletion, restoration and each purge. |
 | Scores | In-app additions, corrections, deletions, restorations, holds and releases. |
-| Agents | Registration, changes, renames (old name), default selection, key renewal, deletion, competitor assignments and closing or reopening agent scoring. |
+| Agents | Registration, changes, renames (previous name), default selection, key renewal, deletion, competitor assignments and closing or reopening agent scoring. |
 | Checks | Changes to checks, scripts, target hosts and competitor variables. |

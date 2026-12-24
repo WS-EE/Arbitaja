@@ -30,12 +30,14 @@ The database creates the superuser `postgres` because `.env` omits `POSTGRES_USE
 
 For older `.env` files, check these settings.
 
-- Remove `API_KEY`. The backend ignores it and logs a warning at startup. Scripts use [personal API keys](../app/add_history.md) from the app.
+- If `API_KEY` is set, the backend logs a warning at startup and ignores the setting. Remove it. Use [personal API keys](../app/add_history.md) for scripts.
 - Replace `VITE_APP_API_ENDPOINT=api/v1/` with the prefix `api/`. Rebuild the frontend. The previous path causes each request to fail at “Loading backend”.
 
 ## Optional backend settings
 
 Add a variable to `.env` only to change its `application.yaml` default.
+
+### Server and environment
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
@@ -46,17 +48,24 @@ Add a variable to `.env` only to change its `application.yaml` default.
 | `SESSION_COOKIE_SECURE` | `true` | `Secure` limits session and remember-me cookies to HTTPS. For [plain HTTP](deployment.md#ssl-reverse-proxy) only, set `false` as in dev. Otherwise, users lose their sessions. |
 | `APP_ENVIRONMENT` | `production` | `production`, `dev` or `test`. Other values stop the backend. **Leave unset on a live server.** |
 | `COMPETITOR_USERNAME`, `COMPETITOR_PASSWORD` | `competitor` / `123` | Sample account (dev and test only) |
-| `API_KEY_DEFAULT_LIFETIME_DAYS` | `90` | Personal key lifetime without a specified expiry date |
-| `API_KEY_MAX_LIFETIME_DAYS` | `365` | Maximum key lifetime. A later expiry gives `400`. |
-| `API_KEY_EXPIRY_WARNING_DAYS` | `14` | Days before expiry for the “expires soon” message |
-| `API_KEY_MAX_ACTIVE_PER_USER` | `10` | Active keys per user. One more gives `409`. |
-| `BUILTIN_AGENT_ENABLED` | `false` | `true` adds the [Server Built-in Agent](scoring-agent.md#server-built-in-agent) with browser setup. Include `--profile agent` at startup. The backend must have write access to `keys/` and `config/` to start. |
+| `BUILTIN_AGENT_ENABLED` | `false` | `true` adds the [Server Built-in Agent](scoring-agent.md#server-built-in-agent) to each competition except archived or deleted competitions. Configure it in the browser. Include `--profile agent` at startup. The backend must have write access to `keys/` and `config/` to start. |
 | `BUILTIN_AGENT_DIR` | `/run/arbitaja-agent` | Compose mounts `keys/`, `config/` and `state/` here in the backend and agent containers. |
 | `DELETED_DATA_RETENTION_DAYS` | `90` | Days to restore deleted scores or competitions before the [daily purge](maintenance.md#the-purge-of-deleted-data). Values below 1 prevent startup. |
 
 The dev profile, `dev.env` and E2E tests set `APP_ENVIRONMENT`. The `dev` and `test` modes skip production checks and generate a random remember-me key if necessary. They add `competitor`, `noRolesTestUser`, a school, a competition and criteria.
 
+### API key limits
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `API_KEY_DEFAULT_LIFETIME_DAYS` | `90` | Personal key lifetime in days if you omit the expiry date |
+| `API_KEY_MAX_LIFETIME_DAYS` | `365` | Maximum key lifetime in days. A later expiry gives HTTP `400`. |
+| `API_KEY_EXPIRY_WARNING_DAYS` | `14` | Days before expiry for the “expires soon” message on the profile |
+| `API_KEY_MAX_ACTIVE_PER_USER` | `10` | Active personal and agent keys per user, combined. One more gives HTTP `409`. |
+
 The four `API_KEY_*` settings in `.env-example` are comments. Use positive integers. Keep the default lifetime at or below the maximum. Otherwise, the backend logs the incorrect setting and stops.
+
+### Other settings
 
 Other settings in `application.yaml` include logging levels, the database connection pool and these properties.
 

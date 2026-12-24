@@ -80,7 +80,7 @@ The backend runs as `arbitaja` (unprivileged, UID 10001). It logs to standard ou
 Production nginx applies these controls.
 
 - Swagger UI and OpenAPI JSON require `API_DOCS_ENABLED=true`. Only dev sets it. Production nginx returns 404 for `/api/swagger`, `/api/swagger-ui/…`, `/api/api-docs` and the configured schema and subpaths under `/api`.
-- Each response includes `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and `Content-Security-Policy`. The policy limits scripts, styles, images, fonts and API calls to the site. It also permits inline styles for ECharts and data URLs for images and fonts. External resources or frames can require policy changes in `docker-build/prod/nginx.conf`.
+- Each response includes `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and `Content-Security-Policy`. The policy limits scripts, styles, images, fonts and API calls to the site. It also permits inline styles for ECharts and data URLs for images and fonts. The browser blocks external resources and external frames unless you permit them in `docker-build/prod/nginx.conf`.
 - nginx forwards `X-Real-IP`, `X-Forwarded-For` and the outer proxy's `X-Forwarded-Proto`. The backend reads `X-Forwarded-For` from the right and trusts only private network proxies. To prevent false client addresses in [login limits](../security.md#logins-and-cookies), append the address with `$proxy_add_x_forwarded_for` at the outer proxy.
 
 ### Server Built-in Agent
@@ -118,7 +118,7 @@ Open `http://localhost:3000/` for live reload. Development uses more resources t
 | `postgresql` | Same database as production |
 | `agent` | [Optional agent](#server-built-in-agent) with `--profile agent`. It connects to `http://proxy/api/`. |
 
-For a public host name, set `VITE_APP_BASE_URL` in `app/.env` to the public URL. Rebuild `frontend-dev`. Vite accepts its container name and the configured host.
+For a public host name, set `VITE_APP_BASE_URL` in `app/.env` to the public URL. Rebuild `frontend-dev`. The Vite configuration lists only the container name and the configured host.
 
 Compose supports Docker and rootless Podman (`podman-compose`). The bind mounts use SELinux labels (`:z`/`:Z`) for RHEL and Fedora.
 
