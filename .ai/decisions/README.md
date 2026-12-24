@@ -92,3 +92,4 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0043 | The criterion maximum must cover each score that can count again | accepted |
 | 0044 | The built-in agent needs five Linux capabilities | accepted |
 | 0045 | A session must satisfy dynamic role limits with all role switches off | accepted |
+| 0046 | An init process collects terminated children in the agent container | accepted |

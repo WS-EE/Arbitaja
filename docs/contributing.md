@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-24
+Audience: developers · Describes: repository conventions, `.github/dependabot.yml`, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-24
 
 ## How the code is organised
 
@@ -86,7 +86,18 @@ Run the tests as a non-root user: the local-run tests skip as root. The PowerShe
 
 ## Updating dependencies
 
-Dependabot opens pull requests for Maven, npm and Docker image updates against `devel`; minor and patch updates come grouped. Before merging one, run `./mvnw verify` (with a test PostgreSQL) and `npm run build`, and for an image update build both compose profiles. Take Java and Node majors only when they are LTS, and keep `java.version` in `pom.xml` and the Temurin images on the same major; Dependabot already skips non-LTS majors, nginx mainline and PostgreSQL majors for images. The backend images use the Maven wrapper, so a Maven update is a change to `app/backend/.mvn/wrapper/maven-wrapper.properties` (`./mvnw wrapper:wrapper -Dmaven=<version>`); check it now and then, as Dependabot may not propose it. TypeScript majors are ignored until `openapi-typescript` and `vue-tsc` support them. A new PostgreSQL major needs the dump and restore in [operations/maintenance.md](operations/maintenance.md#moving-from-postgresql-17-to-19).
+Each Monday, Dependabot checks Maven, npm, Go modules, GitHub Actions and Docker images. It groups minor and patch updates for each ecosystem in pull requests against `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for the separate checks on `main`.
+
+Check each proposed version against decisions 0021 and 0034 before you merge it.
+
+- Use only long-term support (LTS) releases of Java and Node.js. Keep the Temurin images and `java.version` in `pom.xml` on the same Java major version.
+- Use the stable nginx line. For a new PostgreSQL major version, follow the [dump and restore procedure](operations/maintenance.md#moving-from-postgresql-17-to-19).
+- Check the Docker `ignore` rules in [dependabot.yml](../.github/dependabot.yml) when you change an image name or release line. Use the [full repository name without the registry](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#ignore). For example, `docker.io/library/eclipse-temurin` requires `library/eclipse-temurin`. The current Java rules exclude 26 through 28. They permit Java 25 patches and Java 29. Update the ranges when you move to the next LTS release.
+- Keep TypeScript on version 5 until `openapi-typescript` and `vue-tsc` support a later major version. This is the only version exclusion outside Docker.
+
+The backend images use the Maven wrapper. Check `app/backend/.mvn/wrapper/maven-wrapper.properties` for Maven updates. To change the version, run `./mvnw wrapper:wrapper -Dmaven=<version>` in `app/backend`.
+
+Run `./mvnw verify` with a test PostgreSQL database and `npm run build`. For an image update, also build the development and production Compose profiles.
 
 ## Changing the API
 

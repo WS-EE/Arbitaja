@@ -36,8 +36,9 @@ const toggle = async (roleId: number) => {
     <ul class="dropdown-menu dropdown-menu-end p-2" style="min-width: 14rem">
       <li class="small text-muted mb-1">Switch roles on for this session. Some can't be on together.</li>
       <li v-for="role in store.switchableRoles" :key="role.id" class="form-check">
+        <!-- Let the confirmed session set the checkbox, even when the server refuses a switch. -->
         <input class="form-check-input" type="checkbox" :id="'active-role-' + role.id"
-               :checked="isActive(role.id)" :disabled="isSaving" @change="toggle(role.id)" />
+               :checked="isActive(role.id)" :disabled="isSaving" @click.prevent="toggle(role.id)" />
         <label class="form-check-label" :for="'active-role-' + role.id">{{ role.name }}</label>
       </li>
     </ul>

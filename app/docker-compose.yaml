@@ -123,6 +123,8 @@ services:
     profiles:
       - agent
     restart: always
+    # Reap orphaned child processes when a local check times out.
+    init: true
     build:
       context: ./agent
       args:

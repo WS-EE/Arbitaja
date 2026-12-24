@@ -112,11 +112,13 @@ Lines starting with `!` name a target host or jump host whose login is incomplet
 `-check` fetches the assignment once and prints the competition's state, the clock skew, and every check with its competitors' addresses, without running anything. Then run it:
 
 ```bash
-docker run -d --name arbitaja-agent --restart unless-stopped \
+docker run -d --init --name arbitaja-agent --restart unless-stopped \
   -v /etc/arbitaja-agent:/etc/arbitaja-agent:ro -v arbitaja-agent-state:/var/lib/arbitaja-agent arbitaja-agent
 ```
 
 The image runs as an unprivileged user (uid 10001), so the mounted files must be readable by it.
+
+Use `--init` when you run the agent in Docker. If a local check exceeds its time limit, the agent stops the script and its process group. The init process collects the exit status of orphaned child processes. This frees their process IDs for later checks. If an existing container runs without `--init`, recreate it with this option.
 
 **On the same machine as Arbitaja** (for a test), rootless Podman's default network (pasta) copies the host's addresses into the container, so Arbitaja's own name points back at the container: `connect: connection refused`. Add `--add-host <arbitaja name>:host-gateway` to the `run` commands. If the certificate comes from a private CA, the image doesn't trust it either (`certificate signed by unknown authority`): put the CA's PEM file next to the configuration and set `ca_file` to it.
 
@@ -158,6 +160,7 @@ Logins merge from least to most specific: the server's default (only for allowed
 
 ### How it runs
 
+- Compose starts an init process as PID 1 (`init: true`). It collects terminated child processes after a local check times out. This keeps them from counting against the limit of 256 tasks.
 - One container, `agent`, built from `app/agent/Dockerfile` with the stack, runs `arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json`. It serves each competition whose key file `<competition id>.key` is in the keys folder with its own runner, and looks at the folder every 30 seconds: a new file starts a competition, a removed one stops it, a changed one restarts it with the new key. Until the backend has written `config.json` the agent waits for it (logging `waiting for the configuration Arbitaja's backend writes` once), so starting it before the backend is fine. It reads the configuration again when it changes (checked every 5 seconds) and applies it from the next run; a configuration that doesn't load is logged and the previous one kept. Log lines carry `competition=<id>`.
 - It reaches Arbitaja through the stack's nginx on the Compose network `agent` (`http://frontend:8080/api/` in prod, `http://proxy/api/` in dev), never the database or the backend directly. It reaches competitors' machines from the server, so the server's firewall and routes decide what it can test.
 - The three volumes (mounted at the same paths in the backend and the agent, under `BUILTIN_AGENT_DIR`):

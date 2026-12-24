@@ -1,6 +1,6 @@
 # Security
 
-Audience: operators, reviewers; developers adding public endpoints · Describes: `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, `AgentAccountService`, `Passwords`, `AgentRequests`, `CheckRunControllerV2`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-24
+Audience: operators, reviewers; developers adding public endpoints · Describes: `.github/dependabot.yml`, `application.yaml` (`app.public-apis`, `app.api-keys`, `app.REMEMBER_ME_KEY`), `common/security/SecurityConfig`, `common/security/ApiKeyAuthenticationFilter`, `pam/core/application/apikey/ApiKeyService`, `AgentAccountService`, `Passwords`, `AgentRequests`, `CheckRunControllerV2`, the `@Requires*Permission` aspects, `db.changelog/data/seed-basic-data.xml` · Checked against code: 2026-12-24
 
 ## How requests are let in
 
@@ -74,13 +74,9 @@ The production site is same-origin (the frontend and `/api` are served from one 
 
 ## Keeping dependencies up to date
 
-Known vulnerabilities in the libraries and images are found three ways:
+Keep Dependabot alerts and security updates enabled in the repository settings. Check the alerts under **Security → Dependabot**. Dependabot opens security pull requests against the default branch, `main`, when a fix is available. The [version update rules](contributing.md#updating-dependencies) target `devel`. GitHub [applies those rules only to version updates](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#target-branch).
 
-- **Dependabot** (`.github/dependabot.yml`) checks Maven, npm, Go modules, GitHub Actions and the Docker images every Monday and opens grouped pull requests against `devel`. For images it skips versions our policy rules out (non-LTS Java and Node, nginx mainline, PostgreSQL majors); for the other ecosystems it skips nothing but TypeScript majors, so no security update is held back. Its security alerts are on GitHub under **Security → Dependabot**; they are turned on, and so are Dependabot security updates, which open a pull request against `main` for a vulnerable Maven, npm, Go or Actions dependency. Changing either needs a repository admin.
-- `npm audit` in `app/frontend` lists vulnerable npm packages; `npm audit fix` updates the lockfile.
-- A scanner that reads the lockfiles, such as OSV-Scanner or OWASP dependency-check, covers the backend too.
-
-Every version is pinned, so an update is a reviewed change: run the checks in [contributing.md](contributing.md#updating-dependencies) before merging it. Java and Node move only to LTS versions. The licence choices (no commercial component library, Liquibase's FSL licence) are in `.ai/decisions/0021.*`.
+Run `npm audit` in `app/frontend` to check the frontend dependencies. Use a scanner such as OWASP Dependency-Check for the backend. Review the proposed changes before you merge them. Decision 0021 describes the licence requirements and the exception for Liquibase.
 
 ## Before going live
 

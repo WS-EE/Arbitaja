@@ -45,6 +45,8 @@ docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
+If you use the [Server Built-in Agent](deployment.md#server-built-in-agent), include `--profile agent` with `--profile prod` in both commands. Compose must recreate the agent container to apply the new init setting.
+
 Image versions are pinned in `app/docker-build/` and `app/backend/pom.xml`, so `git pull` brings updated versions; the build fetches them. Build with `--no-cache` now and then to pick up a newer base image under the same tag.
 
 **Take a backup before the upgrade.** At startup, Liquibase applies the new database changes in sequence. It stops at the first failure. Earlier changes can remain in the database. Read the backend log before you try again.

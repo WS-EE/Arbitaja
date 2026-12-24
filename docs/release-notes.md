@@ -24,6 +24,10 @@ Changes on `devel` since `v2.1.1-alpha`.
 
 ### Changes
 
+- The [role menu](admin/users-roles-permissions.md#separation-of-duties) keeps the confirmed selection if the server refuses a change.
+- [Competition admin](admin/running-a-competition.md) updates the list after a role change and loads all pages. **Checks setup** warns when a check needs a default agent and none is set.
+- The [chart legend](judge/recording-points.md) controls each line separately, including lines for competitors with the same display name.
+- The [agent container](operations/scoring-agent.md#how-it-runs) now collects terminated child processes after timeouts. Recreate existing containers. For standalone Docker installations, use `--init`.
 - You can save the competition without a **Public Score Update Time**. The form also explains the limits of the organiser role. See [Competition details](admin/running-a-competition.md).
 - [Score changes](admin/running-a-competition.md) that wait for another request cannot alter published results. Pending agent reports cannot change points after scoring closes.
 - [Sessions](security.md) keep their browser ID during API key requests. A change to role assignments can switch off conflicting selections.

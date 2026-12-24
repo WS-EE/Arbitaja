@@ -18,7 +18,7 @@ Competitors are added on the **Competitors** tab of the competition admin page (
 
 **What a linked competitor shows.** A linked competitor's name, email and school are the user's: the form shows them read-only, and they change on the user's profile. Before linking, the form says which fields differ and which competitions will keep the competitor's own data. Those are the competitions the competitor is already in **whose scores are published** (archived and deleted ones too): their results keep showing the competitor as they were. Every other competition, and every competition joined later, shows the user's current data. Turning Publish Scores off later doesn't change what was kept. **Unlink** removes the kept data, and every competition shows the competitor's own data again. The competitor list marks linked competitors with the username, and the user's profile lists them under **Competes as**.
 
-Display names are not unique. Two competitors from the same school, shown by school name, look identical on the chart, but the app keeps them apart by their id.
+If two competitors have the same display name, the results table and chart add each competitor's ID to the name. For example, the legend can show **College (#12)** and **College (#18)**. Select a legend entry to hide or show only that line.
 
 ## 3. Scoring criteria
 
@@ -90,6 +90,8 @@ A criterion that isn't marked manual can have one **check**: a script that tests
 
 Checks and agents are set up on the **competition admin page**, `/competition-admin/<id>`, like the competitors and criteria. It needs `ACCESS_COMPETITION_ADMIN` in the competition (admins and organisers; [decision 0031](../../.ai/decisions/0031.accepted.scopable-competition-admin-access.md)). Admins reach it with **Edit** on a competition in **Admin → Competitions → All competitions**; an organiser without the admin panel gets a **Competition admin** link in the main menu, which lists their competitions, and the pages open with the main menu rather than the admin panel's bar. The competition page's **Checks** tab links to it as **Set up checks and agents**.
 
+The **Competition admin** list updates when you switch roles. Its search includes all competitions that you can administer, including those after the first 100.
+
 1. **Agents** tab (`MANAGE_SCORING_AGENTS`). One form registers and edits an agent:
    - **Name**: the agent's account is named after it; renaming keeps its key working.
    - **Round interval** (2 minutes by default, at least 30 seconds), how many checks it runs at once, and **Enabled**: a disabled agent is refused at once.
@@ -105,7 +107,7 @@ Checks and agents are set up on the **competition admin page**, `/competition-ad
      - **Default agent**: always the competition's default agent, for checks run from one central place.
      - **a named agent**: always that agent.
 
-     See [decision 0032](../../.ai/decisions/0032.accepted.check-agent-modes-and-default-agent.md).
+     **Checks setup** warns you when a check needs a default agent and the competition has none. For **Competitor's default agent**, this affects only competitors without their own agent. Select an agent for the check or use **Make default** on the **Agents** tab. See [decision 0032](../../.ai/decisions/0032.accepted.check-agent-modes-and-default-agent.md) and [decision 0038](../../.ai/decisions/0038.accepted.built-in-agent-is-never-default-by-itself.md).
    - **Competitor variables**: for each competitor, pairs such as `team=7 domain=team7.ws.ee`. The list names every competitor whose variables can't fill a host or expected output; that competitor isn't checked.
 3. The competition page's **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check: pass, fail or error, and when. With `VIEW_SCORING_HISTORY` a cell shows the recorded score, and the agent's points beside it when they differ (a held score, or a newer run that changed nothing). Open a cell for the script's output.
 

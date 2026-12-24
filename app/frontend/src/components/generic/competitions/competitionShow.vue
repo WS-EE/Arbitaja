@@ -103,7 +103,12 @@ const getResults = async () => {
         return
     }
     lastResultsFailed = false
-    results.value = response.data.competitors ?? []
+    // Use the same public label in the table, legend and tooltip when competitors share a name.
+    const competitors = response.data.competitors ?? []
+    const counts = new Map<string, number>()
+    for (const { name } of competitors) counts.set(name, (counts.get(name) ?? 0) + 1)
+    results.value = competitors.map(c => counts.get(c.name) === 1
+        ? c : { ...c, name: `${c.name} (#${c.competitor_id})` })
     resultsVersion.value++
 }
 

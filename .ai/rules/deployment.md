@@ -53,6 +53,7 @@ The variables are listed in `docs/operations/configuration.md`. Pitfalls when ch
 
 - `agent`: built from `app/agent/Dockerfile` (`VERSION=builtin`), `-keys-dir` mode. It joins **only** the network `agent`, which `frontend` and `proxy` also join (they keep `default`), and reaches Arbitaja through nginx (`BUILTIN_AGENT_SERVER_URL`, `http://proxy/api/` for `backend-dev`); never give it the `default` network, which reaches the database and the backend.
 - It runs as root only to read the backend's files and switch to `scripts` (uid 10002) for local checks: `cap_drop: ALL`, `cap_add` exactly `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID`, `SETGID`, `no-new-privileges`, `read_only`, `tmpfs /tmp`, `mem_limit`, `pids_limit`. Keep all of them; a new capability needs a decision.
+- Keep `init: true` on the agent service. See [process handling](../../docs/operations/scoring-agent.md#how-it-runs) and `decisions/0046.*`.
 - Volumes `agent-keys`, `agent-config` (backend rw, agent ro) and `agent-state` (agent rw, backend ro), mounted at the same paths under `BUILTIN_AGENT_DIR` in both containers. They are top-level named volumes, so they exist with any profile. No `depends_on`: the agent retries.
 
 ### db service
@@ -65,7 +66,7 @@ Every bind mount carries an SELinux relabel flag (`:z`, and `:Z` on `database_da
 
 Container names: `dev_frontend`, `dev_backend`, `dev_proxy`, `frontend`, `backend`, `agent` (profile `agent`), `postgresql`. Useful commands: `docker logs -f dev_backend`, `docker exec -it postgresql psql -U postgres -d arbitaja`.
 
-Every image pins an exact version, named in full (`docker.io/library/…`) where Podman has no short-name alias; Dependabot (`.github/dependabot.yml`) proposes updates against `devel`. Take only LTS majors of Java and Node, and keep the pom's `java.version` and the Temurin images on the same major. The Docker entry ignores non-LTS Java and Node majors, nginx mainline and PostgreSQL majors; never add `ignore` rules to the maven, npm or gomod entries, because they also hold back security updates (`decisions/0034.*`). Don't build the backend on the `maven` image again: Java's version sits in its tag suffix, where Dependabot can't be steered.
+Pin each base image to an exact version. Use the full image name (`docker.io/library/…`) where Podman has no short-name alias. Keep the JDK image and Maven wrapper for both backend builds. Follow [the version policy and Docker filter checks](../../docs/contributing.md#updating-dependencies) when you change an image or `.github/dependabot.yml` (`decisions/0021.*`, `decisions/0034.*`). See [security updates](../../docs/security.md#keeping-dependencies-up-to-date) for the repository settings.
 
 Because the `VITE_*` values are baked in at build time, the prod frontend image must be rebuilt whenever they change.
 

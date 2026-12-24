@@ -196,6 +196,8 @@ At most 100 outcomes per request (`400` otherwise). `run_id` is a UUID the agent
 | `fail` | the match rule doesn't hold, or the script ran past its timeout | 0 |
 | `error` | The SSH connection or login failed, the interpreter is missing or stdout exceeded the limit for the match rule. | The score stays the same. |
 
+For local script timeouts in a container, see [how the agent collects terminated child processes](../operations/scoring-agent.md#how-it-runs).
+
 The answer (`200`) has one result per outcome, in order:
 
 ```json

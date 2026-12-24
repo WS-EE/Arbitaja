@@ -95,6 +95,7 @@ docker compose --profile dev --profile agent up -d --build
 - Three named volumes, `agent-keys`, `agent-config` and `agent-state`, mounted into the backend (`backend` and `backend-dev`) and the agent under `BUILTIN_AGENT_DIR` (`/run/arbitaja-agent`). Compose creates them with any profile, empty and unused while the setting is off. The prod backend image owns `keys/` and `config/` (uid 10001), so new volumes take that owner.
 - The backend refuses to start when the setting is on and it can't write `keys/` and `config/`.
 - The agent has no `depends_on`: it retries until nginx answers.
+- After an upgrade, use the applicable `up` command above to recreate the agent with its [init process](scoring-agent.md#how-it-runs). A restart of the old container does not apply the new setting.
 
 What it does and how it is set up is in [scoring-agent.md](scoring-agent.md#server-built-in-agent).
 
