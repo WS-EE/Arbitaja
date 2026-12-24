@@ -15,8 +15,8 @@ The reason for refusing: scores are the record of a competition and can't be rec
 | Deleting | Refused when | Message | What to do |
 | :--- | :--- | :--- | :--- |
 | Competition | scores have been recorded in it, and it isn't archived | `Competition '<name>' has recorded scores. Archive it first.` | Archive it (after its end, with published scores), then delete it: see below. |
-| Competition | users hold a role in it (judge, organiser) | `Competition '<name>' has <n> role assignments (such as judges or organisers). Remove them on the users' pages before deleting the competition.` | Remove those competition roles on each user's edit page. |
-| Competition | API keys limited to it still work | `Competition '<name>' has <n> active API keys limited to it. Revoke them before deleting the competition.` | Revoke them under **Admin → Access → API keys**. |
+| Competition without scores | users other than the Server Built-in Agent hold a role in it (judge, organiser) | `Competition '<name>' has <n> role assignments (such as judges or organisers). Remove them on the users' pages before deleting the competition.` | Remove those competition roles on each user's edit page. |
+| Competition without scores | API keys limited to it still work, except the Server Built-in Agent's key | `Competition '<name>' has <n> active API keys limited to it. Revoke them before deleting the competition.` | Revoke them under **Admin → Access → API keys**. |
 | Competition | it is archived, the delete would be a change | `Competition '<name>' is archived. Unarchive it before changing it.` | Changing an archived competition (times, competitors, criteria links) needs Unarchive first. Deleting it is allowed. |
 | Competitor | scores have been recorded for them | `Competitor <id> has recorded scores and cannot be deleted` | Keep them, or remove them only from the competition (see below). |
 | Competitor | they are in a deleted competition | `Competitor <id> is in the deleted competition '<name>' and cannot be deleted until it is purged on <date>.` | Wait for the purge, which removes them if nothing else uses them. |
@@ -66,7 +66,7 @@ The server checks publication again after it locks the rows for deletion or rest
 Scores aren't deleted along with anything else, but they can be deleted on purpose (spec 0024):
 
 - **Scores**, with `DELETE_SCORING_RESULTS` (admins by default), on the competition page's **Score history**: one row with its corrections, or every row the filters match after typing the competition's name. Refused while the scores are published: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` If the filter matches a different number of rows than the summary showed: `The filter now matches <n> scores, not <m>. Reload the summary and try again.`
-- **A competition with scores**, once it is archived, with the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS`, after typing its name. It is hidden at once, everywhere.
+- **A competition with scores**, once it is archived, with the global `MANAGE_COMPETITIONS` and `DELETE_SCORING_RESULTS`, after typing its name. It disappears from normal lists at once. The server keeps its roles and keys until the purge. Restore brings the competition back in the archived state with its assignments. You must unarchive it before its active keys can record scores again.
 
 The server compares the query parameter `competition_name` with the current name for both operations below.
 

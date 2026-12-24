@@ -34,9 +34,11 @@ public class CheckRun {
         if (text == null) {
             return null;
         }
-        byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        // PostgreSQL text cannot store NUL. Count the replacement's three UTF-8 bytes toward the limit.
+        String normalized = text.replace('\0', '\uFFFD');
+        byte[] bytes = normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         if (bytes.length <= MAX_OUTPUT_BYTES) {
-            return text;
+            return normalized;
         }
         int end = MAX_OUTPUT_BYTES;
         while (end > 0 && (bytes[end] & 0xC0) == 0x80) {

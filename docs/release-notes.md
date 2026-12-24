@@ -27,7 +27,8 @@ Changes on `devel` since `v2.1.1-alpha`.
 - [Remember me](security.md) can start a new session if the browser loses its session cookie within 150 seconds of login.
 - Switching roles clears previously loaded score history and check output when access changes. Losing access to [Competition admin](admin/running-a-competition.md) closes the page.
 - Archiving a competition now protects it from simultaneous edits and criterion changes. Unarchiving cannot undo a [deletion](admin/deleting-things.md).
-- The [role menu](admin/users-roles-permissions.md#separation-of-duties) keeps the confirmed selection if the server refuses a change.
+- The [role menu](admin/users-roles-permissions.md#separation-of-duties) updates in all tabs after a successful change. A refused change keeps the confirmed selection. If you lose restore access, the **Deleted** tab closes and clears its data.
+- A zero byte in [script output](app/scoring-agents.md) no longer prevents the server from saving a batch of results. The server replaces each zero byte with U+FFFD.
 - [Competition admin](admin/running-a-competition.md) updates the list after a role change and loads all pages. **Checks setup** warns when a check needs a default agent and none is set.
 - The [chart legend](judge/recording-points.md) controls each line separately, including lines for competitors with the same display name.
 - The [agent container](operations/scoring-agent.md#how-it-runs) now collects terminated child processes after timeouts. Recreate existing containers. For standalone Docker installations, use `--init`.

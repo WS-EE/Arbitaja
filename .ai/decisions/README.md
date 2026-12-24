@@ -59,7 +59,7 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0010 | System roles are marked with `is_system`, and roles in use can't be deleted | accepted |
 | 0011 | Access control follows the NIST RBAC model, and permissions are defined by the code | accepted |
 | 0012 | Personal API keys replace the shared `API_KEY`, and only on the score endpoint | superseded by 0020 |
-| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted (organiser part superseded by 0023) |
+| 0013 | Roles can be limited to one competition, and competitors never judge their own | accepted (organiser part superseded by 0023, deletion with scores by 0024 and 0027) |
 | 0014 | Role inheritance follows the assignment's scope, and admin keeps its own keys | accepted (organiser part superseded by 0023) |
 | 0015 | Sessions switch only roles in dynamic separation-of-duties sets | accepted |
 | 0016 | Changing another user's account needs every permission they hold | superseded by 0040 |

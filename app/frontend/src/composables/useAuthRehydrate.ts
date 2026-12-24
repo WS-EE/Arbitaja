@@ -17,8 +17,11 @@ let rehydratePromise: Promise<void> | null = null
 
 // Tabs share the session cookie. Broadcast only an invalidation, never user data or permissions.
 const roleChanges = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('arbitaja:roles')
-export function notifyRoleChange() {
+export async function refreshAfterRoleChange() {
   roleChanges?.postMessage(null)
+  // Another tab can change the session while our PUT response is in transit.
+  // Use the same ordered session reads here and in the other tabs.
+  await loadSession()
 }
 
 let sessionRequest = 0
@@ -28,7 +31,7 @@ async function loadSession() {
   const request = ++sessionRequest
   const previous = store.activeRoleIds
   const session = await apiClient.auth.session()
-  // A newer refresh, a confirmed local switch or a logout supersedes this response.
+  // A newer refresh or a logout supersedes this response.
   if (request !== sessionRequest || previous !== store.activeRoleIds) return
   if (session.success) {
     if (session.data.user_id !== store.id) {

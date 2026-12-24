@@ -4,7 +4,7 @@ import { confirm } from '@/composables/useConfirm'
 import { formatDateTime } from '@/utils/format'
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
 import { errorMessage } from '@/utils/errors'
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { apiClient, ensureOk } from '@/services/api';
 import { usePagedList } from '@/composables/usePagedList';
@@ -16,16 +16,24 @@ import { useUserStore } from '@/stores/userStore';
 
 const userStore = useUserStore();
 // The Deleted tab (spec 0024) lists soft-deleted competitions until the purge; needs RESTORE_COMPETITIONS.
-const canRestore = userStore.hasPrivilege('RESTORE_COMPETITIONS');
+const canRestore = computed(() => userStore.hasPrivilege('RESTORE_COMPETITIONS'));
 const view = ref<'list' | 'deleted'>('list');
 const deleted = usePagedList<DeletedCompetitionResponse>((params) => apiClient.competitions.deleted(params), '');
+watch(canRestore, allowed => {
+    if (!allowed) {
+        view.value = 'list';
+        deleted.clear();
+    }
+});
 const showDeleted = () => {
     view.value = 'deleted';
     deleted.load();
 };
 const restore = async (competition: DeletedCompetitionResponse) => {
-    if (!(await confirm({ title: 'Restore the competition', message: `Restore '${competition.name}'? It comes back archived, with everything it had.`, confirmLabel: 'Restore', variant: 'primary' }))) return;
+    const confirmed = await confirm({ title: 'Restore the competition', message: `Restore '${competition.name}'? It comes back archived, with everything it had.`, confirmLabel: 'Restore', variant: 'primary' });
+    if (!confirmed || !canRestore.value) return;
     const response = await apiClient.competitions.restore(competition.id);
+    if (!canRestore.value) return;
     if (!response.success) {
         showAlert("Couldn't restore the competition.\n" + response.error.message, 'danger', 9000);
         return;
@@ -83,7 +91,7 @@ onMounted(() => load());
             </li>
         </ul>
 
-        <div v-if="view === 'deleted'">
+        <div v-if="canRestore && view === 'deleted'">
             <p class="text-muted small">
                 Deleted competitions are hidden everywhere and purged, with their scores and check setup, on the purge date.
                 Until then Restore brings one back as archived.

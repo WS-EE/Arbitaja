@@ -84,7 +84,7 @@ Run the tests as a non-root user: the local-run tests skip as root. Install `pws
 
 ### Permission and role checks
 
-From `app/frontend`, use Node.js 24 and a disposable local stack with the default roles, the `admin` username and the example HTTP cookie settings for development. Export `ARBITAJA_TEST_URL` (for example, `http://localhost:3000`) and `ARBITAJA_TEST_ADMIN_PASSWORD` for that stack. The first test compares the [permission table](admin/users-roles-permissions.md#permission-keys) with the API. The browser test creates users, roles, a competition and scores. Discard the test database afterwards.
+From `app/frontend`, use Node.js 24 and a disposable local stack with the default roles, the `admin` username and the example HTTP cookie settings for development. Export `ARBITAJA_TEST_URL` (for example, `http://localhost:3000`) and `ARBITAJA_TEST_ADMIN_PASSWORD` for that stack. The first test compares the [permission table](admin/users-roles-permissions.md#permission-keys) with the API. The browser test uses the suggested global competition manager role to create and edit a competition. It also checks concurrent role changes, delayed responses and loss of restore access. It creates users, roles, competitions and scores. Discard the test database afterwards.
 
 ```bash
 node --test tests/permissionDocs.mjs

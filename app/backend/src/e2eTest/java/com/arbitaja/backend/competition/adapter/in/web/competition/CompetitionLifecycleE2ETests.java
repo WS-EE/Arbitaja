@@ -184,30 +184,67 @@ class CompetitionLifecycleE2ETests extends CompetitionWebE2EBase {
             .andExpect(jsonPath("$.archived_at").doesNotExist());
     }
 
-    @Test
-    void anArchivedCompetitionRefusesApiKeysWithoutRevokingThem() throws Exception {
-        String key = objectMapper.readTree(mockMvc.perform(post("/v2/user/me/api-keys")
+    private String createScopedKey(int id) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(post("/v2/user/me/api-keys")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("name", unique("key"), "competition_id", competitionId))))
+                .content(objectMapper.writeValueAsString(Map.of("name", unique("key"), "competition_id", id))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("secret").asText();
-        archive();
+    }
 
+    private void assertKeyBlockedByArchive(String key) throws Exception {
         mockMvc.perform(post("/v2/scoring/history").header("X-API-KEY", key).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("competition_id", competitionId,
                     "competitor_id", competitorId, "criteria_id", criterionId, "points", 1))))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message").value(containsString("archived")));
-        assertEquals(0, jdbc.queryForObject(
-            "SELECT COUNT(*) FROM api_key WHERE competition_id = ? AND revoked_at IS NOT NULL", Integer.class,
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT COUNT(*) FROM api_key WHERE competition_id = ? AND revoked_at IS NULL", Integer.class,
             competitionId));
+    }
+
+    @Test
+    void anArchivedCompetitionRefusesApiKeysWithoutRevokingThem() throws Exception {
+        String key = createScopedKey(competitionId);
+        archive();
+        assertKeyBlockedByArchive(key);
+    }
+
+    @Test
+    void anActiveScopedKeyBlocksDeletionOfACompetitionWithoutScores() throws Exception {
+        int unscored = fixture.competition();
+        createScopedKey(unscored);
+        mockMvc.perform(delete("/v2/competition/{id}", unscored))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value(containsString("active API keys")));
+    }
+
+    private void assignOrganiser() {
+        int userId = fixture.noRolesUser();
+        jdbc.update("INSERT INTO user_role (user_id, role_id, competition_id) SELECT ?, id, ? FROM role WHERE name = 'organiser'",
+            userId, competitionId);
+    }
+
+    @Test
+    void restoringAScoredCompetitionPreservesItsOrganiserAndScopedKey() throws Exception {
+        assignOrganiser();
+        String key = createScopedKey(competitionId);
+        archive();
+        mockMvc.perform(delete("/v2/competition/{id}", competitionId).param("competition_name", name))
+            .andExpect(status().isOk());
+        entityManager.clear();
+        mockMvc.perform(get("/v2/competition/{id}", competitionId)).andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/v2/competition/{id}/restore", competitionId)).andExpect(status().isOk());
+        assertKeyBlockedByArchive(key);
+        mockMvc.perform(get("/v2/scoring/history/competition/{id}", competitionId)
+                .with(user(E2EFixture.NO_ROLES_USER)))
+            .andExpect(status().isOk());
     }
 
     @Test
     void anOrganiserArchivesButDoesNotUnarchiveOrDelete() throws Exception {
         endAndPublish();
-        int userId = fixture.noRolesUser();
-        jdbc.update("INSERT INTO user_role (user_id, role_id, competition_id) SELECT ?, id, ? FROM role WHERE name = 'organiser'",
-            userId, competitionId);
+        assignOrganiser();
         var organiser = user(E2EFixture.NO_ROLES_USER);
 
         mockMvc.perform(post("/v2/competition/{id}/archive", competitionId).with(organiser)).andExpect(status().isOk());

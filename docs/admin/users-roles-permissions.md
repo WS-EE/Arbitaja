@@ -78,8 +78,8 @@ A role assignment is either **global** or **limited to one competition** (`user_
   | `organiser` | in one competition | `ACCESS_COMPETITION_ADMIN`, `MANAGE_COMPETITIONS`, `ARCHIVE_COMPETITIONS`, `VIEW_UNPUBLISHED_RESULTS`, `VIEW_SCORING_HISTORY`, `VIEW_SCORING_CHECKS`, `MANAGE_SCORING_CHECKS`, `MANAGE_SCORING_AGENTS` | `user` |
 
   Through inheritance a judge also records points and sees results, in their competition only. An organiser runs the competition, sets up its checks and agents, sees its results and score history and archives it, but doesn't record, correct or delete scores (`decisions/0023.*`; until spec 0024 the organiser inherited `judge`). Make the organiser a judge too if they should score. Deleting scores is the admin's alone by default. An organiser has no `ACCESS_ADMIN_PANEL` (it isn't scopable), but `ACCESS_COMPETITION_ADMIN` opens the competition admin page of their competition (its details, checks and agents; **Competition admin** in the main menu, `decisions/0031.*`). For anything else they use the API, or an admin gives them a global role that opens the panel.
-- **Giving someone a competition role:** on the user's edit page, under **Roles**, pick the role and the competition and press **Add**, then **Save Roles**; or, on the competition's form, tick **Make this person the organiser** next to the organizer. The organizer field alone grants nothing: it is only a name and contact. Both need `ASSIGN_ROLES` (globally) and follow the [rules for administrators](#rules-for-administrators), with the escalation check run in that competition.
-- A competition with role assignments, or with API keys that still work, can't be deleted (409): see [deleting-things.md](deleting-things.md).
+- **Giving someone a competition role:** on the user's edit page, under **Roles**, pick the role and the competition and press **Add**, then **Save Roles**; or, on the competition's form, tick **Make this person the organiser** next to the organizer. The organizer field alone grants no rights. To select a user, you need `VIEW_USERS`. The checkbox requires `VIEW_ROLES`, `ASSIGN_ROLES` and a role named `organiser`. Both methods need `ASSIGN_ROLES` (globally) and follow the [rules for administrators](#rules-for-administrators), with the escalation check run in that competition.
+- For a competition without scores, role assignments and active competition keys block permanent deletion (409). The Server Built-in Agent is exempt. For an archived competition with scores, [deletion](deleting-things.md) keeps the assignments and keys until the purge.
 - **What the signed-in user holds:** `GET /v2/user/me/session` returns the global keys and, for every competition where they differ (a competition role, or a competition you compete in), that competition's keys, counting only the roles active in the session ([Separation of duties](#separation-of-duties)). The frontend uses it to show only what will work. (The user profile, `GET /v2/user/auth` and `GET /v2/user/{id}`, lists `permissions` too: the keys the user holds globally, inherited ones included, from every role they hold. It leaves out competition keys and counts roles switched off in the session, so use the session for what works now.)
 
 ## Role inheritance
@@ -154,7 +154,7 @@ The migrations (`db.changelog/migration/0005-rbac-*.xml`) renamed the old keys a
 
 | Role | Keys |
 | :--- | :--- |
-| Competition manager (global) | `ACCESS_ADMIN_PANEL`, `VIEW_COMPETITIONS`, `MANAGE_COMPETITIONS`, `VIEW_COMPETITORS`, `MANAGE_COMPETITORS`, `VIEW_SCHOOLS`, `MANAGE_SCHOOLS`, `MANAGE_SCORING_CRITERIA`, `VIEW_SCORING_RESULTS`, `VIEW_UNPUBLISHED_RESULTS` |
+| Competition manager (global) | `ACCESS_ADMIN_PANEL`, `ACCESS_COMPETITION_ADMIN`, `VIEW_USERS`, `VIEW_COMPETITIONS`, `MANAGE_COMPETITIONS`, `VIEW_COMPETITORS`, `MANAGE_COMPETITORS`, `VIEW_SCHOOLS`, `MANAGE_SCHOOLS`, `MANAGE_SCORING_CRITERIA`, `VIEW_SCORING_RESULTS`, `VIEW_UNPUBLISHED_RESULTS` |
 | Organiser, judge (seeded, one competition) | see [Roles in one competition](#roles-in-one-competition) |
 | Scorer (seeded) | `RECORD_SCORING_RESULTS` |
 | Signup moderator | `ACCESS_ADMIN_PANEL`, `VIEW_SIGNUPS`, `APPROVE_SIGNUPS`, `VIEW_SCHOOLS` |
@@ -163,14 +163,16 @@ The migrations (`db.changelog/migration/0005-rbac-*.xml`) renamed the old keys a
 
 Any role that should open the admin panel needs `ACCESS_ADMIN_PANEL`.
 
+The global competition manager needs `ACCESS_COMPETITION_ADMIN` to open **Edit** and `VIEW_USERS` to select the organizer. Give this role only to people who may see all users and their role assignments.
+
 ## Separation of duties
 
 A **separation-of-duties set** is a named group of roles with a limit (cardinality *n*, at least 2): nobody may have *n* or more of them. None are seeded; create them under **Admin → Access → Separation of duties** (`/v2/sod-constraints`, `MANAGE_SOD_CONSTRAINTS`) when a real conflict comes up. Competitors in their own competition are already covered by the [conflict-of-interest rule](#roles-in-one-competition).
 
 - **Static** sets limit what a user **holds**: an assignment, or a new inheritance, that would give someone *n* roles of the set (inherited roles count) is refused with 409 naming the set. A static set that existing users already break can't be created or changed (409, listing them).
 - **Dynamic** sets limit what a user has **switched on**: they may hold the roles, but each is off until they turn it on under **Roles** in the top bar (`PUT /v2/user/me/session/active-roles`), and turning on the *n*th is refused (409). The server checks the selection again on each request. If assignments, inheritance or a set change cause a conflict, the server switches off the selected roles that caused it. Open **Roles** and select a permitted combination. Other sessions keep their own selections. Every role outside a dynamic set is always on, and a role assigned or removed takes effect on the next request. API keys use every role their user holds.
-- The **Roles** menu shows the selection that the server confirmed. If the server refuses a change, the checkboxes and the count keep the previous selection.
-- If a switch changes your access to score history or checks, the open tab closes and clears the previous results. Reopen an available tab to load its data. If you lose access to the page itself, you return to the home page.
+- After a successful switch, each browser tab in the same session reads the current selection from the server. The **Roles** menu shows this selection. If the server refuses a change, the checkboxes and the count keep the previous selection.
+- If a switch changes your access to score history or checks, the open tab closes and clears the previous results. Reopen an available tab to load its data. If you lose `RESTORE_COMPETITIONS`, **Deleted** closes and clears the list. If you lose access to the page itself, you return to the home page.
 - Sets count **per scope**: roles in different competitions don't add up, but a global role counts in every competition.
 - **Inherited roles count even with all switches off.** For example, two senior roles can each inherit one member of a set that permits only one active member. The server refuses the second assignment with HTTP 409. It also checks changes to inheritance and changes to sets, including deletion.
 - **Existing conflicts.** The server blocks inheritance through the conflicting roles in the affected scope. The assigned roles keep their direct permissions. Remove an assignment or an inheritance link to correct the conflict. The change takes effect on the next request.

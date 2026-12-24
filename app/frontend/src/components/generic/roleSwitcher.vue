@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { showGlobalAlert as showAlert } from '@/composables/useGlobalAlert'
-import { notifyRoleChange } from '@/composables/useAuthRehydrate'
+import { refreshAfterRoleChange } from '@/composables/useAuthRehydrate'
 import { ref } from 'vue'
 import { apiClient } from '@/services/api'
 import { useUserStore } from '@/stores/userStore'
@@ -17,14 +17,16 @@ const toggle = async (roleId: number) => {
     ? store.activeRoleIds.filter(id => id !== roleId)
     : [...store.activeRoleIds, roleId]
   isSaving.value = true
-  const response = await apiClient.auth.setActiveRoles(wanted)
-  isSaving.value = false
-  if (!response.success) {
-    showAlert('Couldn\'t switch roles.\n' + response.error.message, 'danger', 9000)
-    return
+  try {
+    const response = await apiClient.auth.setActiveRoles(wanted)
+    if (!response.success) {
+      showAlert('Couldn\'t switch roles.\n' + response.error.message, 'danger', 9000)
+      return
+    }
+    await refreshAfterRoleChange()
+  } finally {
+    isSaving.value = false
   }
-  store.applySession(response.data)
-  notifyRoleChange()
 }
 </script>
 

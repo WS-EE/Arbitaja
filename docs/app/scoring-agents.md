@@ -188,7 +188,7 @@ Content-Type: application/json
 }
 ```
 
-At most 100 outcomes per request (`400` otherwise). `run_id` is a UUID the agent makes; `stdout` and `stderr` are cut to 4 KB each by Arbitaja.
+At most 100 outcomes per request (`400` otherwise). The agent generates a UUID for `run_id`. Before storage, the server replaces each NUL (U+0000) in `stdout` and `stderr` with U+FFFD. It then limits each stream to 4,096 UTF-8 bytes without splitting a character. This does not change the outcome that the agent reported.
 
 | Outcome | When | Points |
 | :--- | :--- | :--- |
@@ -213,7 +213,7 @@ The answer (`200`) has one result per outcome, in order:
 
 If a report waits for a score, the server checks the assignment again after the wait. This includes the competition default and the competitor's default. If another agent now runs the check, the outcome is `refused`. The server saves no run or score for that outcome. If the server has already locked the assignment, a change waits until the report finishes.
 
-Each outcome is accepted or refused on its own; the rest of the batch counts. Arbitaja keeps only the latest run per check and competitor, shown in the competition page's Checks tab. A score the run records keeps the run's `stdout`, `stderr` (each cut to 4 KB), `run_id` and `started_at`, so the Score history shows what the score was based on after later runs have replaced the run.
+Each outcome is accepted or refused on its own; the rest of the batch counts. Arbitaja keeps only the latest run per check and competitor, shown in the competition page's Checks tab. A score the run records keeps the stored `stdout`, `stderr`, `run_id` and `started_at`, so the Score history shows what the score was based on after later runs have replaced the run.
 
 ## Errors
 

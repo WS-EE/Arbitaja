@@ -259,6 +259,37 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
     }
 
     @Test
+    void nulInEitherStreamKeepsTheWholeBatchAndTheRecordedOutput() throws Exception {
+        UUID run = UUID.randomUUID();
+        Map<String, Object> pass = new java.util.HashMap<>(outcomeWithRun("pass", run, "warning\0line"));
+        pass.put("stdout", "file1\0file2\0");
+        Map<String, Object> fail = new java.util.HashMap<>(outcome("fail"));
+        fail.put("competitor_id", fixture.competitor(fixture.school(), competitionId));
+
+        report(List.of(pass, fail))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("recorded"))
+            .andExpect(jsonPath("$.results[1].status").value("recorded"));
+        assertEquals(2, rowsFromCheck());
+        assertEquals(2.0, currentPoints());
+        assertEquals(0.0, jdbc.queryForObject("""
+            SELECT points_given FROM scoring_history WHERE scoring_check_id = ? AND competitor_id = ?""",
+            Double.class, checkId, fail.get("competitor_id")));
+        Map<String, Object> latest = jdbc.queryForMap(
+            "SELECT stdout, stderr FROM scoring_check_run WHERE run_id = ?", run);
+        assertEquals("file1\uFFFDfile2\uFFFD", latest.get("stdout"));
+        assertEquals("warning\uFFFDline", latest.get("stderr"));
+
+        // A later run replaces the latest output. The score still has its own copy.
+        assertEquals("recorded", reportOne("fail"));
+        int score = jdbc.queryForObject("SELECT id FROM scoring_history WHERE check_run_id = ?", Integer.class, run);
+        mockMvc.perform(get("/v2/scoring/history/competition/{c}/{id}/output", competitionId, score))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.stdout").value("file1\uFFFDfile2\uFFFD"))
+            .andExpect(jsonPath("$.stderr").value("warning\uFFFDline"));
+    }
+
+    @Test
     void aReplayedOrOlderRunChangesNothing() throws Exception {
         Map<String, Object> first = outcome("pass");
         report(List.of(first)).andExpect(jsonPath("$.results[0].status").value("recorded"));
