@@ -1,61 +1,51 @@
 # Arbitaja documentation
 
-Audience: everyone · Describes: this folder · Checked against code: 2026-12-14
+Audience: everyone · Describes: this folder · Checked against code: 2026-12-24
 
-These pages describe what Arbitaja does and how to use, run and connect to it. People read them, and so do the coding agents that work on this repository: the agent rules in `.ai/rules/` link here instead of repeating the same facts. Each fact is kept in one place.
+People and coding agents use this reference to operate Arbitaja and connect other systems. Each fact has one source. The rules in `.ai/rules/` link here.
 
-How the code is built and how to change it is in [`AGENTS.md`](../AGENTS.md) and `.ai/rules/`. Planned work is in `.ai/specs/`. The reasons behind deliberate behaviour are in `.ai/decisions/`, and these pages link to them where it helps.
+See [AGENTS.md](../AGENTS.md) and `.ai/rules/` for code changes, `.ai/specs/` for plans and `.ai/decisions/` for reasons.
 
 ## Pages
 
-| Page | For | Covers |
+| Page | Readers | Topics |
 | :--- | :--- | :--- |
-| [admin/running-a-competition.md](admin/running-a-competition.md) | admins | setting up a competition from start to finish; what the public sees and when; automatic checks; archiving and deleting |
-| [admin/users-roles-permissions.md](admin/users-roles-permissions.md) | admins | signups, users, roles, and what each permission key allows |
-| [admin/deleting-things.md](admin/deleting-things.md) | admins | which deletes are refused, the message for each, what to do instead; deleting scores and competitions |
-| [judge/recording-points.md](judge/recording-points.md) | judges | how points get recorded, corrected and checked; the score history and Checks tabs |
-| [app/add_history.md](app/add_history.md) | automation authors | recording points from curl, Ansible or scripts: `POST /api/v2/scoring/history` |
-| [app/scoring-agents.md](app/scoring-agents.md) | agent authors, reviewers | the scoring agent API (`/api/v2/scoring/agent/…`): assignments, outcomes and their rules |
-| [operations/configuration.md](operations/configuration.md) | operators | every `.env` and backend setting |
-| [operations/deployment.md](operations/deployment.md) | operators | dev and prod profiles, routing, the SSL reverse proxy, health checks |
-| [operations/maintenance.md](operations/maintenance.md) | operators | backups, upgrades, logs, the purge of deleted data, changing passwords and keys |
-| [operations/scoring-agent.md](operations/scoring-agent.md) | operators | installing, configuring and running the scoring agent in the competition network |
-| [security.md](security.md) | operators, reviewers | public paths, cookies, personal and agent API keys, scoring agents, CORS, what to change before going live |
-| [troubleshooting.md](troubleshooting.md) | everyone | common errors and what they mean |
-| [database/README.md](database/README.md) | developers | the database diagram (`database-erd.dbml`) and how it is kept up to date |
-| [contributing.md](contributing.md) | developers | branches, commits, pull requests, tests |
-| [release-notes.md](release-notes.md) | operators, automation authors, admins | what changes in each release, breaking changes first |
+| [Competitions](admin/running-a-competition.md) | Admins | Setup, [public results](admin/running-a-competition.md#6-what-people-see-and-when), checks, archives and deletion |
+| [Users and roles](admin/users-roles-permissions.md) | Admins | Signups, accounts, roles and [permission keys](admin/users-roles-permissions.md#permission-keys) |
+| [Deletion](admin/deleting-things.md) | Admins | Conflicts, messages, alternatives, scores and competitions |
+| [Points](judge/recording-points.md) | Judges | Score entry, corrections, **Score history** and **Checks** |
+| [Score API](app/add_history.md) | Automation authors | `POST /api/v2/scoring/history` with curl, Ansible or scripts |
+| [Agent API](app/scoring-agents.md) | Agent authors, reviewers | Assignments, outcomes and rules for `/api/v2/scoring/agent/…` |
+| [Configuration](operations/configuration.md) | Operators | All `.env` and backend settings |
+| [Deployment](operations/deployment.md) | Operators | Dev and prod profiles, routing, SSL proxy and health checks |
+| [Maintenance](operations/maintenance.md) | Operators | Backups, upgrades, logs, purge, passwords and keys |
+| [Scoring agent](operations/scoring-agent.md) | Operators | Installation, configuration and operation in the competition network |
+| [Security](security.md) | Operators, reviewers | Public paths, cookies, personal and agent keys, scoring agents, CORS and [production checks](security.md#before-going-live) |
+| [Troubleshooting](troubleshooting.md) | Everyone | Errors and causes |
+| [Database](database/README.md) | Developers | Diagram (`database-erd.dbml`) and updates |
+| [Contributing](contributing.md) | Developers | Branches, commits, pull requests and tests |
+| [Release notes](release-notes.md) | Operators, automation authors, admins | Changes by release, breaking changes first |
 
-The API reference is generated from the code: Swagger UI is at `/swagger` and the OpenAPI JSON at `/api-docs` by default (dev profile only, see [operations/deployment.md](operations/deployment.md)).
+The [development profile](operations/deployment.md#development) alone gives access to the generated API reference. Default paths are `/swagger` (Swagger UI) and `/api-docs` (OpenAPI JSON).
 
 ## Writing a page
 
-Every page starts with this header line:
+Start each page with this header.
 
 ```text
 Audience: <who> · Describes: <source files or settings> · Checked against code: YYYY-MM-DD
 ```
 
-- **Describes** names the code that the page documents. When that code changes, the page has to be checked again. It is also where to look when the page and the app disagree.
-- **Checked against code** is the date someone last compared the page with the code.
+- List the applicable code under **Describes**. Compare the page with that code after each change. Correct differences in the page. Put the date of the last comparison under **Checked against code**.
+- Write in plain English. Include exact terms for searches. For example, if a school has people, Arbitaja rejects deletion (`409`).
+- Keep agent instructions in `.ai/rules/`. Link to reasons in `.ai/decisions/NNNN.*`.
+- Do not use screenshots. They become obsolete and are difficult to compare with code.
+- Put Mermaid diagrams in the page as text for readers and agents. Follow `.ai/skills/mermaid-diagrams/SKILL.md`. Use a `---` title, emojis and `«stereotypes»` on nodes, light fills, top-to-bottom layout and final `classDef` styles.
+- Follow `.ai/skills/markdown-standards/SKILL.md` and `.markdownlint-cli2.jsonc`.
 
-The rules for a page:
+Before a commit, render each changed diagram. Run markdownlint from the repository root.
 
-- **Plain language first, exact names next to it.** Write "Deleting a school that still has people in it is refused (`409`)", so a person can follow the sentence and an agent can search for the name.
-- **The code is the truth.** If a page and the app disagree, fix the page.
-- **Pages state facts; they don't give agents instructions.** Instructions for agents belong in `.ai/rules/`.
-- **Link reasons; don't copy them.** Where a page explains why, link to the decision record (`.ai/decisions/NNNN.*`).
-- **No screenshots.** Nobody keeps screenshots up to date, and they can't be checked against the code.
-- **Diagrams are Mermaid**, inside the page, so that both people and agents can read them as text. Follow `.ai/skills/mermaid-diagrams/SKILL.md`: a `---` title, emojis and `«stereotypes»` on nodes, light fills, top-to-bottom layout, and `classDef` styles at the end. Render a diagram before committing it:
-
-  ```bash
-  docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/docs/<page>.md -o /tmp/check.md
-  ```
-
-- **Formatting** follows `.ai/skills/markdown-standards/SKILL.md`. Check it from the repository root (the settings are in `.markdownlint-cli2.jsonc`):
-
-  ```bash
-  docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2
-  ```
-
-- **English.**
+```bash
+docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/docs/<page>.md -o /tmp/check.md
+docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2
+```

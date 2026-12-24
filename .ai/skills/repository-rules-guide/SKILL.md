@@ -1,71 +1,50 @@
 ---
 name: repository-rules-guide
-description: Create or update area rules in .ai/rules (paths frontmatter). Use when adding a rule, changing its scope, moving code a rule describes, or deciding where a convention goes.
+description: Add or update area rules and paths in .ai/rules. Use when code moves or a convention needs a location.
 ---
 
-# Repository Rules Guide
+# Repository rules
 
-Area rules live in `.ai/rules/*.md`. Claude Code loads them through the `.claude/rules` symlink; other agents read them as `AGENTS.md` says. `AGENTS.md` holds the project overview, commands and checks. `.ai/rules/documentation.md` holds the documentation policy. Don't repeat either of them in every rule.
+Edit only `.ai/rules/*.md`. Claude Code uses the `.claude/rules` symlink. Other agents follow `AGENTS.md`. Keep `.md` and `paths:` (`decisions/0009.*`). Claude Code cannot load `.mdc` rules.
 
-## Where a fact belongs
+## Content
 
-| Kind of content | Put it in |
+| Information | Location |
 | :--- | :--- |
-| How an area's code is built and how to change it: layout, layering, conventions, pitfalls | a rule in `.ai/rules/` |
-| What the system does, or how to use, run or integrate with it: permissions, delete rules, env settings, public paths, API contracts | a page in `docs/`, linked from the rule (`decisions/0008.*`) |
-| Why something deliberate is the way it is, and the risk of changing it | a decision record in `.ai/decisions/`, linked from the rule |
-| What to build next | a spec in `.ai/specs/` |
-| Project-wide commands and checks | `AGENTS.md` |
+| Layout, layers, conventions, constraints and mistakes to avoid | Area rule in `.ai/rules/` |
+| Behavior, operation, integration, permissions, deletion, settings, public paths and API contracts | Reference page in `docs/`. Link from rules (`decisions/0008.*`). |
+| Reason for a choice and risk of a change | Linked record in `.ai/decisions/` |
+| Planned work | Spec in `.ai/specs/` |
+| Overview, commands and checks | `AGENTS.md` and `docs/contributing.md` |
+| Documentation policy and page map | `.ai/rules/documentation.md` |
 
-## Rule shape
+Keep rules short. Give current, testable requirements for this repository. Link to reasons and plans by number (`decisions/0002.*`, `specs/0002.*`). Include an example only to prevent a likely mistake. Remove unrelated products, infrastructure and examples. Do not copy shared instructions or reference facts.
 
-Rules are Markdown (`.md`), not `.mdc`. Claude Code reads only `.md` files and the `paths:` key (`decisions/0009.*`).
+## Rule format
 
 ```markdown
 ---
 paths:
-  - "app/backend/src/main/java/com/arbitaja/backend/**"
-  - "docs/admin/**"
+  - "app/backend/src/*/java/com/arbitaja/backend/competition/**"
 ---
 
-# Area name
+# Competition module
 
-What is true now, and what to do when changing it.
+## Membership changes
 
-## Section
-
-- Testable, repository-specific requirements.
-- Non-obvious constraints, with a link to the decision behind them: `(see decisions/0003.*)`.
-- Links to the `docs/` page that holds the reference facts, instead of copying them.
+Lock the competition row before a membership change.
 ```
 
-- **`paths:`** lists repository-relative globs. The rule loads when an agent touches a matching file. Include the `docs/` folder whose pages describe the area, so editing a page loads the rule for its code.
-- **No `paths:`** means the rule loads in every session. Only `documentation.md` works this way; keep it that way unless a policy really applies to every change.
+Use paths from the repository root. Only `documentation.md` has no filter and applies to each session. Get approval for policy changes.
 
-## Guidance
-
-- Prefer a short rule that changes behaviour over a style tutorial.
-- Describe what is true now. History and reasons go in decision records.
-- Refer to decisions and specs by number (`decisions/0003.*`, `specs/0002.*`), because their file names change with their status.
-- Remove product names, infrastructure and examples copied from other projects.
-- Include an example only when it prevents a likely mistake.
-- Create and edit rules in `.ai/rules/` only, never through `.claude/`. `.claude/rules` is a symlink.
-
-## When adding or renaming a rule
-
-1. Add it to the area list in `AGENTS.md`.
-2. If it covers code that has a `docs/` page, add the pair to the code-area map in `.ai/rules/documentation.md`.
-3. When code moves, update the `paths:` of every rule that describes it.
+1. Match implementation files and tests by area. Add the rule to `AGENTS.md`.
+2. For an area with reference pages, put its code and `docs/` paths in `<area>-reference.md` (0008). Keep implementation details in `<area>.md` with the same code paths (0047). Update the [shared table](../../rules/contracts.md) and the path tests.
+3. Add each code and page pair to the [page map](../../rules/documentation.md#reference-pages).
+4. When code moves, update each affected `paths:` list and cross-reference.
 
 ## Validation
 
-1. **Frontmatter parses and the globs match files.** Check from the repository root:
-
-   ```bash
-   git ls-files 'app/backend/src/main/java/com/arbitaja/backend/**' | head
-   ```
-
-   A glob that matches nothing means agents never see the rule.
-2. **No other rule says the opposite.** Search for contradictory rules covering the same files: `grep -rn "<topic>" .ai/rules`.
-3. **The rule agrees with `AGENTS.md`, with the `accepted` records in `.ai/decisions/`, and with the code.** If it goes against an accepted decision, ask the user first (`documentation.md`).
-4. **The links resolve.** Run markdownlint (see the `markdown-standards` skill). `.claude/rules` must still be a symlink to `../.ai/rules`.
+1. Run `python3 -B -m unittest discover -s .ai/tools` from the repository root. Check that each pattern matches tracked files. For example, run `git ls-files ':(glob)app/backend/src/*/java/com/arbitaja/backend/competition/**'`.
+2. Search `.ai/rules/` for conflicting requirements (`grep -rn "<topic>" .ai/rules`).
+3. Compare each rule with the code, `AGENTS.md` and accepted decisions. On conflict, follow `documentation.md` before changes.
+4. Check links. Run markdownlint (`markdown-standards`). Make sure that `.claude/rules` links to `../.ai/rules`.

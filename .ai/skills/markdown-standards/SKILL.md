@@ -1,170 +1,37 @@
 ---
 name: markdown-standards
-description: Markdown formatting standards for docs, rules, specs, decisions and skills. Use when writing or reviewing .md files.
+description: Write or review Markdown in docs, rules, specs, decisions, skills and READMEs.
 ---
 
-# Markdown Documentation Standards
+# Markdown standards
 
-## Requirements
+Follow the Markdown Guide for basic and extended syntax. Apply these rules outside `app/frontend/`. See `.markdownlint-cli2.jsonc` for lint exclusions. Line length has no limit. The logo can use `<img>`.
 
-- Follow the official Markdown Guide for all basic and extended syntax
-- Maintain clear document structure with proper heading hierarchy
-- Use YAML front matter only where a tool reads it: `paths:` in `.ai/rules/*.md`, `name:` and `description:` in `.ai/skills/*/SKILL.md`
-- Maximum heading depth: 4 levels
-- Keep tables simple and readable with proper alignment
+## Format
 
-## Critical Formatting Rules
+- Use YAML frontmatter only for tools. Use `paths:` in area rules and `name:` and `description:` in skills.
+- Use unique ATX headings such as `## Section`. Start at level 1. Do not skip levels or go below level 4. Omit final punctuation. Do not use emphasis as a heading.
+- Leave a blank line before and after each heading, list, table and fenced block.
+- Number ordered lists consecutively from 1.
+- Keep tables simple. Use `:---`, `:---:` or `---:` for alignment. Do not use bare `---`.
+- Specify the language on each fence. Use `nginx` for nginx configuration and `text` for directory trees, nftables rules and other plain text. Omit spaces just inside inline code marks.
+- Prefer Markdown links. Use HTML only for complex structures that Markdown cannot represent. Avoid inline HTML.
+- Check each internal link and fragment against its target heading. MD051 checks only anchors in the same file. Lint also misses table alignment.
+- End files with one newline. Remove trailing spaces except two for an intentional line break.
 
-### Headings (MD022, MD026, MD024)
+See [examples](examples.md) if necessary.
 
-- **ALWAYS** add blank line before and after headings
-- Use ATX-style headings with space after hash: `# Heading`
-- Maintain proper heading hierarchy (don't skip levels)
-- **NEVER** use trailing punctuation in headings (no colons, periods, exclamation marks)
-- **NEVER** use duplicate heading content within the same document
+## Repository files
 
-### Lists (MD032, MD029)
+- Start `docs/` pages with [the required header](../../../docs/README.md#writing-a-page) (`Audience · Describes · Checked against code`).
+- Use `.ai/specs/_template.md` and `.ai/decisions/_template.md`. Keep status in the filename only.
 
-- **ALWAYS** surround lists with blank lines
-- Use **sequential numbering** for ordered lists: 1, 2, 3 (NOT 4, 5, 6 or 1, 1, 1)
-- Start ordered lists with 1
+## Checks
 
-### Tables (MD058)
-
-- **ALWAYS** surround tables with blank lines
-- Use proper alignment indicators: `:---`, `:---:`, `---:`
-
-### Code Blocks (MD031, MD040, MD038)
-
-- **ALWAYS** surround fenced code blocks with blank lines
-- **ALWAYS** specify language for code blocks: `typescript`, `bash`, `yaml`
-- Never use bare ``` without language specification
-- **NEVER** use spaces inside code span elements: `code` not ` code `
-
-### Links and References (MD051, MD033)
-
-- **ALWAYS** validate internal link fragments (anchors)
-- Ensure linked sections/headings actually exist
-- Use markdown links instead of HTML `<a>` tags when possible
-
-### File Structure (MD047, MD009)
-
-- **ALWAYS** end files with single newline character
-- **NEVER** use trailing spaces (except for line breaks with 2 spaces)
-
-### Emphasis vs Headings (MD036)
-
-- **NEVER** use emphasis (bold/italic) as heading replacement
-- Use proper heading levels instead of **Bold Text**
-
-### HTML Elements (MD033)
-
-- Avoid inline HTML when possible
-- Only use HTML for complex structures not supported in markdown
-
-## Examples
-
-**Good:**
-
-````markdown
-# Document Title
-
-## Section Heading
-
-Content with **bold text** and _italics_.
-
-### Subsection
-
-Here is a list with proper spacing:
-
-- First item
-- Second item
-
-Here is a properly numbered ordered list:
-
-1. First step
-2. Second step
-3. Third step
-
-| Name |  Type  | Description |
-| :--- | :----: | ----------: |
-| id   | number | Primary key |
-| name | string | User's name |
-
-Code example with language specified:
-
-```typescript
-function example(): void {
-  console.log("Hello, Universe!");
-}
-```
-
-Valid internal link: [See examples](#examples)
-````
-
-**Bad:**
-
-````markdown
-# Incorrect Heading:
-content without proper spacing
-
-### Another heading!
-- List without spacing
-- Second item
-
-4. Starting with wrong number
-5. Continuing incorrectly
-
-|| No | spacing | around ||
-
-```
-function withoutLanguageSpecified() {}
-```
-
-<a href="#nonexistent">Broken link</a>
-````
-
-## Summary of Critical Rules
-
-- ATX-style headings with space after hash, no trailing punctuation
-- Proper heading hierarchy (don't skip levels)
-- Blank line before and after headings, lists, tables, and code blocks
-- Sequential numbering for ordered lists starting with 1
-- Always specify language in fenced code blocks
-- Validate all internal link fragments
-- End files with exactly one newline
-- Never use bold/italic as heading replacements
-- Use markdown links instead of HTML when possible
-
-## In This Repository
-
-### What it applies to
-
-All Markdown outside `app/frontend/`: `AGENTS.md`, `.ai/` (rules, specs, decisions, skills), `docs/`, and the READMEs.
-
-### Checking
-
-Run markdownlint from the repository root. The settings are in `.markdownlint-cli2.jsonc` (line length off, `<img>` allowed for the logo):
-
-```bash
-docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2
-```
-
-or
+From the repository root, run [markdownlint with Docker](../../../docs/README.md#writing-a-page) or use Podman.
 
 ```bash
 podman run --rm -v "$PWD:/w:Z" -w /w docker.io/davidanson/markdownlint-cli2:v0.17.2
 ```
 
-Add `--fix` and `-u "$(id -u):$(id -g)"` to repair blank lines and spacing automatically. Fix the rest by hand: code fence languages, list numbering, emphasis used as a heading.
-
-markdownlint doesn't check two of the rules above:
-
-- **Table alignment rows** must use `:---` (left), `:---:` or `---:`, never a bare `---`.
-- **Anchors in links to other files** (`page.md#section`) must match a heading in that file. MD051 checks anchors within the same file only.
-
-### Page formats
-
-- **`docs/` pages** start with the header line described in `docs/README.md`: `Audience · Describes · Checked against code`.
-- **Specs and decision records** follow `.ai/specs/_template.md` and `.ai/decisions/_template.md`. Their status is part of the file name, not the text.
-- **Code fences** without a real language use `text`, for example directory trees and nftables rules. nginx configuration uses `nginx`.
+For automatic spacing repairs, put `-u "$(id -u):$(id -g)"` before the image and `--fix` after it. Correct other problems manually. Examine fence languages, list numbers and headings.

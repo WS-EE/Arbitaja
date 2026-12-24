@@ -1,6 +1,18 @@
 # See docs/contributing.md for version updates and docs/security.md for security updates.
 version: 2
 updates:
+  - package-ecosystem: pip
+    directory: /.ai/tools
+    target-branch: devel
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "maintain"
+    groups:
+      documentation-minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: maven
     directory: /app/backend
     target-branch: devel
@@ -27,7 +39,7 @@ updates:
     ignore:
       # openapi-typescript 7 accepts only TypeScript 5 (spec 0025). Remove this when it accepts 6 or 7.
       - dependency-name: typescript
-        update-types: [version-update:semver-major]
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directories:
@@ -56,7 +68,7 @@ updates:
         versions: ["~> 1.31.0", "~> 1.33.0", "~> 1.35.0"]
       # A PostgreSQL major needs a dump and restore (docs/operations/maintenance.md), never a tag change alone.
       - dependency-name: postgres
-        update-types: [version-update:semver-major]
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: gomod
     directory: /app/agent

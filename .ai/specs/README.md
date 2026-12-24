@@ -1,92 +1,86 @@
 # Specs: what to build next
 
-One file per feature or change, written before the work starts, so the user and the agent agree on what "done" means. Copy `_template.md` to start one.
+Before work starts, copy `_template.md` to one file for each feature or change. Agree on the acceptance criteria with the user.
 
 ## File names carry the status
 
-`NNNN.status.short-name.md`, for example `0001.ready.competitor-self-service.md`. Numbers follow the order specs were written and are never reused. When the status changes, rename the file (same number and short name) and update the index below. The status in the name is the only place the status lives; don't repeat it inside the file.
+Use `NNNN.status.short-name.md`, for example `0001.ready.competitor-self-service.md`. Assign numbers in sequence. Do not use a number again. Keep the status out of the text.
 
-| Status | Does it apply? | Meaning |
-| :--- | :--- | :--- |
-| `draft` | Not yet | Being written or discussed. Don't implement it unless the user asks. |
-| `ready` | **Yes, next work** | The user agreed to it, and it can be picked up. |
-| `in-progress` | **Yes, being built** | Someone is implementing it; the header names the branch. Read it before touching the same area. |
-| `done` | No (history), in `inactive/` | Finished on the branch it was built on: implemented, and its acceptance criteria checked or explained. The header names that branch and its commits (or the PR, once there is one), and the file lists deviations. It doesn't wait for the merge (`decisions/0018.*`). Current behaviour is in `.ai/rules/`, not here. |
-| `dropped` | No, in `inactive/` | Not doing it; one line says why, so it isn't proposed again without that context. |
+| Status | When to use it |
+| :--- | :--- |
+| `draft` | Under discussion. Start work only at the user's request. |
+| `ready` | The user agreed. Work can start. |
+| `in-progress` | Work started on the branch in the header. Read the spec before you change that area. |
+| `done` | Implementation is complete. The spec gives acceptance results or reasons for exceptions (`decisions/0018.*`). |
+| `dropped` | No further work. Give the reason in one line for future proposals. |
 
 ## Folders: active and inactive
 
-- **`.ai/specs/`** holds the active specs: `draft`, `ready` and `in-progress`. `ls .ai/specs` shows only work that is planned or underway.
-- **`.ai/specs/inactive/`** holds the `done` and `dropped` specs. They are history: read one only to learn why something was built the way it was (`decisions/0022.*`).
+Keep only `draft`, `ready` and `in-progress` specs in `.ai/specs/`. Keep only `done` and `dropped` specs in `.ai/specs/inactive/` (`decisions/0022.*`). Read these only for history. See `.ai/rules/` for current behavior.
 
-A spec moves to `inactive/` in the same commit that renames it to `done` or `dropped` (`git mv`), and moves back if it is reopened. Every `done` and `dropped` spec is in `inactive/`, and every spec in `inactive/` is `done` or `dropped`. References use the number only (`specs/0017.*`), so they stay valid in either folder; look in both.
+Refer to the number (`specs/0017.*`). Look in the two folders. Use `ls .ai/specs` for current work. To find applicable specs, run `ls .ai/specs/*.ready.* .ai/specs/*.in-progress.*`.
 
-Check that nothing is in the wrong folder (both commands print nothing):
+These commands must give no output.
 
 ```bash
 ls .ai/specs/*.done.* .ai/specs/*.dropped.* 2>/dev/null
 ls .ai/specs/inactive/ | grep -Ev '\.(done|dropped)\.'
 ```
 
-To see what is planned or underway: `ls .ai/specs/*.ready.* .ai/specs/*.in-progress.*`
-
 ## How agents use specs
 
-- Before starting work, check for a `ready` or `in-progress` spec that covers it, and follow it.
-- If the user's request and the spec disagree, ask which one wins, and update the spec to match the answer.
-- Starting a spec: rename it `ready` → `in-progress` and fill in the branch.
-- Finishing a spec:
-  - tick the acceptance criteria you met and write down deviations
-  - rename it to `done` and move it to `inactive/` (`git mv`) on the branch you finished it on, in that branch's own commits, and fill in `Done in:` with the branch and commits (or the PR); don't wait for the merge
-  - update `.ai/rules/` for any behaviour that changed (see `rules/documentation.md`)
-- A spec that makes a lasting design choice should also get a decision record in `.ai/decisions/`. The spec says what to build; the decision record says why, and it outlives the spec.
+1. Before work, read applicable `ready` and `in-progress` specs. Follow them. If a request conflicts with a spec, get the user's decision. Update the spec accordingly.
+2. At the start, change `ready` to `in-progress`. Add the branch to the header.
+3. For a lasting design choice, record the reason in `.ai/decisions/`.
+4. At completion, mark each criterion you met. Record deviations. Update `.ai/rules/` for changed behavior (see `rules/documentation.md`).
+5. Set `Done in:` to the branch and commits or the PR. Mark the spec `done` on that branch before the merge.
+
+For each status change, rename the file with `git mv`. Keep the number and short name. Move finished or dropped specs to `inactive/` in the same commit. Move reopened specs back. Update the index.
 
 ## Index
 
-Keep this list in step with the files.
-
 | # | Spec | Status |
 | :--- | :--- | :--- |
-| 0001 | `docs/` as shared reference for people and agents | done |
-| 0002 | Reject bad and anonymous requests with 400 and 401, not 500 | done |
-| 0003 | Move the agent docs to `.ai/` and adapt the skills | done |
+| 0001 | Shared `docs/` for people and agents | done |
+| 0002 | Replace HTTP 500 with 400 for invalid requests and 401 for anonymous requests | done |
+| 0003 | Move agent documentation to `.ai/` and adapt skills | done |
 | 0004 | reCAPTCHA on login and signup (issue #3) | dropped |
-| 0005 | Full role-based access control (RBAC) (issue #7) | done |
-| 0006 | Swagger shows only what the API needs (issue #18) | done |
-| 0007 | Admins add users, including admins (issue #23) | done |
-| 0008 | Open the competition chart or table full screen (issue #26) | done |
-| 0009 | Dashboard auto refresh and float totals (issue #27) | done |
-| 0010 | Score chart draws the totals the backend returns (issue #33) | done |
-| 0011 | Show criterion points per competitor (issue #34) | done |
-| 0012 | Delete modal acts on the row that was clicked (issue #35) | done |
-| 0013 | Remove a competitor or criterion from a competition (issue #36) | done |
-| 0014 | Page the tables that still list everything (issue #37) | done |
-| 0015 | Public competition endpoints stop exposing personal data | done |
-| 0016 | Editing another user's account follows the escalation rule | done |
-| 0017 | Scores only for linked criteria, and the chart and table agree | done |
-| 0018 | Safe defaults for a production start | done |
-| 0019 | Competition times are checked on the server | done |
-| 0020 | Conflict of interest follows the person, not a database row | done |
+| 0005 | Full role-based access control (RBAC, issue #7) | done |
+| 0006 | Only API DTOs in Swagger (issue #18) | done |
+| 0007 | Admins create users and admins (issue #23) | done |
+| 0008 | Full-screen competition chart or table (issue #26) | done |
+| 0009 | Automatic dashboard refresh and floating-point totals (issue #27) | done |
+| 0010 | Chart of backend totals (issue #33) | done |
+| 0011 | Criterion points for each competitor (issue #34) | done |
+| 0012 | Delete dialog for the selected row (issue #35) | done |
+| 0013 | Remove competitors or criteria from a competition (issue #36) | done |
+| 0014 | Pagination for remaining tables (issue #37) | done |
+| 0015 | Protect personal data on public competition endpoints | done |
+| 0016 | Permission limits on edits to other accounts | done |
+| 0017 | Scores for linked criteria only and equal chart and table totals | done |
+| 0018 | Safe production defaults | done |
+| 0019 | Server checks of competition times | done |
+| 0020 | Conflict of interest by person across records | done |
 | 0021 | Production proxy, cookies and headers | done |
-| 0022 | E2E tests make their own data instead of taking "the first" row | done |
-| 0023 | Scoring agents check competitors' work and record points | done |
-| 0024 | Score history, archiving, and deleting competitions with scores | done |
-| 0025 | Update every dependency to its latest version | done |
-| 0026 | Per-criterion results use the same cutoff as the chart | done |
-| 0027 | Editing competition times leaves scores outside them | done |
-| 0028 | Chart colours stay distinct with many competitors | done |
-| 0029 | View, edit and delete a competition's score history (merged into 0024) | dropped |
-| 0030 | Agent routing, editable agents and competition admin screens | done |
-| 0031 | Request validation and no secrets in logs | done |
-| 0032 | Shared backend helpers instead of copies | done |
-| 0033 | One date format, one way to handle failed API calls, and shared pieces in the frontend | done |
-| 0034 | Competitors link to users without losing their competition data | done |
-| 0035 | The Checks tab shows the recorded score, and score history keeps the output and a reason | done |
-| 0036 | Users and signups: duplicates, agent accounts and audit | done |
-| 0037 | Production images and the agent's configuration are stricter | done |
-| 0038 | Access rules can't be sidestepped by editing your email, removing roles or revoking keys | done |
-| 0039 | No scores from people after the scores are published | done |
-| 0040 | Agent batches never overwrite a person's score recorded at the same moment | done |
-| 0041 | Deleting and purging competitions can't be stopped by rows they don't know | done |
-| 0042 | Arbitaja starts its own scoring agent, set up from the browser and available to every competition | done |
-| 0043 | Decisions validation | done |
+| 0022 | Independent E2E test data | done |
+| 0023 | Scoring agents check work and record points | done |
+| 0024 | Score history, archives and deletion of competitions with scores | done |
+| 0025 | Latest versions of all dependencies | done |
+| 0026 | Same cutoff for criteria and chart | done |
+| 0027 | Scores outside changed competition times | done |
+| 0028 | Distinct chart colors for many competitors | done |
+| 0029 | View, edit and delete score history (part of 0024) | dropped |
+| 0030 | Agent selection, agent edits and competition admin screens | done |
+| 0031 | Request validation and logs without secrets | done |
+| 0032 | Shared backend helpers | done |
+| 0033 | Common date format, API error handling and frontend components | done |
+| 0034 | Link competitors to users and keep competition data | done |
+| 0035 | Scores on Checks, output and reasons in score history | done |
+| 0036 | Duplicate users and signups, agent accounts and audit | done |
+| 0037 | Stricter production images and agent configuration | done |
+| 0038 | Access limits for email changes, role removal and key revocation | done |
+| 0039 | No human scores after publication | done |
+| 0040 | Agent batches cannot replace human scores at the same time | done |
+| 0041 | Unknown rows must not prevent competition deletion or purge | done |
+| 0042 | Browser setup of a built-in scoring agent for all competitions | done |
+| 0043 | Decision validation | done |

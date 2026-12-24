@@ -5,71 +5,110 @@ paths:
   - "app/.env-example"
   - "app/README.md"
   - "app/backend/dev.env"
-  - "docs/operations/**"
   - ".github/dependabot.yml"
 ---
 
 # Deployment & environment
 
-All services are defined in `app/docker-compose.yaml` and selected with profiles. Run commands from `app/`. The operator guides are `docs/operations/configuration.md` (every env variable), `deployment.md` (profiles, routing, SSL proxy, firewall) and `maintenance.md` (backups, upgrades, logs, key rotation). `app/README.md` is a short quick start that links to them. Update those pages with any change here; this rule keeps only what matters when changing the Docker setup.
+Select services by profile in `app/docker-compose.yaml`. Run commands from `app/`. Update the quick start in `app/README.md` and the linked operator guides with each change.
+
+- [`docs/operations/configuration.md`](../../docs/operations/configuration.md) lists all environment variables.
+- [`deployment.md`](../../docs/operations/deployment.md) covers profiles, routing, SSL proxy and firewall.
+- [`maintenance.md`](../../docs/operations/maintenance.md) covers backups, upgrades, logs and key rotation.
 
 ## Environment variables
 
-The variables are listed in `docs/operations/configuration.md`. Pitfalls when changing the setup:
-
-- `POSTGRES_URL` is `host:port` only (e.g. `db:5432`).
-- `VITE_APP_API_ENDPOINT` must be exactly `api/` (matching the nginx `location /api/`); with the old `api/v1/` every call 401s and the app hangs on "Loading backend".
-- The postgres container creates its superuser from `POSTGRES_USER` (unset, so `postgres`); the backend logs in as `POSTGRES_USERNAME`. They must match.
-- Liquibase seed changesets run once, so changing `ADMIN_*` in `.env` later does nothing.
-- `app/.env` and `app/database_data/` are gitignored. `app/backend/dev.env` holds values for running the backend **outside Docker** (Postgres on `localhost:5432`, base URL `http://localhost:8080/`, empty API endpoint).
+- Use only `host:port` for `POSTGRES_URL` (for example `db:5432`).
+- Set `VITE_APP_API_ENDPOINT` to `api/` to match nginx `location /api/`. With `api/v1/`, each request gets 401 and the app stays on “Loading backend”.
+- The database uses `POSTGRES_USER` for the superuser (default `postgres`). The backend login `POSTGRES_USERNAME` must match.
+- Liquibase runs each seed changeset once. Later changes to `ADMIN_*` in `.env` have no effect.
+- Git ignores `app/.env` and `app/database_data/`. For a backend outside Docker, `app/backend/dev.env` uses PostgreSQL on `localhost:5432`, base URL `http://localhost:8080/` and an empty API endpoint.
 
 ## Profiles
 
 ### dev profile
 
-`--profile dev`, served on host port 3000 (port 80 would need admin rights on Linux):
+Use `--profile dev` on host port 3000. On Linux, you need administrator rights for port 80. Development and production share `app/.env` and `db`.
 
-- `backend-dev`: `eclipse-temurin:25.0.5.1_2-jdk` running the Maven wrapper (`./mvnw spring-boot:run`; Maven's version is in `.mvn/wrapper/maven-wrapper.properties`). Its `environment:` sets `SESSION_COOKIE_SECURE=false` (dev is plain http) and `API_DOCS_ENABLED=true` (for Swagger and `npm run generate:api`); both are off/secure by default because `app/.env` is shared with prod. Dependencies are downloaded at image build time (`mvn dependency:copy-dependencies`) and the container runs `mvn spring-boot:run`. `backend/src` and `backend/target` are mounted, so code changes need only a container restart or devtools reload. Maven never deletes files from the mounted `target/` whose source is gone. An old `target/classes/application.properties` there overrides `application.yaml`, and the datasource then fails with `Driver ... claims to not accept jdbcUrl, db:5432`. Clear `backend/target` (it is root-owned, so delete it from a container or with sudo) when the backend fails at startup after a big change. A `pom.xml` change needs `docker compose --profile dev build backend-dev`.
-- `frontend-dev`: `node:26.15.0-alpine` running `npm run dev` on :3000. `frontend/src` and `frontend/public` are mounted for HMR. A `package.json` change needs a rebuild. `vite.config.ts` allows the host `frontend-dev` so the proxy can reach it, plus the host name of `VITE_APP_BASE_URL` (Vite answers 403 "Blocked request" to any other `Host`). `vite.config.ts` and `.env` are copied into the image, so changing either needs `docker compose --profile dev build frontend-dev`.
-- `proxy`: image `arbitaja/dev/proxy`, built from `nginx:1.30.9-alpine` (`docker-build/dev/nginx.conf`, copied into the image by `dev-proxy.dockerfile`, so changes need `docker compose --profile dev build proxy`), listening on :80 in the container and published as host port 3000. Only the proxy is published; `frontend-dev` isn't, as its :3000 would clash:
-  - `/` → `frontend-dev:3000`, with WebSocket upgrade headers so Vite's HMR socket works through the proxy
-  - `/api/` → `backend-dev:8080/` by default (see Routing invariant)
-  - `/swagger` → backend Swagger UI
-  - `API_DOCS_ENDPOINT` (default `/api-docs`) → backend OpenAPI JSON
-  - nginx resolves `backend-dev` once, at start. Under Podman a restarted `dev_backend` can get a new IP, and the proxy then answers 502 (`Host is unreachable` in its log) until `docker exec dev_proxy nginx -s reload`.
-- `db`: shared with prod.
+#### Backend development
+
+- `backend-dev` uses `eclipse-temurin:25.0.5.1_2-jdk`. The Maven wrapper runs the equivalent of `mvn dependency:copy-dependencies` at build time (`./mvnw -B -q dependency:copy-dependencies`). The container runs `./mvnw spring-boot:run` (the wrapper for `mvn spring-boot:run`).
+- `environment:` sets `SESSION_COOKIE_SECURE=false` for HTTP and `API_DOCS_ENABLED=true` for Swagger and `npm run generate:api`. Keep secure cookies and disabled API documentation as defaults.
+- Compose mounts `backend/src` and `backend/target`. After code changes, restart the container or reload with DevTools. After a `pom.xml` change, run `docker compose --profile dev build backend-dev`.
+- Maven leaves files in the mounted `target/` after source removal. A previous `target/classes/application.properties` overrides `application.yaml`. The datasource then fails with `Driver ... claims to not accept jdbcUrl, db:5432`. For startup failures after large changes, clear `backend/target`. Root owns this directory. Use a container or sudo.
+
+#### Frontend development
+
+- `frontend-dev` runs `npm run dev` on port 3000 in `node:26.15.0-alpine`. Mount `frontend/src` and `frontend/public` for HMR.
+- `vite.config.ts` permits `frontend-dev` for the proxy and the host from `VITE_APP_BASE_URL`. Vite rejects other `Host` values with 403 “Blocked request”.
+- The image contains `vite.config.ts` and `.env`. After changes to either file or `package.json`, run `docker compose --profile dev build frontend-dev`.
+
+#### Development proxy
+
+`proxy` uses `arbitaja/dev/proxy` from `nginx:1.30.9-alpine`. Publish only proxy port 80 as host port 3000. If you publish `frontend-dev` on that port, the ports conflict. `dev-proxy.dockerfile` copies `docker-build/dev/nginx.conf` into the image. After changes, run `docker compose --profile dev build proxy`.
+
+| Path | Destination |
+| :--- | :--- |
+| `/` | `frontend-dev:3000` with WebSocket upgrade headers for Vite HMR |
+| `/api/` | `backend-dev:8080/` by default (see [routing](#routing-invariant)) |
+| `/swagger` | Backend Swagger UI |
+| `API_DOCS_ENDPOINT` (default `/api-docs`) | Backend OpenAPI JSON |
+
+nginx resolves `backend-dev` only at startup. Podman can change the IP when `dev_backend` restarts. For HTTP 502 with `Host is unreachable` in the proxy log, run `docker exec dev_proxy nginx -s reload`.
 
 ### prod profile
 
-`--profile prod`, served on port 8080, meant to sit behind a separate SSL-terminating reverse proxy:
+Use `--profile prod` on port 8080 behind a separate SSL reverse proxy.
 
-- `backend`: multi-stage build, `./mvnw clean package -DskipTests` on `eclipse-temurin:25.0.5.1_2-jdk`, then `eclipse-temurin:25.0.5.1_2-jre-alpine` running `java -jar backend.jar` as the unprivileged user `arbitaja` (uid 10001, like the agent's image); the backend writes only to `/tmp` and, with the built-in agent, to the `agent-keys` and `agent-config` volumes (the image creates `/run/arbitaja-agent/keys`, `config` and `state` owned by `arbitaja`, mode `0700`, as the agent's image does, so new volumes take that owner and mode; Podman applies them again whenever an empty volume is mounted), so keep anything new it writes there or on a volume the user owns. A compose `healthcheck` calls `/health` with busybox `wget`, and `frontend` waits for it (`service_healthy`). It must stay `package`: since failsafe 3.6, `-DskipTests` no longer skips the integration tests, and `install`/`verify` would run the E2E tests without a database.
-- `frontend`: multi-stage build, `npm ci` (exactly `package-lock.json`) and `npm run build` with only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT`, passed as `build.args` from `app/.env` (compose reads it for interpolation, and refuses to build without them). Never `COPY .env` into the build: it holds the database and admin passwords, which would stay in the build stage's layers (spec 0037). Then `nginx:1.30.9-alpine` (the stable line; `decisions/0021.*`). `docker-build/prod/nginx.conf` serves the SPA with a `try_files … /index.html` fallback and proxies `/api/` → `backend:8080/` by default. It answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404 (the backend also has them off without `API_DOCS_ENABLED=true`), passes `Host`, `X-Real-IP`, `X-Forwarded-For` and the outer proxy's `X-Forwarded-Proto` (falling back to its own scheme through a `map`), and adds the security headers to every response. The CSP is enforced (`Content-Security-Policy`), checked on every page in Chromium; a frontend change that loads external resources must widen it. The `map` is at the top of the file, which nginx includes in its `http` block.
-- `db`: shared. It has a `pg_isready` healthcheck, and both backends wait for it (`depends_on … condition: service_healthy`), so nothing relies on `restart: always` at start (spec 0037).
+#### Production backend
+
+- Build `backend` in stages. Run `./mvnw clean package -DskipTests` on `eclipse-temurin:25.0.5.1_2-jdk`. Keep `package`. Since Failsafe 3.6, `-DskipTests` does not skip integration tests. With `install` or `verify`, E2E tests run without a database.
+- On `eclipse-temurin:25.0.5.1_2-jre-alpine`, run `java -jar backend.jar` as unprivileged user `arbitaja` (UID 10001, as in the agent image).
+- The backend writes only to `/tmp` and optional volumes `agent-keys` and `agent-config`. Keep new writes there or on a volume that the user owns.
+- The backend and agent images give UID 10001 ownership of `/run/arbitaja-agent/keys`, `config` and `state` with mode `0700`. New volumes inherit these settings. Podman applies them at each mount of an empty volume.
+- The Compose `healthcheck` calls `/health` with BusyBox `wget`. The `frontend` service waits for `service_healthy`.
+
+#### Production frontend
+
+- Run `npm ci` with `package-lock.json`, then `npm run build`. Compose reads `app/.env` for interpolation. Pass only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` as `build.args`. The build stops if a value is missing. Rebuild the image when `VITE_*` values change.
+- Do not use `COPY .env` in the build. The resulting layers contain the database and administrator passwords (spec 0037).
+- Use stable `nginx:1.30.9-alpine` for the runtime stage (`decisions/0021.*`). `docker-build/prod/nginx.conf` serves the SPA with `try_files … /index.html` as fallback. It forwards `/api/` to `backend:8080/` by default.
+- Return 404 for `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs`. The backend disables these paths unless `API_DOCS_ENABLED=true`.
+- Forward `Host`, `X-Real-IP`, `X-Forwarded-For` and the outer proxy's `X-Forwarded-Proto`. Keep the `map` for fallback to the local scheme first in the file. nginx includes it in the `http` block.
+- Add security headers to each response. nginx enforces `Content-Security-Policy`. Chromium checks covered each page. Extend the policy for new external resources.
 
 ### agent profile (Server Built-in Agent)
 
-`--profile agent`, with `dev` or `prod`, and `BUILTIN_AGENT_ENABLED=true` (spec 0042, `decisions/0037.*` and `decisions/0044.*`). See [Server Built-in Agent](../../docs/operations/scoring-agent.md#server-built-in-agent).
+For the [Server Built-in Agent](../../docs/operations/scoring-agent.md#server-built-in-agent), use `--profile agent` with `dev` or `prod` and `BUILTIN_AGENT_ENABLED=true` (spec 0042, `decisions/0037.*` and `decisions/0044.*`).
 
-- `agent`: built from `app/agent/Dockerfile` (`VERSION=builtin`), `-keys-dir` mode. It joins **only** the network `agent`, which `frontend` and `proxy` also join (they keep `default`), and reaches Arbitaja through nginx (`BUILTIN_AGENT_SERVER_URL`, `http://proxy/api/` for `backend-dev`); never give it the `default` network, which reaches the database and the backend.
-- It runs as root only to read the backend's files and switch to `scripts` (uid 10002) for local checks: `cap_drop: ALL`, `cap_add` exactly `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID`, `SETGID`, `no-new-privileges`, `read_only`, `tmpfs /tmp`, `mem_limit`, `pids_limit`. Keep all of them; a new capability needs a decision.
-- Keep `init: true` on the agent service. See [process handling](../../docs/operations/scoring-agent.md#how-it-runs) and `decisions/0046.*`.
-- Volumes `agent-keys`, `agent-config` (backend rw, agent ro) and `agent-state` (agent rw, backend ro), mounted at the same paths under `BUILTIN_AGENT_DIR` in both containers. They are top-level named volumes, so they exist with any profile. No `depends_on`: the agent retries.
+- Build `agent` from `app/agent/Dockerfile` with `VERSION=builtin`. Run in `-keys-dir` mode.
+- Connect the agent only to the `agent` network. `frontend` and `proxy` also use this network and keep `default`. Keep the agent off `default` because that network gives access to the database and backend.
+- Route agent traffic through nginx (`BUILTIN_AGENT_SERVER_URL`, `http://proxy/api/` for `backend-dev`). The agent retries without `depends_on`.
+- Use root only to read backend files and switch to `scripts` (UID 10002) for local checks. Keep `cap_drop: ALL`. Limit `cap_add` to exactly `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`. Each new capability must have a decision.
+- Keep `no-new-privileges`, `read_only`, `tmpfs /tmp`, `mem_limit`, `pids_limit` and `init: true`. See [process handling](../../docs/operations/scoring-agent.md#how-it-runs) and `decisions/0046.*`.
+- Mount top-level named volumes at identical paths under `BUILTIN_AGENT_DIR` in each container. They exist in all profiles. Only the backend can write `agent-keys` and `agent-config`. Only the agent can write `agent-state`. Each container can read all three volumes.
 
 ### db service
 
-Both profiles: image `arbitaja/postgres:19`, built from `postgres:19.0` (the Debian image, not Alpine, so the collation stays glibc; `docker-build/postgres.dockerfile`, which only does `EXPOSE 5432`). `app/database_data/` is bind-mounted at `/var/lib/postgresql`, **not** `/var/lib/postgresql/data`: PostgreSQL 18+ images keep their data in `/var/lib/postgresql/<major>/docker`, so it is in `app/database_data/19/docker`, and a mount at the old path would be ignored. A new major version needs a dump and restore (`docs/operations/maintenance.md`). The port is **not published to the host**; add `ports: ["5432:5432"]` locally if you want to run the backend or E2E tests from the host. Liquibase creates the schema when the backend starts.
+- Development and production use `arbitaja/postgres:19`. `docker-build/postgres.dockerfile` adds only `EXPOSE 5432` to Debian `postgres:19.0`. Keep Debian for glibc collation. Do not use Alpine.
+- PostgreSQL 18 and later use `/var/lib/postgresql/<major>/docker`. Mount `app/database_data/` at `/var/lib/postgresql` for data in `app/database_data/19/docker`. A mount at `/var/lib/postgresql/data` has no effect. For a new major version, dump and restore as in [`docs/operations/maintenance.md`](../../docs/operations/maintenance.md#moving-from-postgresql-17-to-19).
+- Keep the port internal. For local backend or E2E tests from the host, you can add `ports: ["5432:5432"]` locally.
+- Each backend waits for `pg_isready` (`depends_on … condition: service_healthy`, spec 0037). Startup does not depend on `restart: always`. Liquibase creates the schema at backend startup.
 
-Every bind mount carries an SELinux relabel flag (`:z`, and `:Z` on `database_data`). Without it, rootless Podman on an SELinux host (RHEL, Fedora) gets `Permission denied` on the mounts: Postgres loops on `chown`, and the backend can't write `target/` and never reaches Liquibase. Docker on hosts without SELinux ignores the flags. Keep the flags on any new mount.
+Keep SELinux relabel flags on all current and new bind mounts. Use `:z` and, for `database_data`, `:Z`. Without them, rootless Podman on RHEL or Fedora with SELinux gives `Permission denied`. PostgreSQL repeats `chown` and the backend cannot write `target/` or start Liquibase. Docker ignores the flags on hosts without SELinux.
 
 ### Containers and versions
 
-Container names: `dev_frontend`, `dev_backend`, `dev_proxy`, `frontend`, `backend`, `agent` (profile `agent`), `postgresql`. Useful commands: `docker logs -f dev_backend`, `docker exec -it postgresql psql -U postgres -d arbitaja`.
+Container names are `dev_frontend`, `dev_backend`, `dev_proxy`, `frontend`, `backend`, `agent` (profile `agent`) and `postgresql`. Use `docker logs -f dev_backend` for logs and `docker exec -it postgresql psql -U postgres -d arbitaja` for SQL.
 
-Pin each base image to an exact version. Use the full image name (`docker.io/library/…`) where Podman has no short-name alias. Keep the JDK image and Maven wrapper for both backend builds. Follow [the version policy and Docker filter checks](../../docs/contributing.md#updating-dependencies) when you change an image or `.github/dependabot.yml` (`decisions/0021.*`, `decisions/0034.*`). See [security updates](../../docs/security.md#keeping-dependencies-up-to-date) for the repository settings.
+Pin each base image to an exact version. Use full names (`docker.io/library/…`) where Podman lacks short-name aliases. Keep the JDK image and Maven wrapper for each backend build. Get the Maven version from `.mvn/wrapper/maven-wrapper.properties`.
 
-Because the `VITE_*` values are baked in at build time, the prod frontend image must be rebuilt whenever they change.
+For image or `.github/dependabot.yml` changes, follow the [version policy and Docker filter checks](../../docs/contributing.md#updating-dependencies) (`decisions/0021.*`, `decisions/0034.*`). See [security updates](../../docs/security.md#keeping-dependencies-up-to-date) for repository settings.
 
 ## Routing invariant
 
-Compose supplies the same `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` to nginx and Spring. The nginx image sources `docker-build/19-backend.envsh` before it expands the templates. Keep the health check and the public cookie path in step with these routes (see `docs/operations/deployment.md`). Both nginx configs replace the public `/api` prefix with the internal context path, so controller paths stay prefix-free (`/v2/...`, `/login-user`, `/health`). A new backend path is reachable at `/api/<path>` without changing nginx. Check the public paths (`app.public-apis`) and CORS. Keep the 5 MiB limit on the exact agent outcomes path in both profiles. The nested location needs its own `proxy_pass`.
+Compose gives nginx and Spring the same `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT`. nginx sources `docker-build/19-backend.envsh` before template expansion. Keep health checks and the public cookie path consistent with [`docs/operations/deployment.md`](../../docs/operations/deployment.md#routing).
+
+- Each nginx configuration replaces `/api` with the internal context path. Keep controller paths free of this prefix (`/v2/...`, `/login-user`, `/health`).
+- New paths work at `/api/<path>` without nginx changes. Check `app.public-apis` and CORS.
+- In each profile, keep the 5 MiB limit on the exact agent outcomes path. Give the nested location its own `proxy_pass`.
