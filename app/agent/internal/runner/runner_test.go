@@ -230,7 +230,9 @@ func TestClosingStopsRounds(t *testing.T) {
 	}
 }
 
-func TestClosingStopsQueuedScriptsUntilReopened(t *testing.T) {
+// Hold the only execution slot until the agent has received the new assignment.
+func startQueuedRound(t *testing.T) (*harness, string) {
+	t.Helper()
 	dir := t.TempDir()
 	target := api.Target{CompetitorID: 7, Address: dir}
 	a := assignment()
@@ -250,24 +252,50 @@ while [ ! -f "$ARB_TARGET/finish" ]; do sleep 0.02; done`},
 		_, err := os.Stat(filepath.Join(dir, "started"))
 		return err == nil
 	})
-	fake.update(func(a *api.Assignment) {
-		a.Revision = "closed"
-		a.Competition.AgentScoringClosedAt = ptr(time.Now())
-		a.Competition.ScoringOpen = false
-		fake.notMod = 0
-	})
-	waitFor(t, "another poll after closure", func() bool {
-		fake.mu.Lock()
-		defer fake.mu.Unlock()
-		return fake.notMod > 0
+	return h, dir
+}
+
+func finishQueuedRound(t *testing.T, h *harness, dir, revision string) {
+	t.Helper()
+	waitFor(t, "the updated assignment", func() bool {
+		a, _ := h.runner.current()
+		return a != nil && a.Revision == revision
 	})
 	if err := os.WriteFile(filepath.Join(dir, "finish"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the current round to finish", func() bool { return h.rounds.Load() == 1 })
+	waitFor(t, "the current round to finish", func() bool { return h.rounds.Load() >= 1 })
 	if _, err := os.Stat(filepath.Join(dir, "queued")); !os.IsNotExist(err) {
-		t.Fatal("the queued script started after closure")
+		t.Fatal("the queued script started after the assignment changed")
 	}
+}
+
+func TestReassignmentStopsQueuedScripts(t *testing.T) {
+	h, dir := startQueuedRound(t)
+	h.fake.update(func(a *api.Assignment) {
+		a.Revision = "reassigned"
+		a.Checks = a.Checks[1:]
+		a.Checks[0].ID = 3
+		a.Scripts[1].Body = "true"
+	})
+	finishQueuedRound(t, h, dir, "reassigned")
+	waitFor(t, "the new assignment to run", func() bool {
+		return h.fake.results()[[2]int{3, 7}] == "pass"
+	})
+	if results := h.fake.results(); results[[2]int{1, 7}] != "pass" || len(results) != 2 {
+		t.Fatalf("want only the running check and the new check, got %v", results)
+	}
+}
+
+func TestClosingStopsQueuedScriptsUntilReopened(t *testing.T) {
+	h, dir := startQueuedRound(t)
+	fake := h.fake
+	fake.update(func(a *api.Assignment) {
+		a.Revision = "closed"
+		a.Competition.AgentScoringClosedAt = ptr(time.Now())
+		a.Competition.ScoringOpen = false
+	})
+	finishQueuedRound(t, h, dir, "closed")
 	waitFor(t, "the refusal of the late outcome", func() bool {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()

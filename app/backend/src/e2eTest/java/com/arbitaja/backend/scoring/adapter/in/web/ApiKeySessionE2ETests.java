@@ -72,7 +72,13 @@ class ApiKeySessionE2ETests extends ScoringWebE2EBase {
         var login = new TestingAuthenticationToken(E2EFixture.NO_ROLES_USER, null, "ROLE_USER");
         browser.setAttribute(SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(login));
 
-        var result = mockMvc.perform(request.session(browser)).andExpect(status().is2xxSuccessful()).andReturn();
+        // A servlet container sets the requested ID from the cookie. MockMvc's session() alone does not.
+        var result = mockMvc.perform(request.session(browser).with(req -> {
+            req.setRequestedSessionId(id);
+            req.setRequestedSessionIdFromCookie(true);
+            return req;
+        })).andExpect(status().is2xxSuccessful()).andReturn();
+        assertNull(result.getResponse().getCookie("JSESSIONID"));
         assertSame(browser, result.getRequest().getSession(false));
         assertEquals(id, browser.getId());
         var context = (SecurityContextImpl) browser.getAttribute(SPRING_SECURITY_CONTEXT_KEY);

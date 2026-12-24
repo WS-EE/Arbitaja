@@ -474,7 +474,7 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
     }
 
     @Override
-    public List<Integer> findDeletedChains(@NonNull Integer competitionId, @NonNull Collection<Integer> ids) {
+    public List<Integer> lockDeletedChains(@NonNull Integer competitionId, @NonNull Collection<Integer> ids) {
         return ids(entityManager.createNativeQuery("""
                 WITH RECURSIVE members(id) AS (
                     SELECT id FROM scoring_history_deleted
@@ -484,7 +484,8 @@ public class ScoringHistoryTablePersistenceAdapter implements ScoringHistoryTabl
                     JOIN scoring_history_deleted cur ON cur.id = m.id
                     JOIN scoring_history_deleted d ON d.replaces_id = cur.id OR d.id = cur.replaces_id
                 )
-                SELECT id FROM members ORDER BY id""")
+                SELECT d.id FROM scoring_history_deleted d JOIN members m ON m.id = d.id
+                WHERE d.competition_id = :competitionId ORDER BY d.id FOR UPDATE OF d""")
             .setParameter("competitionId", competitionId)
             .setParameter("ids", intArray(ids))
             .getResultList());

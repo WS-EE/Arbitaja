@@ -123,6 +123,52 @@ class SeparationOfDutiesE2ETests extends PamWebE2EBase {
 
     @Test
     @WithMockUser(username = "admin")
+    void aReassignmentStopsConflictingRolesInAnOpenSession() throws Exception {
+        int first = fixture.competition();
+        int second = fixture.competition();
+        int history = createScopedRole("history", "VIEW_SCORING_HISTORY");
+        int checks = createScopedRole("checks", "VIEW_SCORING_CHECKS");
+        CreatedUser owner = createUserThroughApi("scoped");
+        createSet("review", "dynamic", history, checks).andExpect(status().isCreated());
+        assign(owner.id(), history, first);
+        assign(owner.id(), checks, second);
+
+        MockHttpSession session = new MockHttpSession();
+        String scores = "/v2/scoring/history/competition/{id}";
+        String runs = "/v2/scoring/competition/{id}/check-runs";
+        activate(owner.username(), session, history, checks).andExpect(status().isOk());
+        mockMvc.perform(get(scores, first).with(user(owner.username())).session(session)).andExpect(status().isOk());
+        mockMvc.perform(get(runs, second).with(user(owner.username())).session(session)).andExpect(status().isOk());
+
+        assign(owner.id(), checks, first);
+        // Check a protected endpoint before reading the session or touching the role switcher.
+        mockMvc.perform(get(scores, first).with(user(owner.username())).session(session)).andExpect(status().isForbidden());
+        mockMvc.perform(get(runs, first).with(user(owner.username())).session(session)).andExpect(status().isForbidden());
+        activate(owner.username(), session, history, checks).andExpect(status().isConflict());
+        mockMvc.perform(get("/v2/user/me/session").with(user(owner.username())).session(session))
+            .andExpect(jsonPath("$.active_role_ids.length()").value(0))
+            .andExpect(jsonPath("$.switchable_roles.length()").value(2));
+        activate(owner.username(), session, history).andExpect(status().isOk());
+        mockMvc.perform(get(scores, first).with(user(owner.username())).session(session)).andExpect(status().isOk());
+        mockMvc.perform(get(runs, first).with(user(owner.username())).session(session)).andExpect(status().isForbidden());
+    }
+
+    private void assign(int userId, int roleId, int competitionId) throws Exception {
+        mockMvc.perform(post("/v2/user/{id}/roles", userId).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("role_id", roleId, "competition_id", competitionId))))
+            .andExpect(status().is2xxSuccessful());
+    }
+
+    private int createScopedRole(String prefix, String key) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("name", unique(prefix), "assignable_scope", "competition",
+            "permissionIds", List.of(permissionIdByKey(key))));
+        String response = mockMvc.perform(post("/v2/roles/create").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asInt();
+    }
+
+    @Test
+    @WithMockUser(username = "admin")
     void aDynamicSetBlocksConcurrentHierarchyEditsUntilTheTransactionEnds() throws Exception {
         int senior = createRole("senior", "VIEW_USERS");
         int junior = createRole("junior", "VIEW_SIGNUPS");

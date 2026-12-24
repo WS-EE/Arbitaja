@@ -12,10 +12,14 @@ import com.arbitaja.backend.pam.core.port.out.sod.SodConstraintRepositoryPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -56,12 +60,11 @@ public class SeparationOfDuties {
         }
         for (Integer userId : userIds) {
             List<RoleAssignment> assignments = userRoleRepository.findByUserId(userId);
-            for (SodConstraint constraint : statics) {
-                List<RoleRef> breach = breach(constraint, assignments);
-                if (!breach.isEmpty()) {
-                    throw SodException.staticBreach(assignments.get(0).username(), constraint.name(),
-                        constraint.cardinality(), breach);
-                }
+            List<Breach> conflicts = breaches(statics, assignments);
+            if (!conflicts.isEmpty()) {
+                Breach breach = conflicts.getFirst();
+                throw SodException.staticBreach(assignments.getFirst().username(), breach.constraint().name(),
+                    breach.constraint().cardinality(), breach.roles());
             }
         }
     }
@@ -88,7 +91,7 @@ public class SeparationOfDuties {
         rolesAbove.forEach(id -> userRoleRepository.findByRoleId(id).forEach(a -> users.add(a.userId())));
         for (Integer userId : users) {
             List<RoleAssignment> assignments = userRoleRepository.findByUserId(userId);
-            if (!breach(constraint, assignments).isEmpty()) {
+            if (!breaches(List.of(constraint), assignments).isEmpty()) {
                 usernames.add(assignments.get(0).username());
             }
         }
@@ -101,24 +104,50 @@ public class SeparationOfDuties {
      * dynamic sets, or for an API key, {@code null}: every assignment is active.
      */
     public Set<Integer> activeAssignedRoleIds(Integer userId) {
-        Set<Integer> dynamicMembers = dynamicRoleIds();
-        if (dynamicMembers.isEmpty() || sessionRoles.isApiKeyRequest()) {
+        if (sessionRoles.isApiKeyRequest()) {
             return null;
         }
+        List<SodConstraint> dynamic = constraints.findByKind(SodKind.DYNAMIC);
         Set<Integer> chosen = sessionRoles.chosenDynamicRoleIds();
+        if (dynamic.isEmpty()) {
+            if (!chosen.isEmpty()) {
+                sessionRoles.setChosenDynamicRoleIds(Set.of());
+            }
+            return null;
+        }
+        Set<Integer> members = roleIds(dynamic);
+        List<RoleAssignment> assignments = activeAssignments(userId, members, chosen);
         Set<Integer> active = new HashSet<>();
-        for (RoleAssignment assignment : userRoleRepository.findByUserId(userId)) {
-            if (!dynamicMembers.contains(assignment.roleId()) || chosen.contains(assignment.roleId())) {
-                active.add(assignment.roleId());
+        assignments.forEach(a -> active.add(a.roleId()));
+        if (!chosen.isEmpty()) {
+            // An assignment, set or hierarchy edit can invalidate a previously valid selection.
+            // Drop the choices that caused the conflict. Roles outside dynamic sets stay active.
+            for (Breach breach : breaches(dynamic, assignments)) {
+                active.removeIf(id -> members.contains(id) && breach.contributors().contains(id));
+            }
+            Set<Integer> selected = new HashSet<>(active);
+            selected.retainAll(members);
+            if (!selected.equals(chosen)) {
+                sessionRoles.setChosenDynamicRoleIds(selected);
             }
         }
         return active;
     }
 
+    private List<RoleAssignment> activeAssignments(Integer userId, Set<Integer> members, Set<Integer> chosen) {
+        return userRoleRepository.findByUserId(userId).stream()
+            .filter(a -> !members.contains(a.roleId()) || chosen.contains(a.roleId()))
+            .toList();
+    }
+
     /** Every role that belongs to some dynamic set. */
     public Set<Integer> dynamicRoleIds() {
+        return roleIds(constraints.findByKind(SodKind.DYNAMIC));
+    }
+
+    private static Set<Integer> roleIds(List<SodConstraint> constraints) {
         Set<Integer> ids = new HashSet<>();
-        constraints.findByKind(SodKind.DYNAMIC).forEach(c -> ids.addAll(c.roleIds()));
+        constraints.forEach(c -> ids.addAll(c.roleIds()));
         return ids;
     }
 
@@ -127,36 +156,45 @@ public class SeparationOfDuties {
      * a dynamic set's cardinality of roles active in one scope.
      */
     public void assertDynamicSetsHold(Integer userId, Set<Integer> chosenDynamicRoleIds) {
-        Set<Integer> dynamicMembers = dynamicRoleIds();
-        List<RoleAssignment> active = userRoleRepository.findByUserId(userId).stream()
-            .filter(a -> !dynamicMembers.contains(a.roleId()) || chosenDynamicRoleIds.contains(a.roleId()))
-            .toList();
-        for (SodConstraint constraint : constraints.findByKind(SodKind.DYNAMIC)) {
-            List<RoleRef> breach = breach(constraint, active);
-            if (!breach.isEmpty()) {
-                throw SodException.dynamicBreach(constraint.name(), constraint.cardinality(), breach);
-            }
+        List<SodConstraint> dynamic = constraints.findByKind(SodKind.DYNAMIC);
+        List<RoleAssignment> active = activeAssignments(userId, roleIds(dynamic), chosenDynamicRoleIds);
+        List<Breach> conflicts = breaches(dynamic, active);
+        if (!conflicts.isEmpty()) {
+            Breach breach = conflicts.getFirst();
+            throw SodException.dynamicBreach(breach.constraint().name(), breach.constraint().cardinality(), breach.roles());
         }
     }
 
-    /** The members of the set the assignments authorize in their worst scope, if they reach the cardinality. */
-    private List<RoleRef> breach(SodConstraint constraint, List<RoleAssignment> assignments) {
-        Set<Integer> scopes = new HashSet<>();
-        scopes.add(null);
-        assignments.forEach(a -> scopes.add(a.competitionId()));
-        for (Integer scope : scopes) {
+    /** Contributors are the assigned roles that grant one of the conflicting roles, directly or by inheritance. */
+    private record Breach(SodConstraint constraint, List<RoleRef> roles, Set<Integer> contributors) {}
+
+    private List<Breach> breaches(List<SodConstraint> sets, List<RoleAssignment> assignments) {
+        Map<Integer, Set<Integer>> byScope = new HashMap<>();
+        Map<Integer, Set<Integer>> granted = new HashMap<>();
+        for (RoleAssignment assignment : assignments) {
+            byScope.computeIfAbsent(assignment.competitionId(), id -> new HashSet<>()).add(assignment.roleId());
+            granted.computeIfAbsent(assignment.roleId(), id -> {
+                Set<Integer> roles = new HashSet<>(hierarchyRepository.findAllBelow(id));
+                roles.add(id);
+                return roles;
+            });
+        }
+        List<Breach> conflicts = new ArrayList<>();
+        Set<Integer> global = byScope.getOrDefault(null, Set.of());
+        for (Set<Integer> scoped : byScope.values()) {
+            Set<Integer> assigned = new HashSet<>(global);
+            assigned.addAll(scoped);
             Set<Integer> authorized = new HashSet<>();
-            for (RoleAssignment assignment : assignments) {
-                if (assignment.competitionId() == null || assignment.competitionId().equals(scope)) {
-                    authorized.add(assignment.roleId());
-                    authorized.addAll(hierarchyRepository.findAllBelow(assignment.roleId()));
+            assigned.forEach(id -> authorized.addAll(granted.get(id)));
+            for (SodConstraint constraint : sets) {
+                List<RoleRef> hits = constraint.breachedBy(authorized);
+                if (!hits.isEmpty()) {
+                    Set<Integer> contributors = new HashSet<>(assigned);
+                    contributors.removeIf(id -> Collections.disjoint(granted.get(id), constraint.roleIds()));
+                    conflicts.add(new Breach(constraint, hits, contributors));
                 }
             }
-            List<RoleRef> hits = constraint.breachedBy(authorized);
-            if (!hits.isEmpty()) {
-                return hits;
-            }
         }
-        return List.of();
+        return conflicts;
     }
 }

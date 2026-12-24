@@ -1,6 +1,6 @@
 # Contributing
 
-Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-14
+Audience: developers · Describes: repository conventions, `app/backend/pom.xml` (test setup), `app/frontend/package.json` (scripts), `app/agent/` · Checked against code: 2026-12-24
 
 ## How the code is organised
 
@@ -11,7 +11,7 @@ Audience: developers · Describes: repository conventions, `app/backend/pom.xml`
 
   A shared `common` package holds security, health and error handling. Architecture tests enforce the layering.
 - **Frontend:** Vue 3, TypeScript and Vite, in `app/frontend`.
-- **Scoring agent:** Go, one static binary, in `app/agent` ([operations/scoring-agent.md](operations/scoring-agent.md)). It isn't part of the compose stack.
+- **Scoring agent.** The Go binary in `app/agent` runs [standalone](operations/scoring-agent.md) or with the [optional Compose agent profile](operations/deployment.md#server-built-in-agent).
 - **Database:** PostgreSQL. The schema is managed by Liquibase.
 
 ```mermaid

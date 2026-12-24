@@ -37,6 +37,12 @@ public class ScoreRecordingRules {
             .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
     }
 
+    /** Take this shared lock after the score or history row locks, before changing scores. */
+    public ScoringCompetition competitionForScoring(@NonNull Integer competitionId) {
+        return competitionLookup.findForScoring(competitionId)
+            .orElseThrow(() -> EntityNotFoundException.competition(competitionId));
+    }
+
     /** The competition exists (deleted ones don't) and isn't archived: 404 or 409. */
     public ScoringCompetition changeableCompetition(@NonNull Integer competitionId) {
         ScoringCompetition competition = competition(competitionId);

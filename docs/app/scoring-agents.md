@@ -62,12 +62,15 @@ An agent authenticates every request with its **agent key** in the `X-API-KEY` h
 
 - An agent key works only on `/api/v2/scoring/agent/**`, and a personal key only on `POST /api/v2/scoring/history`. Either kind on the other's path gets `401`, and so does a login session ([decision 0020](../../.ai/decisions/0020.accepted.two-kinds-of-api-keys.md)).
 - Registering creates a script account `agent-<competition id>-<agent name>` that can't log in with a password, with the `scorer` role in that competition only. Registering needs only `MANAGE_SCORING_AGENTS`, not `RECORD_SCORING_RESULTS` (organisers register agents but don't record points): the account can't log in and its key works only on this API. Renaming the agent renames the account; its key keeps working. Taking that role away, disabling the agent or revoking the key stops the agent at once (`403` or `401`).
+- A registered agent cannot use personal keys. See [agent account limits](../security.md#the-api-keys).
 - By default, the key expires 7 days after the competition ends. Select **New key** to renew a standalone agent key. The old key stops working when the agent first uses the new key. At the limit `API_KEY_MAX_ACTIVE_PER_USER`, manual renewal returns HTTP 409.
 - The Server Built-in Agent uses the same limit. If the key file is missing or contains an inactive key, the server can replace a lost key at the limit. See [Key recovery](../security.md#the-api-keys).
 - With **allowed addresses** (CIDR ranges) set, calls from other addresses get `403`. Arbitaja checks the client address its own reverse proxy reports (`X-Forwarded-For`, spec 0021): usually the competition network's public (NAT) address, or the web proxy's when the agent uses one. Allow that address, not the agent host's private one.
 - The assignment holds every check, script and expected output of the competition. Keep the key on the agent host, out of competitors' reach.
 
 ## Get the assignment
+
+When the assignment revision changes, the agent discards queued checks from the previous revision. A check in progress can finish. The next round uses the new assignment.
 
 ```http
 GET /api/v2/scoring/agent/assignment
@@ -215,6 +218,8 @@ Each outcome is accepted or refused on its own; the rest of the batch counts. Ar
 | `400` | a broken body, or more than 100 outcomes |
 
 ## When agents score
+
+The server checks the competition again after a report waits for another score transaction. If scoring has closed, the server refuses the outcome. If results are published, the server can keep the run without changing the score.
 
 Agent scoring is open from the competition's start time until someone with `MANAGE_SCORING_AGENTS` closes it on the competition admin page (Agents tab), also after the end time, so final marking can finish ([decision 0028](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md)). Closing is possible from the end time on, and can be undone. While the scores are published, outcomes record nothing.
 

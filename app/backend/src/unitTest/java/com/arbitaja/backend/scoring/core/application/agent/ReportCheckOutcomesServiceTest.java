@@ -96,6 +96,7 @@ class ReportCheckOutcomesServiceTest {
             .publishScores(false).build();
         when(agentRequests.authorize(request)).thenAnswer(invocation ->
             new AgentRequests.Authorized(agent, competition, 1, NOW));
+        when(rules.competitionForScoring(3)).thenAnswer(invocation -> competition);
         checks = new ArrayList<>(List.of(check));
         when(setup.findChecks(3)).thenAnswer(invocation -> checks);
         when(setup.findMemberships(3)).thenReturn(List.of(new CheckSetupRepositoryPort.Membership(7, null)));
@@ -165,6 +166,20 @@ class ReportCheckOutcomesServiceTest {
 
         assertEquals(Status.UNCHANGED, report(outcome("pass")).status());
         verify(runs).saveLatest(any());
+        verify(history, never()).save(any());
+    }
+
+    @Test
+    void publicationOrClosureAfterAuthorizationAppliesToTheWaitingReport() {
+        ScoringCompetition current = ScoringCompetition.builder().id(3).startTime(competition.getStartTime())
+            .endTime(competition.getEndTime()).publishScores(true).build();
+        when(rules.competitionForScoring(3)).thenReturn(current);
+
+        assertEquals(Status.UNCHANGED, report(outcome("pass")).status());
+        current.setPublishScores(false);
+        current.setAgentScoringClosedAt(NOW);
+        assertEquals(Status.REFUSED, report(outcome("pass")).status());
+        verify(runs, times(1)).saveLatest(any());
         verify(history, never()).save(any());
     }
 
@@ -252,9 +267,10 @@ class ReportCheckOutcomesServiceTest {
         service.report(request, List.of(outcome("pass"), outcome("fail").toBuilder().checkId(6).build(),
             unknownCheck, noCompetitor));
 
-        InOrder order = inOrder(setup, scoreLocks, holds, history);
+        InOrder order = inOrder(setup, scoreLocks, rules, holds, history);
         order.verify(setup).findChecks(3);
         order.verify(scoreLocks).lockAll(3, List.of(new ScoreKey(7, 9), new ScoreKey(7, 10)));
+        order.verify(rules).competitionForScoring(3);
         order.verify(holds).findOpenInCompetition(3);
         order.verify(history).findCurrentInCompetition(3);
     }

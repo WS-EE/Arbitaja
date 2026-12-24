@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -101,6 +102,20 @@ class SeparationOfDutiesTest {
         when(sessionRoles.chosenDynamicRoleIds()).thenReturn(Set.of(2));
 
         assertEquals(Set.of(2, 3), sod.activeAssignedRoleIds(7));
+    }
+
+    @Test
+    void aNewInheritanceClearsOnlyConflictingSelections() {
+        RoleRef unrelated = new RoleRef(4, "unrelated");
+        when(constraints.findByKind(SodKind.DYNAMIC)).thenReturn(List.of(set(SodKind.DYNAMIC),
+            new SodConstraint(2, "other", SodKind.DYNAMIC, 2, List.of(unrelated, new RoleRef(5, "extra")), null, null)));
+        when(userRoleRepository.findByUserId(7)).thenReturn(
+            List.of(assignment(CASHIER, 12), assignment(SENIOR, null), assignment(unrelated, null)));
+        when(sessionRoles.chosenDynamicRoleIds()).thenReturn(Set.of(CASHIER.id(), unrelated.id()));
+        when(hierarchyRepository.findAllBelow(SENIOR.id())).thenReturn(Set.of(AUDITOR.id()));
+
+        assertEquals(Set.of(SENIOR.id(), unrelated.id()), sod.activeAssignedRoleIds(7));
+        verify(sessionRoles).setChosenDynamicRoleIds(Set.of(unrelated.id()));
     }
 
     @Test

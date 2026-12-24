@@ -2,7 +2,9 @@
 
 Audience: operators · Describes: `app/.env-example`, `app/docker-compose.yaml`, `app/backend/src/main/resources/application.yaml`, `app/backend/dev.env`, `common/security/SecurityConfig`, `common/config/StartupSafetyChecks`, `common/config/SeedChangeLogCustomizer`, `pam/adapter/config/ApiKeySettingsConfig`, `*/adapter/config/*DeletedDataConfig`, `scoring/adapter/config/BuiltinAgentSettingsConfig` · Checked against code: 2026-12-24
 
-All configuration comes from **`app/.env`**. Copy `app/.env-example` to `app/.env` and edit it. Docker Compose passes the file to the backend and the database. The frontend build reads the `VITE_*` values at build time. `app/.env` is gitignored; never commit it.
+Copy `app/.env-example` to **`app/.env`** and edit it. Docker Compose passes the file to the backend and the database. Git ignores this file. Never commit it.
+
+The development frontend image copies `app/.env`. The production build receives only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` as build arguments. It writes these two values to a separate `.env` file for Vite. Rebuild the frontend after you change either value.
 
 ## Required settings (in `.env-example`)
 

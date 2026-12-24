@@ -49,7 +49,7 @@ The variables are listed in `docs/operations/configuration.md`. Pitfalls when ch
 
 ### agent profile (Server Built-in Agent)
 
-`--profile agent`, with `dev` or `prod`, and `BUILTIN_AGENT_ENABLED=true` (spec 0042, `decisions/0037.*`; operator guide in `docs/operations/scoring-agent.md#server-built-in-agent`):
+`--profile agent`, with `dev` or `prod`, and `BUILTIN_AGENT_ENABLED=true` (spec 0042, `decisions/0037.*` and `decisions/0044.*`). See [Server Built-in Agent](../../docs/operations/scoring-agent.md#server-built-in-agent).
 
 - `agent`: built from `app/agent/Dockerfile` (`VERSION=builtin`), `-keys-dir` mode. It joins **only** the network `agent`, which `frontend` and `proxy` also join (they keep `default`), and reaches Arbitaja through nginx (`BUILTIN_AGENT_SERVER_URL`, `http://proxy/api/` for `backend-dev`); never give it the `default` network, which reaches the database and the backend.
 - It runs as root only to read the backend's files and switch to `scripts` (uid 10002) for local checks: `cap_drop: ALL`, `cap_add` exactly `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID`, `SETGID`, `no-new-privileges`, `read_only`, `tmpfs /tmp`, `mem_limit`, `pids_limit`. Keep all of them; a new capability needs a decision.

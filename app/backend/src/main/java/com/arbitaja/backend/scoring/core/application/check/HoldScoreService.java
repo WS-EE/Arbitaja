@@ -59,8 +59,8 @@ public class HoldScoreService implements HoldScoreUseCase {
                                @NonNull Double points, UUID runId, String reason, @NonNull String username) {
         Integer userId = ScoringUsers.idOf(userLookup, username);
         scoreLocks.lock(competitionId, competitorId, criterionId);
+        ScoringCompetition competition = rules.competitionForScoring(competitionId);
         Instant now = Instant.now(clock);
-        ScoringCompetition competition = rules.competition(competitionId);
         competition.assertAgentScoringOpen(now);
         String why = Reason.of(reason);
         ScoreRecordingRules.PersonScore score = rules.personScore(competitionId, competitorId, criterionId, points,
@@ -96,8 +96,8 @@ public class HoldScoreService implements HoldScoreUseCase {
                                        @NonNull Integer criterionId, @NonNull String username) {
         Integer userId = ScoringUsers.idOf(userLookup, username);
         scoreLocks.lock(competitionId, competitorId, criterionId);
+        ScoringCompetition competition = rules.competitionForScoring(competitionId);
         Instant now = Instant.now(clock);
-        ScoringCompetition competition = rules.competition(competitionId);
         competition.assertAgentScoringOpen(now);
         ScoringCriterion criterion = rules.linkedCriterion(competitionId, criterionId);
         ScoringCheck check = checkOf(competitionId, criterionId);

@@ -72,6 +72,8 @@ Someone who competes in the competition can't be given either role there, and ne
 
 ## 5. During the competition
 
+When you publish scores, the server waits for changes that already hold the competition lock. A request still waiting for a score or history row checks publication again. It cannot change the published total.
+
 Points are recorded as **scoring history**. Each record holds the points for one competitor on one criterion at one moment. A criterion's current score is the **latest** record, not a sum, so recording a new value for the same competitor and criterion replaces the old one.
 
 Points come in three ways, all while the competition is running and its scores aren't published:

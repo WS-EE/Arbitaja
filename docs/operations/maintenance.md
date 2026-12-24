@@ -37,6 +37,8 @@ The volume's name starts with the Compose project name (`app_` when run from `ap
 
 ## Upgrading
 
+The upgrade disables password login for registered scoring agents. It records each change as `USER_LOGIN_DISABLED` in the audit log. Personal keys on these accounts stop working. You can still revoke them. Agent keys and existing scores stay intact. Ordinary script accounts keep their settings.
+
 ```bash
 git pull
 docker compose --profile prod build

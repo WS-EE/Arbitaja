@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -57,7 +58,7 @@ type hostEntry struct {
 	patterns []string
 	key      ssh.PublicKey
 	revoked  bool
-	// trusted marks keys entered by hand (LoadHostKeyFiles): where they name a host, only they count.
+	// trusted marks keys entered by hand. Where they name a host, only they count.
 	trusted bool
 }
 
@@ -77,27 +78,31 @@ func LoadHostKeys(path string, policy Policy) (*HostKeys, error) {
 	return h, nil
 }
 
-// LoadHostKeyFiles reads the hand-entered keys of trusted (may be missing) and the learned keys of learned,
-// the file AcceptNew appends to (spec 0042). Where trusted names a host, only its keys count for it.
-func LoadHostKeyFiles(trusted, learned string, policy Policy) (*HostKeys, error) {
-	h, err := LoadHostKeys(learned, AcceptNew)
+// Update changes the built-in agent's policy and hand-entered keys. Checks already in progress
+// and new checks must share the same learned keys, including any that could not be saved.
+func (h *HostKeys) Update(trusted []byte, policy Policy, forgotten map[string][]string) (int, error) {
+	t, err := ParseHostKeys(trusted)
 	if err != nil {
-		return nil, err
-	}
-	h.Policy = policy
-	data, err := os.ReadFile(trusted)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("reading the trusted host keys: %w", err)
-	}
-	t, err := ParseHostKeys(data)
-	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	for i := range t.entries {
 		t.entries[i].trusted = true
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	removed := 0
+	if len(forgotten) > 0 {
+		removed, err = Forget(h.Path, forgotten, h.Owner)
+		if err != nil {
+			return 0, err
+		}
+	}
+	h.entries = slices.DeleteFunc(h.entries, func(e hostEntry) bool {
+		return e.trusted || (!e.revoked && matchesForget(e.patterns, e.key, forgotten))
+	})
+	h.Policy = policy
 	h.entries = append(t.entries, h.entries...)
-	return h, nil
+	return removed, nil
 }
 
 // ParseHostKeys parses known_hosts content.
@@ -136,12 +141,12 @@ func KnownName(address string) string {
 // reached through one, else empty.
 func (h *HostKeys) Callback(via string) ssh.HostKeyCallback {
 	return func(hostname string, _ net.Addr, key ssh.PublicKey) error {
-		if h.Policy == Off {
-			return nil
-		}
 		// One check at a time, so two first connections to the same host learn one key, not two.
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		if h.Policy == Off {
+			return nil
+		}
 		name := KnownName(hostname)
 		candidates := h.candidates(name, via)
 		marshaled := key.Marshal()
@@ -166,9 +171,7 @@ func (h *HostKeys) Callback(via string) ssh.HostKeyCallback {
 	}
 }
 
-// fileLocks holds one lock per known_hosts file, shared by every HostKeys with that Path and by Forget: the
-// built-in agent replaces a competition's HostKeys while runs started with the old one may still learn keys,
-// and Forget rewrites the file (spec 0042). Without it an append between Forget's read and rename is lost.
+// fileLocks serializes appends with Forget's read and rename of the same file.
 var fileLocks sync.Map
 
 func fileLock(path string) *sync.Mutex {
@@ -218,11 +221,11 @@ func (h *HostKeys) learn(name, via string, key ssh.PublicKey) {
 // as OpenSSH does. Otherwise a server offering several keys could answer with one that isn't listed, and
 // the check would fail although the host is known. Empty (Go's default list) when no key is known or under Off.
 func (h *HostKeys) Algorithms(address, via string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if h.Policy == Off {
 		return nil
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	candidates := h.candidates(KnownName(address), via)
 	seen := map[string]bool{}
 	var algorithms []string
@@ -347,8 +350,7 @@ func wildcardMatch(pattern, s string) bool {
 }
 
 // Forget removes learned keys from a known_hosts file (spec 0042): every line whose names include one of the
-// forgotten names and whose key has that name's fingerprint ("SHA256:…"). A key learned again later has
-// another fingerprint, so an old forget entry never removes it. The file is rewritten through a temporary
+// forgotten names and whose key has that name's fingerprint ("SHA256:…"). The file is rewritten through a temporary
 // file and kept with its owner; it returns how many lines went. A missing file forgets nothing.
 func Forget(path string, forgotten map[string][]string, owner *[2]int) (int, error) {
 	lock := fileLock(path)
@@ -398,12 +400,17 @@ func forgets(line string, forgotten map[string][]string) bool {
 	if err != nil || marker != "" {
 		return false
 	}
+	return matchesForget(hosts, key, forgotten)
+}
+
+func matchesForget(hosts []string, key ssh.PublicKey, forgotten map[string][]string) bool {
+	if len(forgotten) == 0 {
+		return false
+	}
 	fingerprint := ssh.FingerprintSHA256(key)
 	for _, host := range hosts {
-		for _, f := range forgotten[host] {
-			if f == fingerprint {
-				return true
-			}
+		if slices.Contains(forgotten[host], fingerprint) {
+			return true
 		}
 	}
 	return false

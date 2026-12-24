@@ -78,6 +78,7 @@ class ManageScoringHistoryServiceTest {
 
     private void open() {
         when(rules.competition(COMPETITION)).thenReturn(competition(false, null));
+        when(rules.competitionForScoring(COMPETITION)).thenReturn(competition(false, null));
     }
 
     @Test
@@ -102,8 +103,9 @@ class ManageScoringHistoryServiceTest {
         assertEquals(42, saved.getValue().getAddedByUserId());
         assertEquals(101, correction.getId());
         // spec 0040: an agent batch waits for the correction and its hold
-        InOrder order = inOrder(scoreLocks, historyRepository, holds);
+        InOrder order = inOrder(scoreLocks, rules, historyRepository, holds);
         order.verify(scoreLocks).lock(COMPETITION, 3, 5);
+        order.verify(rules).competitionForScoring(COMPETITION);
         order.verify(historyRepository).saveCorrection(any());
         order.verify(holds).holdIfChecked(any(ScoringCompetition.class), any(ScoringHistoryEntry.class), eq(NOW));
         verify(audit).record(eq(ScoringAuditAction.SCORE_CORRECTED), eq(COMPETITION), anyMap());
@@ -133,7 +135,7 @@ class ManageScoringHistoryServiceTest {
 
     @Test
     void aRowOfAnotherCompetitionIsNotFound() {
-        open();
+        when(rules.competition(COMPETITION)).thenReturn(competition(false, null));
         when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION + 1)));
 
         assertThrows(EntityNotFoundException.class, () -> service.correct(COMPETITION, SCORE, 7.0, null, "judge"));
@@ -154,6 +156,36 @@ class ManageScoringHistoryServiceTest {
         }
         verifyNoInteractions(archive, audit);
         verify(historyRepository, never()).saveCorrection(any());
+    }
+
+    @Test
+    void publicationDuringAWaitForAScoreOrHistoryRowStopsEveryChange() {
+        when(rules.competition(COMPETITION)).thenReturn(competition(false, null));
+        when(rules.competitionForScoring(COMPETITION)).thenReturn(competition(true, null));
+        when(historyRepository.findById(SCORE)).thenReturn(Optional.of(row(COMPETITION)));
+        when(archive.lockRows(COMPETITION, List.of(SCORE))).thenReturn(List.of(SCORE));
+        when(archive.lockMatchingRows(COMPETITION, HistoryFilter.none())).thenReturn(List.of(SCORE));
+        when(archive.lockDeletedChains(eq(COMPETITION), any())).thenReturn(List.of(SCORE));
+
+        assertThrows(StateConflictException.class, () -> service.correct(COMPETITION, SCORE, 7.0, null, "judge"));
+        assertThrows(StateConflictException.class, () -> service.deleteOne(COMPETITION, SCORE, null, "admin"));
+        assertThrows(StateConflictException.class,
+            () -> service.deleteMatching(COMPETITION, HistoryFilter.none(), 1, "Noor meister", null, "admin"));
+        assertThrows(StateConflictException.class, () -> service.restore(COMPETITION, List.of(SCORE), null, "admin"));
+
+        InOrder order = inOrder(scoreLocks, rules, archive);
+        order.verify(scoreLocks).lock(COMPETITION, 3, 5);
+        order.verify(rules).competitionForScoring(COMPETITION);
+        order.verify(archive).lockRows(COMPETITION, List.of(SCORE));
+        order.verify(rules).competitionForScoring(COMPETITION);
+        order.verify(archive).lockMatchingRows(COMPETITION, HistoryFilter.none());
+        order.verify(rules).competitionForScoring(COMPETITION);
+        order.verify(archive).lockDeletedChains(eq(COMPETITION), any());
+        order.verify(rules).competitionForScoring(COMPETITION);
+        verify(historyRepository, never()).saveCorrection(any());
+        verify(archive, never()).moveChainsToArchive(any(), any(), any(), any());
+        verify(archive, never()).restoreFromArchive(any());
+        verifyNoInteractions(audit);
     }
 
     @Test
@@ -200,7 +232,7 @@ class ManageScoringHistoryServiceTest {
     @Test
     void restoringAnIdThatIsNotDeletedHereIsNotFound() {
         open();
-        when(archive.findDeletedChains(eq(COMPETITION), any())).thenReturn(List.of(SCORE));
+        when(archive.lockDeletedChains(eq(COMPETITION), any())).thenReturn(List.of(SCORE));
 
         assertThrows(EntityNotFoundException.class, () -> service.restore(COMPETITION, List.of(SCORE, 999), null, "admin"));
         verify(archive, never()).restoreFromArchive(any());

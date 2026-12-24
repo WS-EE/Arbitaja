@@ -61,6 +61,8 @@ The reason for refusing: scores are the record of a competition and can't be rec
 
 ## Deleting scores and competitions
 
+The server checks publication again after it locks the rows for deletion or restoration. If publication finished first, the server returns HTTP 409 and keeps the rows where they are. A bulk deletion also requires the current competition name.
+
 Scores aren't deleted along with anything else, but they can be deleted on purpose (spec 0024):
 
 - **Scores**, with `DELETE_SCORING_RESULTS` (admins by default), on the competition page's **Score history**: one row with its corrections, or every row the filters match after typing the competition's name. Refused while the scores are published: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` If the filter matches a different number of rows than the summary showed: `The filter now matches <n> scores, not <m>. Reload the summary and try again.`

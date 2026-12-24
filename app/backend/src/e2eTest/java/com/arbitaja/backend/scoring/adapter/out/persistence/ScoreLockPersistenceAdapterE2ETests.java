@@ -1,11 +1,14 @@
 package com.arbitaja.backend.scoring.adapter.out.persistence;
 
 import com.arbitaja.backend.ArbitajaBackendApplication;
+import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort;
 import com.arbitaja.backend.scoring.core.port.out.check.ScoreLockPort.ScoreKey;
+import com.arbitaja.backend.scoring.core.port.out.lookup.ScoringCompetitionLookupPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Spec 0040: score locks against PostgreSQL. The test's transaction takes a lock; a second connection,
- * outside it, asks for keys with a short lock timeout. Advisory locks need no rows, so nothing is written
- * and the test transaction rolls back as usual.
+ * outside it, asks for keys with a short lock timeout. The competition row test writes only in the
+ * test transaction and rolls back as usual.
  */
 @SpringBootTest(classes = ArbitajaBackendApplication.class)
 @Transactional
@@ -38,6 +41,29 @@ class ScoreLockPersistenceAdapterE2ETests {
     private ScoreLockPort scoreLocks;
     @Autowired
     private DataSource dataSource;
+    @Autowired
+    private ScoringCompetitionLookupPort competitions;
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void scoringLocksTheCurrentCompetitionEvenIfAuthorizationReadItBeforePublicationOrClosure() {
+        int id = new E2EFixture(jdbc).competition();
+        var initial = competitions.findById(id).orElseThrow();
+        assertFalse(initial.isScorePublished());
+
+        // Change the database while the earlier entity remains in the persistence context.
+        jdbc.update("UPDATE competition SET publish_scores = true WHERE id = ?", id);
+        assertTrue(competitions.findForScoring(id).orElseThrow().isScorePublished());
+        jdbc.update("UPDATE competition SET publish_scores = false, agent_scoring_closed_at = now() WHERE id = ?", id);
+        var closed = competitions.findForScoring(id).orElseThrow();
+        assertFalse(closed.isScorePublished());
+        assertTrue(closed.getAgentScoringClosedAt() != null);
+
+        // PostgreSQL puts the lock owner's transaction ID in xmax, even on a new, uncommitted row.
+        assertTrue(jdbc.queryForObject("SELECT xmax = pg_current_xact_id()::xid FROM competition WHERE id = ?",
+            Boolean.class, id));
+    }
 
     @Test
     void anotherTransactionWaitsForTheSameKeyUntilTheFirstEndsAndNotForAnother() throws SQLException {

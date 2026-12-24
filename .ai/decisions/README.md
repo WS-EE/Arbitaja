@@ -83,10 +83,11 @@ Refer to a record by its number (`decisions/0003.*`), not its full name, so refe
 | 0034 | Dependabot follows our version policy; backend images build on the JDK image with the Maven wrapper | accepted |
 | 0035 | Competitors link to users explicitly and keep their data in published competitions | accepted |
 | 0036 | Always-loaded agent docs stay small; reasons live in decision records | accepted |
-| 0037 | The Server Built-in Agent runs on the Arbitaja server, with SSH credentials entered in the browser and kept only on its volume | accepted |
+| 0037 | The Server Built-in Agent runs on the Arbitaja server, with SSH credentials entered in the browser and kept only on its volume | accepted (capability list superseded by 0044) |
 | 0038 | The Server Built-in Agent is in every competition, but never becomes the default agent by itself | accepted |
 | 0039 | You can't change your own email while it makes you a competitor | accepted |
 | 0040 | Acting on another user's account, roles or keys needs every permission they would lose | accepted |
 | 0041 | Published scores refuse every new score, from people as from agents | accepted |
 | 0042 | The purge removes each deleted competition in its own transaction, and a competition is deleted outright through the purge's ports | accepted |
 | 0043 | The criterion maximum must cover each score that can count again | accepted |
+| 0044 | The built-in agent needs five Linux capabilities | accepted |

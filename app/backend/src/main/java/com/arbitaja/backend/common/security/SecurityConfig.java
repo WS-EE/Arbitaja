@@ -119,7 +119,10 @@ public class SecurityConfig {
             .addFilterBefore(new ApiKeyAuthenticationFilter(authenticationManager, (response, message) ->
                 writeError(response, HttpStatus.UNAUTHORIZED, "Unauthorized", message)),
                 UsernamePasswordAuthenticationFilter.class)
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // A key is not a browser login. Even a stateless chain can rotate an existing cookie's ID.
+            .sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                .sessionFixation(fixation -> fixation.none()))
             .requestCache(AbstractHttpConfigurer::disable)
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)

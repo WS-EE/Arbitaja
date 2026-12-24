@@ -32,8 +32,8 @@ public interface ScoringHistoryArchivePort {
     List<ScoringHistoryEntry> moveChainsToArchive(@NonNull Collection<Integer> chainHeadIds, @NonNull UUID batchId,
                                                   Integer deletedByUserId, @NonNull Instant deletedAt);
 
-    /** The deleted rows of the competition among {@code ids}, with every row of their chains. */
-    List<Integer> findDeletedChains(@NonNull Integer competitionId, @NonNull Collection<Integer> ids);
+    /** Lock deleted rows of this competition among {@code ids}, including every row in their chains. */
+    List<Integer> lockDeletedChains(@NonNull Integer competitionId, @NonNull Collection<Integer> ids);
 
     /** Puts deleted rows back with their original ids, times and chains. */
     List<ScoringHistoryEntry> restoreFromArchive(@NonNull Collection<Integer> ids);

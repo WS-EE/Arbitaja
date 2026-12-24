@@ -12,5 +12,8 @@ public interface ScoringCompetitionLookupPort {
 
     Optional<ScoringCompetition> findById(@NonNull Integer competitionId);
 
+    /** Read current state after score locks. Keep publication, closure and archive changes out until commit. */
+    Optional<ScoringCompetition> findForScoring(@NonNull Integer competitionId);
+
     boolean existsById(@NonNull Integer competitionId);
 }

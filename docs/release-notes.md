@@ -10,6 +10,7 @@ Changes on `devel` since `v2.1.1-alpha`.
 
 ### Breaking
 
+- **Registered scoring agents.** The upgrade disables password login on these accounts. Personal keys on them stop working. Use [agent keys](app/scoring-agents.md#agent-keys) for agent reports. Use a separate account for direct scores.
 - **Deletion requires confirmation.** For a competition with scores, send the exact `competition_name` in the query. For bulk score deletion, send both `competition_name` and `expected_count`. See [Deletion requests](admin/deleting-things.md#deleting-scores-and-competitions).
 - **Criterion maximum.** The server rejects a maximum below an earlier score or a deleted score that can count again. See [Competition administration](admin/running-a-competition.md).
 - **Passwords and keys.** Signup and direct account creation require at least 8 characters for a password. The active key limit also applies to renewal. See [Accounts and permissions](admin/users-roles-permissions.md) and [API keys](security.md).
@@ -23,6 +24,9 @@ Changes on `devel` since `v2.1.1-alpha`.
 ### Changes
 
 - You can save the competition without a **Public Score Update Time**. The form also explains the limits of the organiser role. See [Competition details](admin/running-a-competition.md).
+- [Score changes](admin/running-a-competition.md) that wait for another request cannot alter published results. Pending agent reports cannot change points after scoring closes.
+- [Sessions](security.md) keep their browser ID during API key requests. A change to role assignments can switch off conflicting selections.
+- The [scoring agent](operations/scoring-agent.md) discards obsolete queued checks. It keeps learned host keys across configuration changes and applies a completed removal request only once.
 - The competition page hides **Add score** during publication. The dashboard and the criterion details use the same saved name. Each new hold has one audit event. See [Scores](judge/recording-points.md).
 - The server rejects new criterion links for archived competitions. The server hides the roster of a deleted competition. See [Competition administration](admin/running-a-competition.md).
 - API keys authenticate a single request without a browser session. The server checks dynamic role conflicts in both configuration sequences. A user can keep the current school without permission to list schools. See [Access control](admin/users-roles-permissions.md).

@@ -35,10 +35,11 @@ app/backend/src/main/resources/db.changelog/
                                  competitor_competition, the competitor_person and competition_competitor_person
                                  views; gives every competitor sharing a user's personal_data its own copy, then
                                  HALTs if any row is still shared
-  migration/0042-built-in-agent.xml   spec 0042: scoring_agent.builtin, the five builtin_agent_* tables, the global
-                                 MANAGE_BUILTIN_AGENT key for admin
   migration/required-user-passwords.xml   user.salted_password and signup_user.salted_password NOT NULL; an old
                                  NULL becomes '!' (never matches) with login_enabled false
+  migration/0042-built-in-agent.xml   spec 0042: scoring_agent.builtin, the five builtin_agent_* tables, the global
+                                 MANAGE_BUILTIN_AGENT key for admin
+  migration/0043-agent-login.xml      agent account login flags and audit entries (decision 0033)
 ```
 
 Rules:

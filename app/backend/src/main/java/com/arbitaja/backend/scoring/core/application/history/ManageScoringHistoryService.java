@@ -62,13 +62,14 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     public ScoringHistoryEntry correct(@NonNull Integer competitionId, @NonNull Integer scoreId, @NonNull Double points,
                                        String reason, @NonNull String username) {
         String why = Reason.of(reason);
-        ScoringCompetition competition = rules.competition(competitionId);
+        ScoringCompetition initial = rules.competition(competitionId);
         ScoringHistoryEntry original = liveRow(competitionId, scoreId);
-        competition.assertScoresCanChange();
+        initial.assertScoresCanChange();
+        scoreLocks.lock(competitionId, original.getCompetitorId(), original.getScoringCriterionId());
+        ScoringCompetition competition = lockForChange(competitionId);
         if (historyRepository.isReplaced(scoreId)) {
             throw StateConflictException.correctedMeanwhile();
         }
-        scoreLocks.lock(competitionId, original.getCompetitorId(), original.getScoringCriterionId());
         ScoringCriterion criterion = rules.criterion(original.getScoringCriterionId())
             .orElseThrow(() -> EntityNotFoundException.scoringCriterion(original.getScoringCriterionId()));
         criterion.checkPoints(points);
@@ -108,10 +109,11 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     public DeletedScores deleteOne(@NonNull Integer competitionId, @NonNull Integer scoreId, String reason,
                                    @NonNull String username) {
         String why = Reason.of(reason);
-        ScoringCompetition competition = rules.competition(competitionId);
+        ScoringCompetition initial = rules.competition(competitionId);
         ScoringHistoryEntry row = liveRow(competitionId, scoreId);
-        competition.assertScoresCanChange();
+        initial.assertScoresCanChange();
         List<Integer> heads = archive.lockRows(competitionId, List.of(scoreId));
+        ScoringCompetition competition = lockForChange(competitionId);
         if (heads.isEmpty()) {
             throw StateConflictException.replacedRow();
         }
@@ -128,13 +130,15 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     public DeletedScores deleteMatching(@NonNull Integer competitionId, @NonNull HistoryFilter filter, long expectedCount, String competitionName,
                                         String reason, @NonNull String username) {
         String why = Reason.of(reason);
-        ScoringCompetition competition = rules.competition(competitionId);
-        competition.assertScoresCanChange();
-        if (!competition.getName().equals(competitionName)) {
-            throw new StateConflictException("Type the current competition name to confirm deletion.");
-        }
+        // Refuse an invalid request before locking a potentially large set of rows. Check the name again
+        // under the shared competition lock in case an administrator renamed it while this request waited.
+        ScoringCompetition initial = rules.competition(competitionId);
+        initial.assertScoresCanChange();
+        checkName(initial, competitionName);
         HistoryFilter selecting = filter.forDeleting();
         List<Integer> heads = archive.lockMatchingRows(competitionId, selecting);
+        ScoringCompetition competition = lockForChange(competitionId);
+        checkName(competition, competitionName);
         if (heads.size() != expectedCount) {
             throw StateConflictException.countChanged(expectedCount, heads.size());
         }
@@ -149,10 +153,10 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
     public List<ScoringHistoryEntry> restore(@NonNull Integer competitionId, @NonNull List<Integer> ids, String reason,
                                              @NonNull String username) {
         String why = Reason.of(reason);
-        ScoringCompetition competition = rules.competition(competitionId);
-        competition.assertScoresCanChange();
+        rules.competition(competitionId).assertScoresCanChange();
         Set<Integer> requested = new LinkedHashSet<>(ids);
-        List<Integer> chains = archive.findDeletedChains(competitionId, requested);
+        List<Integer> chains = archive.lockDeletedChains(competitionId, requested);
+        ScoringCompetition competition = lockForChange(competitionId);
         for (Integer id : requested) {
             if (!chains.contains(id)) {
                 throw EntityNotFoundException.deletedScore(competitionId, id);
@@ -196,6 +200,18 @@ public class ManageScoringHistoryService implements ManageScoringHistoryUseCase 
         details.put("reason", reason);
         audit.record(ScoringAuditAction.SCORES_DELETED, competition.getId(), details);
         return new DeletedScores(batchId, heads.size(), removed, null);
+    }
+
+    private ScoringCompetition lockForChange(Integer competitionId) {
+        ScoringCompetition competition = rules.competitionForScoring(competitionId);
+        competition.assertScoresCanChange();
+        return competition;
+    }
+
+    private static void checkName(ScoringCompetition competition, String competitionName) {
+        if (!competition.getName().equals(competitionName)) {
+            throw new StateConflictException("Type the current competition name to confirm deletion.");
+        }
     }
 
     private void checkMaximum(List<Integer> movedIds) {

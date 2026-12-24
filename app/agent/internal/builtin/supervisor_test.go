@@ -19,7 +19,6 @@ import (
 	"github.com/WS-EE/arbitaja/app/agent/internal/api"
 	"github.com/WS-EE/arbitaja/app/agent/internal/config"
 	"github.com/WS-EE/arbitaja/app/agent/internal/runner"
-	"github.com/WS-EE/arbitaja/app/agent/internal/transport"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -242,13 +241,99 @@ func TestCompetitionsListsOnlyKeyFiles(t *testing.T) {
 	}
 }
 
+func newHostKey(t *testing.T) ssh.PublicKey {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func TestReloadSharesLearnedKeysWithAnInFlightCheck(t *testing.T) {
+	for _, first := range []string{"running", "new"} {
+		t.Run(first, func(t *testing.T) {
+			s := &Supervisor{cfg: &config.Config{KnownHostsDir: t.TempDir(), TrustedHostsDir: t.TempDir()}}
+			r := &competitionRunner{id: "3", exec: &runner.Executor{}, log: slog.Default()}
+			s.refreshFiles(r, true)
+			before := r.exec.SSH.HostKeys.Callback("jump:22")
+			s.refreshFiles(r, true)
+			after := r.exec.SSH.HostKeys.Callback("jump:22")
+			if first == "new" {
+				before, after = after, before
+			}
+			const address = "10.0.0.1:22"
+			key, other := newHostKey(t), newHostKey(t)
+			if err := before(address, nil, key); err != nil {
+				t.Fatal(err)
+			}
+			if err := after(address, nil, other); err == nil {
+				t.Fatal("the second check accepted a different key")
+			}
+			if err := after(address, nil, key); err != nil {
+				t.Fatal(err)
+			}
+			trusted, learned, _ := s.paths(r.id)
+			data, err := os.ReadFile(learned)
+			if err != nil || string(data) != "jump/10.0.0.1 "+string(ssh.MarshalAuthorizedKey(key)) {
+				t.Fatalf("want only the first key, got %q, %v", data, err)
+			}
+			writeFile(t, trusted, "jump/10.0.0.1 "+string(ssh.MarshalAuthorizedKey(other)))
+			s.refreshFiles(r, false)
+			check := r.exec.SSH.HostKeys.Callback("jump:22")
+			if check(address, nil, other) != nil || check(address, nil, key) == nil {
+				t.Fatal("the hand-entered key must take precedence after a reload")
+			}
+		})
+	}
+}
+
+func TestReloadRetriesUnreadableHostKeysWithoutLosingLearnedKeys(t *testing.T) {
+	s := &Supervisor{cfg: &config.Config{TrustedHostsDir: t.TempDir(), HostKeyChecking: "strict"}}
+	r := &competitionRunner{id: "3", exec: &runner.Executor{}, log: slog.Default()}
+	const address = "10.0.0.1:22"
+	s.refreshFiles(r, true)
+	key := newHostKey(t)
+	if r.exec.SSH == nil || r.exec.SSH.HostKeys.Callback("")(address, nil, key) == nil {
+		t.Fatal("strict with no host key files must reject unknown hosts")
+	}
+	s.cfg.HostKeyChecking = "accept-new"
+	s.refreshFiles(r, true)
+	if err := r.exec.SSH.HostKeys.Callback("")(address, nil, key); err != nil {
+		t.Fatal(err)
+	}
+
+	// No learned file is configured. The key must survive in memory, even across a failed reload.
+	trusted, _, _ := s.paths(r.id)
+	if err := os.Mkdir(trusted, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.refreshFiles(r, false)
+	if r.exec.SSH != nil {
+		t.Fatal("SSH checks stayed enabled with an unreadable trusted file")
+	}
+	if err := os.Remove(trusted); err != nil {
+		t.Fatal(err)
+	}
+	s.refreshFiles(r, false)
+	if r.exec.SSH == nil || r.exec.SSH.HostKeys.Callback("")(address, nil, key) != nil {
+		t.Fatal("checks did not recover after the file was removed")
+	}
+	if r.exec.SSH.HostKeys.Callback("")(address, nil, newHostKey(t)) == nil {
+		t.Fatal("the key learned in memory was lost")
+	}
+}
+
 func TestForgetIsAppliedOnceAndReported(t *testing.T) {
 	dir := t.TempDir()
 	state, forget := filepath.Join(dir, "state"), filepath.Join(dir, "forget")
 	os.MkdirAll(state, 0o700)
 	os.MkdirAll(forget, 0o700)
-	pub, _, _ := ed25519.GenerateKey(rand.Reader)
-	key, _ := ssh.NewPublicKey(pub)
+	key := newHostKey(t)
 	fp := ssh.FingerprintSHA256(key)
 	writeFile(t, filepath.Join(state, "known_hosts-3"), "10.0.0.1 "+string(ssh.MarshalAuthorizedKey(key)))
 	writeFile(t, filepath.Join(forget, "3"), "10.0.0.1 "+fp+"\n")
@@ -267,6 +352,25 @@ func TestForgetIsAppliedOnceAndReported(t *testing.T) {
 		t.Fatalf("the forgotten key is still learned: %q", learned)
 	}
 
+	// The same host can return with the same key before the backend clears the request.
+	if err := r.exec.SSH.HostKeys.Callback("")("10.0.0.1:22", nil, key); err != nil {
+		t.Fatal(err)
+	}
+	s.refreshFiles(r, true)
+	r = &competitionRunner{id: "3", exec: &runner.Executor{}, log: s.Log}
+	s.refreshFiles(r, true)
+	learned, err = os.ReadFile(filepath.Join(state, "known_hosts-3"))
+	if err != nil || !strings.Contains(string(learned), "10.0.0.1") {
+		t.Fatalf("a reload or restart removed the key again: %q, %v", learned, err)
+	}
+
+	// A new request for the same key has a different timestamp.
+	writeFile(t, filepath.Join(forget, "3"), "# forgotten up to 2026-12-24T12:00:00Z\n10.0.0.1 "+fp+"\n")
+	s.refreshFiles(r, false)
+	if err := r.exec.SSH.HostKeys.Callback("")("10.0.0.1:22", nil, newHostKey(t)); err != nil {
+		t.Fatalf("the new request did not remove the key: %v", err)
+	}
+
 	// The backend empties the forget list once it saw it applied: the report goes too.
 	writeFile(t, filepath.Join(forget, "3"), "")
 	s.refreshFiles(r, false)
@@ -280,41 +384,35 @@ func TestForgetIsAppliedOnceAndReported(t *testing.T) {
 func TestCompetitionsLearnHostKeysSeparately(t *testing.T) {
 	dir := t.TempDir()
 	s := &Supervisor{cfg: &config.Config{KnownHostsDir: dir, TrustedHostsDir: t.TempDir()}}
-	newKey := func() ssh.PublicKey {
-		pub, _, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			t.Fatal(err)
+	keyOf := map[string]ssh.PublicKey{"1": newHostKey(t), "2": newHostKey(t)}
+	load := func(id string) ssh.HostKeyCallback {
+		t.Helper()
+		r := &competitionRunner{id: id, exec: &runner.Executor{}, log: slog.Default()}
+		s.refreshFiles(r, true)
+		if r.exec.SSH == nil {
+			t.Fatalf("competition %s failed to load SSH settings", id)
 		}
-		key, err := ssh.NewPublicKey(pub)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return key
+		return r.exec.SSH.HostKeys.Callback("")
 	}
-	keyOf := map[string]ssh.PublicKey{"1": newKey(), "2": newKey()}
 	for _, id := range []string{"1", "2"} {
-		trusted, learned, _ := s.paths(id)
-		writeFile(t, trusted, "# no hand-entered keys yet\n")
-		keys, err := transport.LoadHostKeyFiles(trusted, learned, transport.AcceptNew)
-		if err != nil {
-			t.Fatal(err)
-		}
-		keys.Path = learned
-		if err := keys.Callback("")("10.0.0.10:22", nil, keyOf[id]); err != nil {
+		trusted, _, _ := s.paths(id)
+		const comment = "# no hand-entered keys yet\n"
+		writeFile(t, trusted, comment)
+		if err := load(id)("10.0.0.10:22", nil, keyOf[id]); err != nil {
 			t.Fatalf("competition %s: first key refused: %v", id, err)
 		}
-	}
-	for _, id := range []string{"1", "2"} {
-		trusted, learned, _ := s.paths(id)
-		keys, err := transport.LoadHostKeyFiles(trusted, learned, transport.Strict)
-		if err != nil {
-			t.Fatal(err)
+		if data, err := os.ReadFile(trusted); err != nil || string(data) != comment {
+			t.Fatalf("competition %s: learned keys must never go to the trusted file", id)
 		}
-		if err := keys.Callback("")("10.0.0.10:22", nil, keyOf[id]); err != nil {
+	}
+	s.cfg.HostKeyChecking = "strict"
+	for _, id := range []string{"1", "2"} {
+		check := load(id)
+		if err := check("10.0.0.10:22", nil, keyOf[id]); err != nil {
 			t.Errorf("competition %s: its learned key isn't kept: %v", id, err)
 		}
 		other := keyOf[map[string]string{"1": "2", "2": "1"}[id]]
-		if err := keys.Callback("")("10.0.0.10:22", nil, other); err == nil {
+		if err := check("10.0.0.10:22", nil, other); err == nil {
 			t.Errorf("competition %s accepts the other competition's key", id)
 		}
 	}

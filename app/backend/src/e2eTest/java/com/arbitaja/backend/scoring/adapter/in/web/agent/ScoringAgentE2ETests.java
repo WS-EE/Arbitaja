@@ -378,6 +378,19 @@ class ScoringAgentE2ETests extends ScoringWebE2EBase {
     }
 
     @Test
+    void reportsUseCurrentPublicationAndClosureEvenWhenTheEarlierStateIsCached() throws Exception {
+        assertEquals("recorded", reportOne("pass"));
+        // Keep the open competition in the persistence context, as it is when authorization precedes a wait.
+        jdbc.update("UPDATE competition SET publish_scores = true WHERE id = ?", competitionId);
+        assertEquals("unchanged", reportOne("fail"));
+        assertEquals(2.0, currentPoints());
+        jdbc.update("UPDATE competition SET publish_scores = false, agent_scoring_closed_at = now() WHERE id = ?",
+            competitionId);
+        assertEquals("refused", reportOne("fail"));
+        assertEquals(2.0, currentPoints());
+    }
+
+    @Test
     void publishedScoresStoreRunsButRecordNothing() throws Exception {
         assertEquals("recorded", reportOne("pass"));
         setPoints(1.0).andExpect(status().isOk());

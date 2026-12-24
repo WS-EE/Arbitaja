@@ -34,6 +34,8 @@ Each request adds one record to the scoring history. The competitor's current sc
 
 ## Responses
 
+If publication finishes while the score request waits, the server returns HTTP 409. It does not record the score. Check the publication status before you send another request.
+
 Errors have a JSON body `{"error": "...", "message": "..."}`. The `message` is written for people; scripts should act on the status code.
 
 ```mermaid
@@ -99,7 +101,7 @@ graph TB
 | :--- | :--- | :--- |
 | `201 Created` | the score was recorded | (no error) The body is the new history entry. |
 | `401 Unauthorized` | the `X-API-KEY` header is missing. A login session doesn't count: this endpoint takes only keys. | `A personal API key is required in the X-API-KEY header` |
-| `401 Unauthorized` | the key is wrong, revoked or expired, or its user was deleted | `The API key is unknown, revoked or expired` |
+| `401 Unauthorized` | the key is wrong, revoked or expired, the user was deleted, or the key belongs to a registered scoring agent | `The API key is unknown, revoked or expired` |
 | `401 Unauthorized` | the key is a scoring agent's key ([scoring-agents.md](scoring-agents.md)) | `This path takes a personal API key, not an agent key` |
 | `403 Forbidden` | the key is limited to another competition | `This API key is limited to competition <id>` |
 | `403 Forbidden` | the key's user doesn't have `RECORD_SCORING_RESULTS` (any more) | `Missing permission RECORD_SCORING_RESULTS in competition <id>` |

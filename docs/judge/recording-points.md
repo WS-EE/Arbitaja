@@ -28,7 +28,7 @@ The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins
 - **Delete** removes one score and its corrections. **Delete all matching** removes all scores in the summary. Both actions require `DELETE_SCORING_RESULTS`. For **Delete all matching**, type the current competition name. If the filter changes, open the summary again.
 - **Restore** is available under **Show deleted** until the purge. If deletion or restoration would make a score exceed the maximum, the server rejects the change.
 - **Score changes** (linked from the tab) lists every correction, delete and restore: old and new points, who and when.
-- The page hides **Add score** while **Publish Scores** is on. Once the scores are **published** nothing can be added (Add score or the API, also before the end time), corrected or deleted: `Scores of competition '<name>' are published. Turn off Publish Scores before changing scores.` An archived competition can't change at all.
+- The page hides **Add score** while **Publish Scores** is on. After publication, you cannot add, correct, delete or restore a score. If publication finishes first, the server refuses a pending change with HTTP 409. An archived competition cannot change.
 
 ## Automatic checks
 

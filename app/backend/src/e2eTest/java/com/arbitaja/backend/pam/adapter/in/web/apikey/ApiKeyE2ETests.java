@@ -4,10 +4,13 @@ import com.arbitaja.backend.ArbitajaBackendApplication;
 import com.arbitaja.backend.common.E2EFixture;
 import com.arbitaja.backend.pam.adapter.in.web.PamWebE2EBase;
 import com.arbitaja.backend.pam.core.domain.exception.ApiKeyException;
+import com.arbitaja.backend.pam.core.domain.model.ApiKeySecret;
 import com.arbitaja.backend.pam.core.domain.model.ApiKeySettings;
 import com.arbitaja.backend.pam.core.port.in.agent.ManageAgentAccountsUseCase;
 import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +55,66 @@ class ApiKeyE2ETests extends PamWebE2EBase {
 
     @Autowired
     private ApiKeySettings settings;
+
+    @Test
+    @WithMockUser(username = "admin")
+    void aRegisteredAgentCannotReceivePasswordOrPersonalKeyCredentials() throws Exception {
+        int competition = fixture.competition();
+        String response = mockMvc.perform(post("/v2/scoring/competition/{id}/agents", competition)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"lab\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String username = "agent-" + competition + "-lab";
+        int id = userJpaRepository.findByUsername(username).orElseThrow().getId();
+        String keyRequest = objectMapper.writeValueAsString(Map.of("name", "extra", "competition_id", competition));
+        String profile = objectMapper.writeValueAsString(Map.of("username", username, "full_name", "Lab",
+            "email", username + "@agents.invalid", "login_enabled", true));
+
+        mockMvc.perform(put("/v2/user/{id}", id).contentType(MediaType.APPLICATION_JSON).content(profile))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("agent keys")));
+        mockMvc.perform(put("/v2/user/change-password/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newPassword\":\"test-only-password\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("agent keys")));
+        mockMvc.perform(post("/v2/user/{id}/api-keys", id).contentType(MediaType.APPLICATION_JSON).content(keyRequest))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("agent keys")));
+        mockMvc.perform(post("/v2/user/me/api-keys").with(user(username))
+                .contentType(MediaType.APPLICATION_JSON).content(keyRequest))
+            .andExpect(status().isConflict());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM api_key WHERE user_id = ? AND kind = 'score'",
+            Integer.class, id));
+        String agentKey = objectMapper.readTree(response).get("key").get("key").asText();
+        mockMvc.perform(get("/v2/scoring/agent/assignment").header("X-API-KEY", agentKey))
+            .andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @WithMockUser(username = "admin")
+    void previouslyIssuedAgentPasswordsAndPersonalKeysCannotAuthenticate(boolean builtin) throws Exception {
+        int competition = fixture.competition();
+        Instant expiry = Instant.now().plus(1, ChronoUnit.DAYS);
+        var account = builtin ? agentAccounts.createBuiltinAccount(competition, expiry)
+            : agentAccounts.createAccount(competition, "external", expiry);
+        jdbc.update("INSERT INTO scoring_agent (competition_id, user_id, name, builtin) VALUES (?, ?, ?, ?)",
+            competition, account.userId(), builtin ? "Server Built-in Agent" : "external", builtin);
+        var owner = userJpaRepository.findById(account.userId()).orElseThrow();
+        owner.setSaltedPassword(passwordEncoder.encode("test-only-password"));
+        owner.setLoginEnabled(true);
+        userJpaRepository.saveAndFlush(owner);
+        ApiKeySecret personal = ApiKeySecret.generate();
+        jdbc.update("""
+            INSERT INTO api_key (user_id, name, key_hash, key_prefix, competition_id, expires_at, kind)
+            VALUES (?, 'legacy', ?, ?, ?, now() + interval '1 day', 'score')
+            """, owner.getId(), personal.hash(), personal.displayPrefix(), competition);
+
+        mockMvc.perform(formLogin("/login-user").user(owner.getUsername()).password("test-only-password"))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/v2/scoring/history").header("X-API-KEY", personal.value())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isUnauthorized());
+        assertEquals(0, jdbc.queryForObject(
+            "SELECT count(*) FROM api_key WHERE user_id = ? AND kind = 'score' AND last_used_at IS NOT NULL",
+            Integer.class, owner.getId()));
+    }
 
     @Test
     @WithMockUser(username = "admin")

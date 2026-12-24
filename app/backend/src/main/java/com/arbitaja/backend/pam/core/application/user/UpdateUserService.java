@@ -72,6 +72,9 @@ public class UpdateUserService implements UpdateUserUseCase {
         if (!self) {
             assertMayManage(actor, user, "change");
         }
+        if (Boolean.TRUE.equals(command.getLoginEnabled())) {
+            assertPasswordAllowed(user);
+        }
         String oldEmail = user.getPersonalData() != null ? user.getPersonalData().getEmail() : null;
         boolean emailChanged = !sameEmail(oldEmail, command.getEmail());
         if (self && emailChanged) {
@@ -173,6 +176,7 @@ public class UpdateUserService implements UpdateUserUseCase {
         } else {
             assertMayManage(actor, user, "reset the password of");
         }
+        assertPasswordAllowed(user);
         Passwords.checkNewPassword(command.getNewPassword());
 
         user.setSaltedPassword(passwordEncoder.encode(command.getNewPassword()));
@@ -185,6 +189,12 @@ public class UpdateUserService implements UpdateUserUseCase {
             userSessions.endSessionsOf(user.getUsername());
         }
         log.info("Password changed successfully for user: {}", user.getUsername());
+    }
+
+    private void assertPasswordAllowed(User user) {
+        if (userRepository.findAgentOfAccount(user.getId()).isPresent()) {
+            throw EntityInUseException.agentCredentials();
+        }
     }
 
     /** Someone else's account: MANAGE_USERS, and every permission they hold (spec 0016). */

@@ -246,12 +246,13 @@ func TestStrictNeedsTheFileAndOffAcceptsAnything(t *testing.T) {
 func TestTrustedKeysComeBeforeLearned(t *testing.T) {
 	dir := t.TempDir()
 	trustedKey, learnedKey, otherKey := newKey(t), newKey(t), newKey(t)
-	trusted := filepath.Join(dir, "trusted")
 	learned := filepath.Join(dir, "learned")
-	os.WriteFile(trusted, []byte(line("10.0.0.1", trustedKey)+"\n"), 0o600)
 	os.WriteFile(learned, []byte(line("10.0.0.1", learnedKey)+"\n"+line("10.0.0.2", otherKey)+"\n"), 0o600)
-	keys, err := LoadHostKeyFiles(trusted, learned, AcceptNew)
+	keys, err := LoadHostKeys(learned, AcceptNew)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keys.Update([]byte(line("10.0.0.1", trustedKey)), AcceptNew, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := keys.Callback("")("10.0.0.1:22", nil, trustedKey); err != nil {
@@ -266,16 +267,18 @@ func TestTrustedKeysComeBeforeLearned(t *testing.T) {
 	if err := keys.Callback("")("10.0.0.3:22", nil, newKey(t)); err != nil {
 		t.Errorf("accept-new: %v", err)
 	}
-	data, _ := os.ReadFile(trusted)
-	if strings.Count(string(data), "\n") != 1 {
-		t.Error("learned keys must never go to the trusted file")
-	}
-	data, _ = os.ReadFile(learned)
+	data, _ := os.ReadFile(learned)
 	if !strings.Contains(string(data), "10.0.0.3 ") {
 		t.Error("the new key should be appended to the learned file")
 	}
-	if _, err := LoadHostKeyFiles(filepath.Join(dir, "missing"), filepath.Join(dir, "missing-too"), Strict); err != nil {
-		t.Errorf("missing files are empty lists: %v", err)
+	if _, err := keys.Update(nil, Strict, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := keys.Callback("")("10.0.0.1:22", nil, learnedKey); err != nil {
+		t.Errorf("the learned key should count again after removing the trusted key: %v", err)
+	}
+	if err := keys.Callback("")("10.0.0.4:22", nil, newKey(t)); err == nil {
+		t.Error("the new strict policy accepted an unknown key")
 	}
 }
 
@@ -311,7 +314,7 @@ func TestForgetRemovesOnlyTheNamedKey(t *testing.T) {
 	}
 }
 
-// Spec 0042: keys learned while Forget rewrites the file are kept, also by a HostKeys that a reload replaced.
+// Spec 0042: keys learned while Forget rewrites the file are kept.
 func TestForgetDoesNotLoseKeysLearnedMeanwhile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "known_hosts-1")
 	gone := newKey(t)

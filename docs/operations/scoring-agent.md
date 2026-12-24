@@ -122,6 +122,7 @@ With the bare binary, run it as an unprivileged user under systemd or a similar 
 
 - Polls the assignment every 30 seconds (an unchanged one costs a `304`).
 - Starts rounds at the competition start time by Arbitaja's clock. Rounds continue after the end time until an organiser closes agent scoring.
+- Discards queued checks when the assignment revision changes. A script in progress can finish. The next round uses the new assignment.
 - Skips queued scripts when a poll reports closure or Arbitaja refuses the key. Scripts in progress can finish. Arbitaja refuses outcomes that arrive while scoring is closed. The agent continues to poll and resumes checks when scoring is open and the key is valid.
 - Runs each check for each competitor, at most `concurrency` at a time, then waits the round interval.
 - Reports outcomes in batches as runs finish, and keeps them (up to 10000) while Arbitaja can't be reached.
@@ -164,8 +165,9 @@ Logins merge from least to most specific: the server's default (only for allowed
 | `agent-state` | `known_hosts-<id>` (host keys learned under `accept-new`), `forget-applied-<id>` | reads | writes |
 
 - Each competition's section of the configuration and its host keys are used only by that competition's runner, so one competition's logins never reach another's checks, and two competitions may use the same address with different host keys.
+- When settings change, checks in progress and new checks use the same list of learned host keys for their competition. A completed request to forget a key stays complete after a reload or restart. To remove a key that the agent learned again, send a new request.
 - The backend renews each agent key before it expires (every 5 minutes it checks, and at start-up), and removes the key file of a competition that is archived or deleted, or whose built-in agent is disabled.
-- Local checks run as the unprivileged user `scripts` (uid 10002). The agent itself runs as root, only to read the backend's files and hand scripts to that user: every capability is dropped except `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`, with `no-new-privileges`, a read-only image, a `tmpfs` `/tmp` and memory and PID limits. The folders on the three volumes are mode `0700`, so local scripts can't list or read them.
+- Local checks run as the unprivileged user `scripts` (uid 10002). The agent itself runs as root, only to read the backend's files and hand scripts to that user: every capability is dropped except `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`, with `no-new-privileges`, a read-only image, a `tmpfs` `/tmp` and memory and PID limits. [Decision 0044](../../.ai/decisions/0044.accepted.built-in-agent-capabilities.md) explains the five capabilities. The folders on the three volumes are mode `0700`, so local scripts can't list or read them.
 - `docker compose exec agent arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json -check` prints every competition it serves, under `== competition <id>`, as `-check` does for one.
 
 SSH keys and passwords aren't in the database, so a database backup doesn't hold them: see [maintenance.md](maintenance.md#backups).
