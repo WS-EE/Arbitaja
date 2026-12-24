@@ -1,44 +1,46 @@
 # AGENTS.md
 
-Entry file for coding agents (Claude Code, Codex and others). All agent docs live in `.ai/` (`decisions/0009.*`); keep `.claude/` as links only.
+Keep agent documentation in `.ai/`. Use only links in `.claude/` (`decisions/0009.*`).
 
 ## How the agent docs load
 
-- `.ai/rules/*.md`: one rule per area, loaded by its `paths:` frontmatter (Claude Code via the `.claude/rules` symlink; other agents read the rules whose `paths:` match their files). `documentation.md` has no `paths:` and always applies: read it first.
-- `.ai/skills/*/SKILL.md`: reusable workflows (Claude Code via `.claude/skills`); read one when its description fits.
-- `.ai/specs/`, `.ai/decisions/`: planned work and decision records, read as `documentation.md` says.
+1. Always read `.ai/rules/documentation.md` first. Follow its instructions for `.ai/specs/` and `.ai/decisions/`.
+2. Read each `.ai/rules/*.md` file whose `paths:` match your files. Claude Code loads these rules through `.claude/rules`.
+3. Read `.ai/skills/*/SKILL.md` when its description matches the task. Claude Code uses `.claude/skills`.
 
-Area rules: `backend-hexagonal` (pam, competition, scoring modules), `backend-common` (entry point, `common/`, login and API-key adapters, `application.yaml`), `backend-testing`, `frontend`, `database`, `agent` (Go scoring agent), `deployment`, `documentation`.
+Backend rules are `backend-hexagonal` (`pam`, `competition`, `scoring`), `backend-common` (entry point, `common/`, login and API key adapters, `application.yaml`) and `backend-testing`. Other rules are `frontend`, `database`, `agent` (Go), `deployment` and `documentation`.
 
 ## Project
 
-Arbitaja is the scoring system for the Estonian national vocational competition (WorldSkills Estonia). Admins create competitions, competitors and scoring criteria; points are recorded per criterion as append-only **scoring history**, from the competition page, through `POST /v2/scoring/history` with a personal API key, or by the Go **scoring agent** (`app/agent/`). The backend (`com.arbitaja.backend`, Spring Boot, Java 25) is hexagonal: modules `pam`, `competition`, `scoring`, plus `common/`. The frontend is Vue 3 + TypeScript. nginx strips `/api` before the backend, so controllers map `/v2/...`, `/login-user`, `/logout`, `/health`.
+Arbitaja records scores for the Estonian national vocational competition (WorldSkills Estonia). Admins create competitions, competitors and criteria. The competition page, personal API keys (`POST /v2/scoring/history`) and Go agents add scores to the append-only history for each criterion.
 
 ```text
-app/backend/     Spring Boot, Maven wrapper; src/{main,unitTest,integrationTest,e2eTest,architectureTest}
-app/frontend/    Vue 3 + Vite + TypeScript, Pinia, Bootstrap
+app/backend/     com.arbitaja.backend, hexagonal Spring Boot, Java 25, Maven wrapper
+                 src/{main,unitTest,integrationTest,e2eTest,architectureTest}
+app/frontend/    Vue 3, Vite, TypeScript, Pinia, Bootstrap
 app/agent/       Go scoring agent (standalone or built-in)
-app/docker-build/, app/docker-compose.yaml   profiles dev, prod and optional agent
-docs/            reference for people and agents; index in docs/README.md
+app/docker-build/, app/docker-compose.yaml   dev, prod, optional agent
+docs/README.md   reference index for people and agents
 ```
 
-Copy `app/.env-example` to `app/.env`. Start the dev stack with `cd app && docker compose --profile dev up -d`, then app `http://localhost:3000/`, API `/api/...`, Swagger `/swagger`. Per-area commands are in the area rules and `docs/contributing.md`.
+Copy `app/.env-example` to `app/.env`. Run `cd app && docker compose --profile dev up -d`. Open `http://localhost:3000/` or `/swagger`. nginx removes `/api` before routing to `/v2/...`, `/login-user`, `/logout` or `/health`.
 
 ## Conventions
 
-- Commits: `feat:`, `fix:`, `refacto:`, `docs:`, `maintain:` plus a short summary. Branches `feat/<issue>-<desc>`, `fix/<desc>`, `refactor/<desc>`. PRs target **`devel`**; `main` is the release branch.
-- Changing an API: follow `docs/contributing.md` (keep DTO names stable, `npm run generate:api`, update `src/services/api.ts`, `app.public-apis` if public).
+- Use branches `feat/<issue>-<desc>`, `fix/<desc>` or `refactor/<desc>`. Target **`devel`** for PRs. Reserve `main` for releases.
+- Start commit summaries with `feat:`, `fix:`, `refacto:`, `docs:` or `maintain:`. Keep them short.
+- For API changes, follow [the API procedure](docs/contributing.md#changing-the-api). Keep DTO names stable. Regenerate types (`npm run generate:api`). Update `src/services/api.ts` and, for public endpoints, `app.public-apis`.
 
 ## Checks before finishing
 
-The `quality-check` skill runs these. Run the ones that match what changed:
+Run the applicable checks from the `quality-check` skill. See the area rules and `docs/contributing.md` for details.
 
-| Changed | Command |
+| Change | Check |
 | :--- | :--- |
-| backend Java | `cd app/backend && ./mvnw test` (unit + architecture, no DB) |
-| backend controllers, persistence | `cd app/backend && ./mvnw verify` (E2E need PostgreSQL) |
-| frontend | `cd app/frontend && npm run build` and the [permission and role checks](docs/contributing.md#permission-and-role-checks) when relevant |
-| agent (Go) | see `.ai/rules/agent.md` |
-| any Markdown | `docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2` |
-| a Mermaid diagram | `docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/<file>.md -o /tmp/check.md` |
-| a running feature | try it in the dev stack |
+| Backend Java | `cd app/backend && ./mvnw test` (unit and architecture, no DB) |
+| Controllers, persistence | `cd app/backend && ./mvnw verify` (E2E needs PostgreSQL) |
+| Frontend | `cd app/frontend && npm run build` and applicable [permission and role checks](docs/contributing.md#permission-and-role-checks) |
+| Go agent | See `.ai/rules/agent.md` |
+| Markdown | `docker run --rm -v "$PWD:/w" -w /w davidanson/markdownlint-cli2:v0.17.2` |
+| Mermaid | `docker run --rm -v "$PWD:/data" minlag/mermaid-cli:11.4.2 -i /data/<file>.md -o /tmp/check.md` |
+| Running feature | Try it in the dev stack. |

@@ -4,15 +4,16 @@ Audience: developers · Describes: repository conventions, `.github/dependabot.y
 
 ## How the code is organised
 
-- **Backend:** Spring Boot 4.2 on Java 25, in `app/backend`. It is split into three modules built as ports and adapters (hexagonal):
-  - `pam`: users, signups, roles, permissions and API keys
-  - `competition`: competitions, competitors and schools, archiving and the purge
-  - `scoring`: criteria, score history, dashboards, checks and scoring agents
-
-  A shared `common` package holds security, health and error handling. Architecture tests enforce the layering.
-- **Frontend:** Vue 3, TypeScript and Vite, in `app/frontend`.
-- **Scoring agent.** The Go binary in `app/agent` runs [standalone](operations/scoring-agent.md) or with the [optional Compose agent profile](operations/deployment.md#server-built-in-agent).
-- **Database:** PostgreSQL. The schema is managed by Liquibase.
+| Area | Components |
+| :--- | :--- |
+| Backend (`app/backend`) | Spring Boot 4.2, Java 25. Architecture tests enforce ports and adapters in three modules. |
+| `pam` | Users, signups, roles, permissions and API keys |
+| `competition` | Competitions, competitors, schools, archives and purge |
+| `scoring` | Criteria, history, dashboards, checks and scoring agents |
+| Shared `common` package | Security, health and error handling |
+| Frontend (`app/frontend`) | Vue 3, TypeScript and Vite |
+| Go agent (`app/agent`) | [Standalone](operations/scoring-agent.md) or [optional Compose agent profile](operations/deployment.md#server-built-in-agent) |
+| PostgreSQL | Liquibase manages the schema. |
 
 ```mermaid
 ---
@@ -49,30 +50,30 @@ graph TB
     class Backend_Spacer spacer
 ```
 
-The detailed rules for each area are in [`AGENTS.md`](../AGENTS.md) and `.ai/rules/`. They are written for coding agents but are just as useful for people.
+See [AGENTS.md](../AGENTS.md) and `.ai/rules/` for area rules.
 
 ## Running it
 
-See [operations/deployment.md](operations/deployment.md). The usual setup is the `dev` Docker profile at `http://localhost:3000/`, with Swagger UI at `http://localhost:3000/swagger`.
+Use the [Docker dev profile](operations/deployment.md#development). Open `http://localhost:3000/` for the app or `http://localhost:3000/swagger` for Swagger UI.
 
 ## Tests and checks
 
-Backend (from `app/backend`):
+**Use a disposable, migrated PostgreSQL database for end-to-end tests.** Tests create their own data and roll it back. Purge tests commit and remove their data. They also remove **all** deleted competitions past the retention period.
+
+Run backend checks in `app/backend`.
 
 ```bash
 ./mvnw test      # unit and architecture tests, no database needed
 ./mvnw verify    # also controller and end-to-end tests; the end-to-end tests need PostgreSQL
 ```
 
-The end-to-end tests make their own data and roll it back, so they pass against any migrated test database. The tests that run the purge are the exception: they commit their data and remove it afterwards, and the purge they run removes every competition in the database that was deleted longer ago than the retention. Never point them at a database whose data you need.
-
-Frontend (from `app/frontend`):
+Run the frontend build in `app/frontend`.
 
 ```bash
 npm run build    # type-check and production build; type errors fail it
 ```
 
-Scoring agent (from `app/agent`; Go runs in a container):
+Run Go checks in a container from `app/agent`.
 
 ```bash
 docker run --rm -v "$PWD:/src" -w /src golang:1-bookworm go vet ./...
@@ -80,11 +81,17 @@ docker run --rm -u 1000:1000 -e GOCACHE=/tmp/gocache -v "$PWD:/src" -w /src gola
 docker build -t arbitaja-agent .
 ```
 
-Run the tests as a non-root user: the local-run tests skip as root. Install `pwsh` in the test environment to exercise PowerShell on Linux. Use a Windows host for the Windows PowerShell and cmd tests.
+Run tests as a non-root user. Root skips local-run tests. Install `pwsh` for Linux PowerShell tests. Use Windows for Windows PowerShell and cmd tests.
 
 ### Permission and role checks
 
-From `app/frontend`, use Node.js 24 and a disposable local stack with the default roles, the `admin` username and the example HTTP cookie settings for development. Export `ARBITAJA_TEST_URL` (for example, `http://localhost:3000`) and `ARBITAJA_TEST_ADMIN_PASSWORD` for that stack. The first test compares the [permission table](admin/users-roles-permissions.md#permission-keys) with the API. The browser tests check the suggested competition manager role, concurrent role changes, delayed responses and loss of restore access. They also check organizer selection, role assignments, partial saves and deleted competitions. They create users, roles, competitions and scores. Discard the test database afterwards.
+1. Use Node.js 24 in `app/frontend`.
+2. Start a disposable local stack with default roles, username `admin` and the example development HTTP cookie settings.
+3. Export `ARBITAJA_TEST_URL` (for example, `http://localhost:3000`) and `ARBITAJA_TEST_ADMIN_PASSWORD` for that stack.
+4. Run the tests below. They create users, roles, competitions and scores.
+5. Discard the test database.
+
+The first test compares the [permission table](admin/users-roles-permissions.md#permission-keys) with the API. Browser tests cover the suggested competition manager role, concurrent role changes, delayed responses and loss of restore access. They also cover organizer selection, role assignments, partial saves and deleted competitions.
 
 ```bash
 node --test tests/permissionDocs.mjs
@@ -96,45 +103,38 @@ node --test tests/competitionAdmin.mjs
 
 ## Updating dependencies
 
-Each Monday, Dependabot checks Maven, npm, Go modules, GitHub Actions and Docker images. It groups minor and patch updates for each ecosystem in pull requests against `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for the separate checks on `main`.
+Each Monday, Dependabot examines Maven, npm, Go modules, GitHub Actions and Docker images. It groups minor and patch updates per ecosystem in PRs to `devel`. See [security updates](security.md#keeping-dependencies-up-to-date) for `main`.
 
-Check each proposed version against decisions 0021 and 0034 before you merge it.
+Before a merge, compare each version with decisions 0021 and 0034.
 
-- Use only long-term support (LTS) releases of Java and Node.js. Keep the Temurin images and `java.version` in `pom.xml` on the same Java major version.
-- Use the stable nginx line. For a new PostgreSQL major version, follow the [dump and restore procedure](operations/maintenance.md#moving-from-postgresql-17-to-19).
-- Check the Docker `ignore` rules in [dependabot.yml](../.github/dependabot.yml) when you change an image name or release line. Use the [full repository name without the registry](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#ignore). For example, `docker.io/library/eclipse-temurin` requires `library/eclipse-temurin`. The current Java rules exclude 26 through 28. They permit Java 25 patches and Java 29. Update the ranges when you move to the next LTS release.
-- Keep TypeScript on version 5 until `openapi-typescript` and `vue-tsc` support a later major version. This is the only version exclusion outside Docker.
+- Use only long-term support (LTS) releases for Java and Node.js. Match the Temurin image and `java.version` in `pom.xml` by Java major version.
+- Use stable nginx. For a new PostgreSQL major version, [dump and restore the data](operations/maintenance.md#moving-from-postgresql-17-to-19).
+- After an image name or release line changes, review Docker `ignore` rules in [dependabot.yml](../.github/dependabot.yml). Use the [full repository name without the registry](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#ignore). For `docker.io/library/eclipse-temurin`, use `library/eclipse-temurin`. Current rules exclude Java 26 through 28 and permit Java 25 patches and Java 29. Update the ranges at the next LTS change.
+- Keep TypeScript 5 until `openapi-typescript` and `vue-tsc` support a later major version. Only Docker has other exclusions.
+- Backend images use the Maven wrapper. Review `app/backend/.mvn/wrapper/maven-wrapper.properties` for updates. To change versions, run `./mvnw wrapper:wrapper -Dmaven=<version>` in `app/backend`.
 
-The backend images use the Maven wrapper. Check `app/backend/.mvn/wrapper/maven-wrapper.properties` for Maven updates. To change the version, run `./mvnw wrapper:wrapper -Dmaven=<version>` in `app/backend`.
-
-Run `./mvnw verify` with a test PostgreSQL database and `npm run build`. For an image update, also build the development and production Compose profiles.
+Run `./mvnw verify` with a test PostgreSQL database. Run `npm run build`. For image updates, also build the development and production Compose profiles.
 
 ## Changing the API
 
-1. Change the backend controller or DTO.
-2. Run `npm run generate:api` against a running backend, to regenerate the frontend's TypeScript types.
+1. Change the backend controller or DTO. Keep DTO names stable.
+2. Run `npm run generate:api` against a running backend to regenerate frontend TypeScript types.
 3. Update `app/frontend/src/services/api.ts`.
+4. For access without login, add the endpoint to [`app.public-apis`](security.md).
 
-If the endpoint must work without a login, add it to `app.public-apis`; see [security.md](security.md). `POST /v2/scoring/history` is used by outside scripts, so keep its request and responses compatible ([app/add_history.md](app/add_history.md)).
+Keep [requests and responses](app/add_history.md) for `POST /v2/scoring/history` compatible with external scripts.
 
 ## Branches, commits and pull requests
 
-- **Branches:** `feat/<issue>-<desc>`, `fix/<desc>` or `refactor/<desc>`.
-- **Commits:** start with `feat:`, `fix:`, `refacto:`, `docs:` or `maintain:`, followed by a short summary. A larger commit lists its changes in the body.
-- **Pull requests:** target **`devel`**. `main` is the release branch.
-- **Releases:** publishing a GitHub release runs `.github/workflows/agent-release.yml`, which tests the scoring agent and attaches `arbitaja-agent-linux-amd64`, `arbitaja-agent-windows-amd64.exe` and `SHA256SUMS`, built with the release tag as the agent's version ([operations/scoring-agent.md](operations/scoring-agent.md#download)). Name the tag as the version you want the agent to print.
-- **Release notes:** a change people or scripts notice adds a line under **Unreleased** in [release-notes.md](release-notes.md), in the same pull request. When a release is published, that section gets the tag's name and becomes the release's description.
+- Use `feat/<issue>-<desc>`, `fix/<desc>` or `refactor/<desc>` for branches. Send PRs to **`devel`**. Reserve `main` for releases.
+- Start a short commit summary with `feat:`, `fix:`, `refacto:`, `docs:` or `maintain:`. For large commits, list changes in the body.
+- For changes visible to people or scripts, update [Unreleased](release-notes.md#unreleased) in the same PR. At release, give that section the tag name. Use it as the release description.
+- Use the desired agent version as the GitHub release tag. Publication starts `.github/workflows/agent-release.yml`. It tests the agent and attaches [downloads](operations/scoring-agent.md#download) (`arbitaja-agent-linux-amd64`, `arbitaja-agent-windows-amd64.exe` and `SHA256SUMS`).
 
 ## Agent docs and symlinks
 
-Instructions for coding agents are in `AGENTS.md` and `.ai/`. For Claude Code, `.claude/rules` and `.claude/skills` are symlinks to `.ai/`. On Windows, clone with symlinks enabled (`git config --global core.symlinks true`, plus Developer Mode or an administrator shell). Without them, git writes the links as small text files, and Claude Code loads no project rules.
+Claude Code uses `.claude/rules` and `.claude/skills` symlinks to `.ai/`. On Windows, enable Developer Mode or use an administrator shell. Before cloning, run `git config --global core.symlinks true`. Otherwise, Git writes text files and Claude Code loads no project rules.
 
 ## Documentation
 
-Update the documentation in the same change as the code.
-
-- **What the app does, and how to run it:** pages in this `docs/` folder. Update the page's `Checked against code` date.
-- **How the code is built:** `.ai/rules/`.
-- **Why something deliberate is the way it is:** a decision record in `.ai/decisions/`.
-
-The page format is in [README.md](README.md#writing-a-page).
+Update documentation with the code. Put application behavior and operation in [docs/](README.md#writing-a-page). Update the `Checked against code` date. Keep development rules in `.ai/rules/` and reasons in `.ai/decisions/`.

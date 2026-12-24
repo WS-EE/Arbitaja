@@ -4,50 +4,62 @@ Audience: judges · Describes: `ScoringHistoryControllerV2`, `ScoringHistoryTabl
 
 ## Recording points
 
-Points reach Arbitaja in three ways:
+Arbitaja records your user ID with each score. Enter the full score for a competitor and criterion. The latest value replaces the previous one. To change 5/10 to 7/10, enter `7`. A difference of `2` would give 2/10.
 
-- **With the Add score form** on the competition page, **Score history** tab: competitor, criterion (only those linked to the competition) and points, up to the criterion's maximum. You need `RECORD_SCORING_RESULTS` in the competition (the `judge` role has it).
-- **With a personal API key**, from a script or `curl`: [../app/add_history.md](../app/add_history.md). Create your own key on your profile page (**API keys**); you need the global `scorer` role, or the `judge` role in a competition. A judge must limit the key to their competition. For a check script, the organiser can set up a script account with its own key.
-- **From a scoring agent**, for criteria with an automatic check ([Automatic checks](#automatic-checks)). The limit on active keys also applies to [agent key renewal](../security.md#the-api-keys). At the limit, manual renewal returns HTTP 409.
+| Method | Requirements |
+| :--- | :--- |
+| **Score history → Add score** on the competition page | You must have `RECORD_SCORING_RESULTS` in this competition (role `judge`). Select a competitor and a linked criterion. Enter the points. |
+| [Personal API key](../app/add_history.md) with a script or `curl` | Create a key under **API keys** on your profile. Use the global `scorer` role or the competition's `judge` role. Judges must limit keys to their competition. The organizer can arrange a separate script account and key for checks. |
+| [Scoring agent](#automatic-checks) | The criterion needs an automatic check. At the active key limit, manual [agent key renewal](../security.md#the-api-keys) returns HTTP 409. |
 
-Scores you record are recorded as yours. Things to know:
+**Add score** and personal keys work from start to end, inclusive. [Automatic checks](#automatic-checks) can continue later. Points cannot exceed the criterion maximum. Publication stops all score changes.
 
-- **Send the full score, not a difference.** The latest value for a competitor and criterion **replaces** the previous one. To award 7 out of 10 after an earlier 5, send `7`, not `2`.
-- **Only while the competition runs.** Scores are accepted only between its start and end time, and not while its scores are published. Automatic checks are the exception (see below).
-- **Limits.** Points can't exceed the criterion's total points.
-- Nobody can record, correct or see unpublished results in a competition they compete in, whatever their roles.
+Competitors cannot record or correct scores or see unpublished results in their competition, regardless of role.
 
 ## Score history and corrections
 
-Changing your [active roles](../admin/users-roles-permissions.md#separation-of-duties) can close **Score history** or **Checks**. Reopen an available tab to load its data with your current permissions.
+**Score history** requires `VIEW_SCORING_HISTORY` (judges, organizers and admins). Rows show time, competitor, criterion, points, maximum and author, newest first. Badges identify **Current** (counts), **Corrected** and **Outside competition time** scores.
 
-The **Score history** tab (`VIEW_SCORING_HISTORY`; judges, organisers and admins) lists every score of the competition, newest first: time, competitor, criterion, points out of the maximum, who recorded it, and badges: **Current** (the score that counts), **Corrected**, **Outside competition time**. Filter by competitor, criterion and time; **Show replaced** and **Show deleted** add those rows.
+Filter by competitor, criterion or time. Use **Show replaced** or **Show deleted** for other rows. A change to [active roles](../admin/users-roles-permissions.md#separation-of-duties) can close **Score history** or **Checks**. Reopen an available tab to load data with your current permissions.
 
-- **Reasons.** Add score, Correct, Delete, Delete all matching, Restore and Set points take an optional **Reason** (up to 500 characters). It is shown under the row (a delete's reason under the deleted row, with who deleted it), in **Score changes**, and in the audit log.
-- **Output.** A score that came from a check run, or from Set points on one, keeps that run's standard output, standard error and run id. With `VIEW_SCORING_CHECKS` too, its **Output** button opens them below the row, as plain text. A correction shows the output of the score it replaced (`Based on score #<id>`); deleted rows keep theirs. Agent scores recorded before December 2026 may say `(standard error not stored)`.
+| Action | Result or requirement |
+| :--- | :--- |
+| **Correct** | Judges and admins need `EDIT_SCORING_HISTORY`. The new row keeps the original time and chart position. The previous row stays under **Show replaced**. A second correction of the same row returns `This score was corrected meanwhile. Reload and try again.` |
+| **Delete** | Deletes one score with its corrections. Requires `DELETE_SCORING_RESULTS`. |
+| **Delete all matching** | Deletes all scores in the summary. Requires `DELETE_SCORING_RESULTS`. Enter the current competition name. If the filter changes, reopen the summary. |
+| **Restore** | Available under **Show deleted** until the purge. The server rejects a deletion or restoration that could cause a score above the maximum. |
+| **Score changes** | Lists corrections, deletions and restorations with previous and new points, user and time. |
 
-- **Correct** (`EDIT_SCORING_HISTORY`; judges and admins) adds a correction with the new points. It keeps the original score time, so the chart's step stays in place, and the old row stays in the history, replaced. Correcting the same row twice answers `This score was corrected meanwhile. Reload and try again.`
-- **Delete** removes one score and its corrections. **Delete all matching** removes all scores in the summary. Both actions require `DELETE_SCORING_RESULTS`. For **Delete all matching**, type the current competition name. If the filter changes, open the summary again.
-- **Restore** is available under **Show deleted** until the purge. If deletion or restoration would make a score exceed the maximum, the server rejects the change.
-- **Score changes** (linked from the tab) lists every correction, delete and restore: old and new points, who and when.
-- The page hides **Add score** while **Publish Scores** is on. After publication, you cannot add, correct, delete or restore a score. If publication finishes first, the server refuses a pending change with HTTP 409. An archived competition cannot change.
+**Add score**, **Correct**, **Delete**, **Delete all matching**, **Restore** and **Set points** accept an optional **Reason** (maximum 500 characters). It appears below the row, in **Score changes** and in the audit log. Deleted rows also identify who deleted them.
+
+Scores from checks and **Set points** keep standard output, standard error and the run ID. With `VIEW_SCORING_CHECKS`, select **Output** to see plain text below the row. Corrections show the original output (`Based on score #<id>`). Deleted rows keep their output. Agent scores before December 2026 can show `(standard error not stored)`.
+
+**Publish Scores** hides **Add score** and prevents additions, corrections, deletions and restorations. If publication finishes first, the server rejects pending changes with HTTP 409. Archived competitions are read-only.
 
 ## Automatic checks
 
-If an organiser transfers a check to another agent, the server verifies the assignment before it accepts a pending report. A refused report from the previous agent changes neither the latest run nor the score.
+An agent checks each competitor in rounds. A pass gives full points. A failure gives zero. An error such as a connection failure leaves the score unchanged. After a transfer, the server verifies the current assignment before it accepts a pending report. A rejected report from the previous agent changes neither the latest run nor the score.
 
-A criterion can have an automatic check that a scoring agent runs for every competitor in rounds. A pass records the criterion's total points, a fail 0, and an error (the agent couldn't reach the machine) changes nothing. The **Checks** tab (`VIEW_SCORING_CHECKS`) shows each competitor's latest run per check; open a cell to see what the script printed on standard output and standard error. With `VIEW_SCORING_HISTORY` as well, each cell shows the **score that counts** (`10 / 20`, who recorded it on hover), and `agent: 20` in grey when the latest run measured something else (the criterion is held, or the scores are published or closed); `no score` means nothing is recorded yet. The opened run shows both: `Score: …, set by …` and `Latest run: …`.
+**Checks** requires `VIEW_SCORING_CHECKS`. Open a cell for the latest run's standard output and standard error. With `VIEW_SCORING_HISTORY`, each cell also shows the current score (`10 / 20`) or `no score`. Point to the score to see its author. A different result appears in gray (`agent: 20`) during a hold, after publication or after closure. The open panel shows `Score: …, set by …` and `Latest run: …`.
 
-- **Set points** (`RECORD_SCORING_RESULTS`) records your points, partial points too, and **holds** the criterion for that competitor: the agent's later outcomes are kept as runs but record nothing. Held cells are marked with who holds them. The box starts with the current score. The opened run stays on screen while the tab refreshes, and your score keeps its output. When a newer run arrives, the panel says so, **Set points** waits until you open it with **Show the newer run**, and if it arrived just as you saved you get `A newer run arrived for this check. Look at its output and set the points again.` (`409`).
-- **Any score a person records** for a checked criterion holds it the same way: Add score, a personal-key score, a correction ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)).
-- **Release to agent** ends the hold and records the latest run's points at once, if they differ, with that run's output.
-- Set points and Release work from the start until the organiser closes agent scoring, **also after the end time**, and not while the scores are published or the competition is archived (`409`).
+### Set or release a hold
+
+The two actions require `RECORD_SCORING_RESULTS`. They work from the start until the organizer closes agent scoring, even after the end time. Published scores and archived competitions prevent the two actions (HTTP 409).
+
+1. Open a run. The field shows the current score.
+2. Enter the points, including partial points if applicable.
+3. Select **Set points**. The score keeps the run output. The cell identifies who holds the criterion for this competitor. Later runs cannot change the score.
+4. To end the hold, select **Release to agent**. If the latest points differ, Arbitaja records them immediately with the run output.
+
+**Add score**, personal keys and corrections also start a hold on a checked criterion ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)).
+
+A refresh keeps the displayed run open. If a newer run arrives, the panel disables **Set points** until you select **Show the newer run**. If it arrives during a save, the server returns `409` and `A newer run arrived for this check. Look at its output and set the points again.`
 
 ## Checking points
 
-Open the competition from the home page (`/competition/<id>`).
+Open the competition from the home page (`/competition/<id>`). The chart and results table each have a full-screen button for projection.
 
-- **The chart** shows each competitor's total over time. Each line keeps its own colour and marker. Point to a legend entry to highlight the line. Select the entry to hide or show that line. When names repeat, use the competitor ID in parentheses to identify the correct line. The chart and the table each have a full-screen button for use with a projector.
-- **The results table** ranks competitors by total, 20 per page (**Show all** lists everyone). Click **Criteria** on a row to see that competitor's current points for each criterion, out of the criterion's maximum (for example `7 / 10`). The button needs a login, and it appears for non-admins only once the organiser publishes scores. Open rows refresh with the chart. A row's total always equals the sum of its criteria, because both count the same scores. Admins, and others who can see unpublished results, also see who recorded each current score.
+- **Chart** — Each line shows one competitor's total over time with a stable color and marker. Point to a legend entry to highlight its line. Select the entry to hide or show the line. IDs in parentheses distinguish identical names.
+- **Results table** — The table ranks competitors by total, 20 per page. **Show all** lists everyone. Select **Criteria** for current points and maximum for each criterion (for example `7 / 10`). Open rows refresh with the chart. The same scores determine both the total and the sum of criterion points.
 
-Admins see everything at any time; see [../admin/running-a-competition.md](../admin/running-a-competition.md#6-what-people-see-and-when).
+**Criteria** requires a login and `VIEW_SCORING_RESULTS`. Before publication, it also requires `VIEW_UNPUBLISHED_RESULTS`. Admins and others with this permission can see each current score's author. See [result visibility](../admin/running-a-competition.md#6-what-people-see-and-when).

@@ -2,17 +2,20 @@
 
 Audience: operators, organisers · Describes: `app/agent/` (`cmd/arbitaja-agent`, `internal/config`, `internal/builtin`, `Dockerfile`, `config.example.json`), `.github/workflows/agent-release.yml`, the `agent` service of `app/docker-compose.yaml` · Checked against code: 2026-12-24
 
-The scoring agent runs a competition's checks inside the competition network and reports the outcomes to Arbitaja. It is one static binary (Linux, Windows, macOS) with no runtime to install, or a small Docker image. Usually it runs in the competition network, not next to Arbitaja. Where the checks test what the Arbitaja server itself reaches, the Compose stack can run one for every competition instead: see [Server Built-in Agent](#server-built-in-agent). What it sends and receives is in [app/scoring-agents.md](../app/scoring-agents.md).
+A scoring agent runs checks and [reports outcomes](../app/scoring-agents.md) to Arbitaja. Use a static binary (Linux, Windows or macOS) or a small Docker image. No separate runtime is necessary.
+
+A standalone agent usually runs in the competition network. For targets accessible from the Arbitaja server, you can use the [Server Built-in Agent](#server-built-in-agent).
 
 ## Before you start
 
-1. On the competition admin page (**Edit** in **Admin → Competitions → All competitions**, or **Set up checks and agents** on the competition page's **Checks** tab), **Agents** tab, register an agent (needs `MANAGE_SCORING_AGENTS`). Copy the key: it is shown once.
-2. Set up target hosts, scripts, checks and competitor variables there (needs `MANAGE_SCORING_CHECKS`). See [admin/running-a-competition.md](../admin/running-a-competition.md).
-3. Pick the agent host: a machine in the competition network that reaches the targets (directly or through their jump hosts) and Arbitaja's address over HTTPS, directly or through a web proxy.
+1. Open **Admin → Competitions → All competitions → Edit** or **Checks → Set up checks and agents** on the competition page.
+2. Register an agent under **Agents** (`MANAGE_SCORING_AGENTS`). Copy the key immediately. Arbitaja shows it once.
+3. [Set up target hosts, scripts, checks and competitor variables](../admin/running-a-competition.md) there (`MANAGE_SCORING_CHECKS`).
+4. Select an agent host in the competition network. It must reach targets directly or through jump hosts. It also needs HTTPS access to Arbitaja, directly or through a web proxy.
 
 ## Download
 
-Every Arbitaja release on GitHub (`WS-EE/arbitaja`, **Releases**) carries the agent of the same version, built by `.github/workflows/agent-release.yml` when the release is published:
+Use the same release as the server. The API can change between releases. On publication, `.github/workflows/agent-release.yml` adds these files to GitHub (`WS-EE/arbitaja`, **Releases**).
 
 | File | For |
 | :--- | :--- |
@@ -20,53 +23,67 @@ Every Arbitaja release on GitHub (`WS-EE/arbitaja`, **Releases**) carries the ag
 | `arbitaja-agent-windows-amd64.exe` | Windows on x86-64 |
 | `SHA256SUMS` | the checksums of both |
 
-Check the download with `sha256sum -c --ignore-missing SHA256SUMS` (Linux) or `Get-FileHash` (Windows), then make it executable (`chmod +x`). `arbitaja-agent -version` prints the release tag. Use the agent of the same release as the server: the agent API can change between releases. For a release that lacks the files, an admin of the repository runs the workflow by hand (**Actions → Agent release binaries → Run workflow**, with the tag).
+Examine the download with `sha256sum -c --ignore-missing SHA256SUMS` (Linux) or `Get-FileHash` (Windows). On Linux, make the file executable (`chmod +x`). Examine the tag with `arbitaja-agent -version`.
+
+For missing files, a repository administrator can select **Actions → Agent release binaries → Run workflow** with the tag.
 
 ## Build
 
-For the Docker image, another system, or a build of your own, from `app/agent` (Go runs in a container, so no Go install is needed):
+Run these commands from `app/agent`. Go runs in a container.
+
+For a Docker image, use this command.
 
 ```bash
 docker build -t arbitaja-agent --build-arg VERSION=1.0.0 .
 ```
 
-For a bare binary instead:
+For a standalone binary, use this command.
 
 ```bash
 docker run --rm -v "$PWD:/src" -w /src -e CGO_ENABLED=0 golang:1-bookworm \
   go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o arbitaja-agent ./cmd/arbitaja-agent
 ```
 
-Add `-e GOOS=windows` (output `arbitaja-agent.exe`) or `-e GOARCH=arm64` to build for another system. The image is Alpine with `bash`, `curl`, `dig`, `nc` and `python3` for `local` checks; add what your scripts need in your own `Dockerfile`.
+For Windows, add `-e GOOS=windows`. Name the output `arbitaja-agent.exe`. For ARM64, add `-e GOARCH=arm64`.
+
+The Alpine image includes `bash`, `curl`, `dig`, `nc` and `python3` for `local` checks. Add other tools to your `Dockerfile`.
 
 ## Configure
 
-The configuration is a JSON file (`/etc/arbitaja-agent/config.json` by default, `-config` to change it). Get it from the competition admin page → **Agents** → **Configuration**, which shows it as a code block with **Copy** and **Download**: it holds Arbitaja's address and an entry under `ssh.hosts` for every target host the agent's `ssh` checks use (with `jump` where the host has a jump host), counting the checks it runs as the default agent or as a competitor's own agent. Fill in the SSH users and key files; they never go through Arbitaja. [`config.example.json`](../../app/agent/config.example.json) shows every field. Unknown fields are refused, so a typo stops the agent with a message. So does anything after the JSON object (`<file>: unexpected data after the configuration`, often a pasted second copy) and a port below 0 or above 65535 in `ssh.default`, `ssh.default_jump` or a host (`ssh.default: port out of range`).
+1. Open **Agents → Configuration** on the competition admin page. Select **Copy** or **Download**.
+2. Save the JSON as `/etc/arbitaja-agent/config.json` or specify another file with `-config`.
+3. Supply SSH usernames and key files locally. The agent does not send its configuration to Arbitaja.
 
-Everything else the agent needs (checks, scripts, addresses, jump hosts, round interval, concurrency) comes from Arbitaja with each poll, so a new target host needs a login in the file only if `ssh.default` doesn't fit it. `-check` lists every target host whose login lacks a user or a key, with the setting to fill in.
+The template includes the server address and one `ssh.hosts` entry per target of assigned `ssh` checks. This includes checks assigned through competition and competitor defaults. Hosts with a jump host include `jump`. See [`config.example.json`](../../app/agent/config.example.json) for all fields.
+
+Each poll supplies checks, scripts, addresses, jump hosts, round interval and concurrency. Add a login for a new target only if `ssh.default` is insufficient. Use `-check` to identify missing usernames or keys and the settings to change.
+
+The agent stops on these errors.
+
+- Unknown fields.
+- Extra data after the JSON object, such as a second copy (`<file>: unexpected data after the configuration`).
+- Ports outside 0–65535 in `ssh.default`, `ssh.default_jump` or a host (example `ssh.default: port out of range`).
 
 | Field | Meaning |
 | :--- | :--- |
-| `server_url` | Arbitaja's API address, the same `/api/` the browser uses: `https://arbitaja.example.ee/api/`. Must be `https`. |
-| `api_key_file` | A file holding the agent key. `ARBITAJA_AGENT_KEY` in the environment takes its place. |
-| `proxy_url` | A web proxy for reaching Arbitaja, `http://proxy.example:3128`. Empty: `HTTPS_PROXY` and `NO_PROXY` from the environment apply. Only Arbitaja traffic uses it, never SSH. |
-| `ca_file` | An extra CA certificate (PEM), when Arbitaja's certificate comes from a private CA. |
-| `known_hosts` | An OpenSSH `known_hosts` file for targets and jump hosts. Under `accept-new` it may start empty or missing, and learned keys are appended to it; in the Docker image put it on the writable `/var/lib/arbitaja-agent`. Under `strict` it must hold every key. |
-| `host_key_checking` | `accept-new` (default), `strict` or `off`; see [Host keys and jump hosts](#host-keys-and-jump-hosts). |
-| `local_user` | The user `local` checks run as when the agent runs as root. Without it, `local` checks are refused under root. |
-| `temp_dir` | Where `local` scripts are written for the run (deleted after it). Default: the system's. |
-| `ssh.default` | The SSH login for every target host: `user`, `port` (22), `identity_files`, `password_file`. |
-| `ssh.default_jump` | The same, for every jump host. |
-| `ssh.hosts.<name>` | Overrides for one target host name as named in Arbitaja, with its own `jump` login. |
-| `allow_plain_http` | Allows an `http://` server URL, for tests, or the built-in agent on the Compose network: the key then travels unencrypted. |
+| `server_url` | Browser API address, for example `https://arbitaja.example.ee/api/`. Use `https` and the `/api/` prefix. |
+| `api_key_file` | Agent key file. The environment variable `ARBITAJA_AGENT_KEY` takes precedence. |
+| `proxy_url` | Web proxy for Arbitaja only, for example `http://proxy.example:3128`. An empty value uses `HTTPS_PROXY` and `NO_PROXY`. SSH bypasses it. |
+| `ca_file` | Additional PEM certificate for a private CA |
+| `known_hosts` | OpenSSH file for targets and jump hosts. With `accept-new`, the file can be empty or absent. The agent appends learned keys. In Docker, use the writable `/var/lib/arbitaja-agent`. With `strict`, supply all keys. |
+| `host_key_checking` | [Host key policy](#host-keys-and-jump-hosts) |
+| `local_user` | Account for `local` checks when the agent runs as root. Without it, root cannot run local checks. |
+| `temp_dir` | Temporary script directory for `local` checks. The default is the system directory for temporary files. The agent deletes scripts after use. |
+| `ssh.default` | Target login defaults for `user`, `port` (22), `identity_files` and `password_file` |
+| `ssh.default_jump` | Same fields for jump hosts |
+| `ssh.hosts.<name>` | Overrides for the named Arbitaja target, including its `jump` login |
+| `allow_plain_http` | Permits `http://` for tests or the built-in agent on the Compose network. The key travels without encryption. |
 
-SSH keys with a passphrase aren't supported. Prefer keys to passwords; a password is answered to both password and keyboard-interactive logins. Keep the key file, the SSH keys and password files readable only by the agent's user.
-
-Nothing from the configuration is ever sent to Arbitaja.
+Prefer keys without passphrases. The agent cannot use keys with passphrases. It supplies passwords for password and keyboard-interactive authentication. Restrict read access to the agent key, SSH keys and password files to the agent user.
 
 ### Host keys and jump hosts
 
-`host_key_checking` decides how the jump host's and the target's keys are checked (`.ai/decisions/0029.*`):
+`host_key_checking` applies to jump hosts and targets (`.ai/decisions/0029.*`).
 
 | Mode | Unknown host | Changed key |
 | :--- | :--- | :--- |
@@ -74,11 +91,13 @@ Nothing from the configuration is ever sent to Arbitaja.
 | `strict` | refused (`error`) | refused (`error`) |
 | `off` | trusted, nothing remembered | trusted |
 
-Under `accept-new`, whoever answers at a target's address the first time is trusted from then on. Read the learned file after the first round and compare it with the real keys, or use `strict` with keys collected by `ssh-keyscan` beforehand when competitors could reach other teams' addresses before the agent's first round. `off` lets any machine answering at a target's address pass its checks; the agent warns about it at start.
+With `accept-new`, the first machine to answer determines the trusted key. Compare the learned keys with the actual keys after the first round. If competitors can access other teams' addresses before that round, collect keys beforehand with `ssh-keyscan`. Use `strict`.
 
-The agent ignores blank lines, comments that start with `#` and `@cert-authority` lines. A file with only comments works like an empty file. Hashed names, patterns and `[host]:port` work as in OpenSSH.
+With `off`, any machine at a target address can pass its checks. The agent logs a warning at startup.
 
-When competitors' networks overlap (every team's machine is `10.0.0.10` behind its own jump host), each target has a different key under the same address. Those lines carry the jump host in front, separated by `/`; `accept-new` writes them so, and by hand they look like this:
+The agent ignores blank lines, `#` comments and `@cert-authority` lines. A file with only comments works like an empty file. Hashed names, patterns and `[host]:port` follow OpenSSH rules.
+
+Different teams can use `10.0.0.10` behind different jump hosts. For separate keys, prefix the target with the jump host and `/`. The `accept-new` mode writes this format automatically.
 
 ```text
 jump-7.ws.ee ssh-ed25519 AAAA…
@@ -87,84 +106,88 @@ jump-7.ws.ee/10.0.0.10 ssh-ed25519 AAAA…team7
 jump-8.ws.ee/10.0.0.10 ssh-ed25519 AAAA…team8
 ```
 
-For a target reached through a jump host, lines in this form are used when there are any; otherwise the plain address counts.
+For a target behind a jump host, matching prefixed entries take precedence. Otherwise, the agent uses the plain address.
 
 ### PowerShell on Linux
 
-For an SSH check, the agent sends a list of the variables that have empty values. Some versions of `pwsh`, including 7.4.2, remove a variable when the script assigns an empty string. In this case the agent starts a child PowerShell process on the target. The child inherits the empty variables and returns the script output and exit code. The agent sends the script and arguments through standard input.
+For SSH checks, the agent sends names of empty variables. Some `pwsh` versions, including 7.4.2, delete variables on assignment of an empty string. The agent then starts a child PowerShell process on the target. It inherits empty variables and returns script output and exit status. Scripts and arguments travel through standard input.
 
 ### Windows targets
 
-Windows hosts are reached over OpenSSH Server, with `powershell`, `pwsh` or `cmd` scripts. The agent runs `powershell -NoProfile -NonInteractive -EncodedCommand` (or `pwsh`) with a short bootstrap that reads the script from standard input; a `cmd` script is written to a temporary `.cmd` file and deleted after the run. In a `cmd` script, a variable holding a double quote or a line break, or an argument with anything but letters, digits and `_ . : / = , @ + -`, is refused (the run reports `error`), because cmd can't receive it safely. How scripts read values and arguments on Windows is in [../admin/running-a-competition.md](../admin/running-a-competition.md#writing-check-scripts).
+Use OpenSSH Server with `powershell`, `pwsh` or `cmd`. The agent starts `powershell -NoProfile -NonInteractive -EncodedCommand` or its `pwsh` equivalent. A short startup script reads standard input. For `cmd`, the agent creates a temporary `.cmd` file and deletes it after use.
 
-- `powershell` is the Windows PowerShell 5.1 every Windows has. For `pwsh`, install PowerShell 7 and put it on the machine `PATH`, then restart the `sshd` service: SSH sessions get the `PATH` it had when it started.
-- Check with `ssh <user>@<host> "pwsh -NoProfile -Command $PSVersionTable.PSVersion.ToString()"` from the agent host.
-- These were tested against Windows Server 2022 with Windows PowerShell 5.1 and PowerShell 7.7; the tests are in `app/agent/internal/script/windows_host_test.go` and run against any Windows host you name.
+For safe delivery to `cmd`, the agent rejects variables with double quotes or line breaks (`error`). Arguments permit only letters, digits and `_ . : / = , @ + -`. See [check scripts](../admin/running-a-competition.md#writing-check-scripts).
+
+- `powershell` uses Windows PowerShell 5.1. For `pwsh`, install PowerShell 7. Add it to the machine `PATH`. Restart `sshd` so SSH sessions inherit the new `PATH`.
+- From the agent host, check with `ssh <user>@<host> "pwsh -NoProfile -Command $PSVersionTable.PSVersion.ToString()"`.
+- Tests in `app/agent/internal/script/windows_host_test.go` run on a specified Windows host. Previous tests used Windows Server 2022 with Windows PowerShell 5.1 and PowerShell 7.7.
 
 ## Check, then run
+
+Give the unprivileged container user (UID 10001) read access to mounted files. Examine the configuration first.
 
 ```bash
 docker run --rm -v /etc/arbitaja-agent:/etc/arbitaja-agent:ro arbitaja-agent -check
 ```
 
-Lines starting with `!` name a target host or jump host whose login is incomplete.
+`-check` gets one assignment without executing scripts. It shows competition state, clock difference, checks and competitor addresses. A line with `!` identifies an incomplete target or jump host login.
 
-`-check` fetches the assignment once and prints the competition's state, the clock skew, and every check with its competitors' addresses, without running anything. Then run it:
+Start the container with `--init`.
 
 ```bash
 docker run -d --init --name arbitaja-agent --restart unless-stopped \
   -v /etc/arbitaja-agent:/etc/arbitaja-agent:ro -v arbitaja-agent-state:/var/lib/arbitaja-agent arbitaja-agent
 ```
 
-The image runs as an unprivileged user (uid 10001), so the mounted files must be readable by it.
+If a local check times out, the agent stops the script and its process group. The init process collects orphaned child exit codes and frees process IDs. Recreate containers that lack `--init`.
 
-Use `--init` when you run the agent in Docker. If a local check exceeds its time limit, the agent stops the script and its process group. The init process collects the exit status of orphaned child processes. This frees their process IDs for later checks. If an existing container runs without `--init`, recreate it with this option.
+For tests on the Arbitaja host, rootless Podman (pasta) copies host addresses into the container. The server name then points to the container (`connect: connection refused`). Add `--add-host <arbitaja name>:host-gateway` to the `run` commands. For a private CA (`certificate signed by unknown authority`), put its PEM file beside the configuration. Set `ca_file` to that file.
 
-**On the same machine as Arbitaja** (for a test), rootless Podman's default network (pasta) copies the host's addresses into the container, so Arbitaja's own name points back at the container: `connect: connection refused`. Add `--add-host <arbitaja name>:host-gateway` to the `run` commands. If the certificate comes from a private CA, the image doesn't trust it either (`certificate signed by unknown authority`): put the CA's PEM file next to the configuration and set `ca_file` to it.
-
-With the bare binary, run it as an unprivileged user under systemd or a similar service manager. `-debug` logs every outcome and Arbitaja's answer.
+Run the standalone binary as an unprivileged user under systemd or a similar service manager. Use `-debug` to log each outcome and response.
 
 ## What it does
 
-- Polls the assignment every 30 seconds (an unchanged one costs a `304`).
-- Starts rounds at the competition start time by Arbitaja's clock. Rounds continue after the end time until an organiser closes agent scoring.
-- Discards queued checks when the assignment revision changes. A script in progress can finish. The server [refuses the outcome](../app/scoring-agents.md#report-outcomes) if another agent now has the check. The next round uses the new assignment.
-- Skips queued scripts when a poll reports closure or Arbitaja refuses the key. Scripts in progress can finish. Arbitaja refuses outcomes that arrive while scoring is closed. The agent continues to poll and resumes checks when scoring is open and the key is valid.
-- Runs each check for each competitor, at most `concurrency` at a time, then waits the round interval.
-- Reports outcomes in batches as runs finish, and keeps them (up to 10000) while Arbitaja can't be reached.
-- If a proxy returns HTTP 413, the agent retries with smaller batches. If a single outcome is still too large, the agent logs its run ID, skips it and continues. Check the proxy's request size limit if the log shows `dropping outcome rejected as too large`.
-- Reports up to 4096 bytes each for stdout and stderr. The [match rules](../app/scoring-agents.md#match-rules) give the limits for large outputs.
-- A failed SSH connection or login reports `error`, which changes no score; a script past its timeout reports `fail`.
-- Each run opens its own SSH connections. Keep `concurrency` under the jump hosts' `MaxStartups` (OpenSSH starts refusing at 10 unauthenticated connections).
+- The agent polls every 30 seconds. An unchanged assignment gives `304`. Rounds follow the Arbitaja clock from competition start until an organizer closes scoring, even after the end time.
+- A revision change, closure or key refusal cancels queued checks. Active scripts can finish. Arbitaja [rejects outcomes](../app/scoring-agents.md#report-outcomes) during closure or after transfer to another agent. Polls continue. Rounds resume with the current assignment when scoring opens and the key works.
+- Each round runs the assigned checks for each competitor, up to `concurrency` at once. The agent then waits the round interval. Each run opens separate SSH connections. Keep `concurrency` below the jump hosts' `MaxStartups`. OpenSSH can start refusals at 10 unauthenticated connections.
+- The agent sends batches as runs finish. It keeps up to 10000 outcomes while Arbitaja is unavailable. Each report includes up to 4096 bytes each of stdout and stderr. See [match rules](../app/scoring-agents.md#match-rules) for larger outputs.
+- After HTTP 413, the agent retries smaller batches. If one outcome still exceeds the limit, the agent logs its run ID and skips it. Examine the proxy request limit for `dropping outcome rejected as too large`.
+- SSH connection or login failure gives `error` without a score change. A script timeout gives `fail`.
 
 ## At the end of the competition
 
-Cut competitors' access at the end time as usual. The agent keeps marking until an organiser closes agent scoring on the competition admin page (Agents tab), which Arbitaja reminds them to do. Then stop the agent and remove its key and SSH credentials from the host. See [troubleshooting.md](../troubleshooting.md) for common problems.
+Remove competitor access at the end time. The agent continues scoring until an organizer closes it under **Agents** on the competition admin page. Arbitaja shows a reminder. After closure, stop the agent. Remove its key and SSH credentials from the host. See [troubleshooting](../troubleshooting.md).
 
 ## Server Built-in Agent
 
-The Compose stack can start one agent next to Arbitaja that every competition has among its agents, named **Server Built-in Agent** (spec 0042). It suits checks of what the Arbitaja server reaches: competitors' public services, a lab network the server sits in, practice competitions, trying out checks. Its SSH logins are set up in the browser, so nobody needs access to the server to use it. The risk this takes is in `.ai/decisions/0037.*`.
+Compose can run a **Server Built-in Agent** for all competitions (spec 0042). Use it for public services, accessible lab networks, practice competitions or trial checks. Organizers can set SSH logins in the browser without access to the server. See `.ai/decisions/0037.*` for risks.
 
 ### Turning it on
 
-1. In `app/.env` set `BUILTIN_AGENT_ENABLED=true` ([configuration.md](configuration.md)).
-2. Start the stack with the `agent` profile as well: `docker compose --profile prod --profile agent up -d --build` (or `--profile dev --profile agent`).
+1. Set `BUILTIN_AGENT_ENABLED=true` in [`app/.env`](configuration.md).
+2. Start the stack with `docker compose --profile prod --profile agent up -d --build` or use `--profile dev --profile agent`.
 
-The backend then gives every competition that isn't archived or deleted the built-in agent: new ones when they are created, existing ones at start-up. It writes the agent's keys and configuration itself; there is no file to edit. Without the setting nothing new appears in the browser, and without the profile no agent runs.
+The backend adds the agent at competition creation and at startup for existing competitions. It excludes archived and deleted competitions. It writes keys and configuration automatically. Without the setting, the browser shows no new agent. Without the `agent` profile, the agent cannot run.
 
 ### What people do in the browser
 
-- **Admins** (`MANAGE_BUILTIN_AGENT`), on **Admin → System → Built-in agent**: see whether it runs (the most recent poll and its version), set host key checking (`accept-new`, `strict` or `off`), the server's default login and default jump login, and the competitions allowed to use those default logins (none by default: whoever sets up checks in an allowed competition can point the default key at any address the server reaches).
-- **Organisers** with `MANAGE_SCORING_AGENTS` can select **Make default** on the competition's **Agents** tab or assign the agent to a competitor. A check can also name this agent directly. Use **SSH logins** to set the competition and host logins, jump logins, host key checking (`accept-new`, `strict` or the server's setting) and known host keys. See [running-a-competition.md](../admin/running-a-competition.md#the-server-built-in-agent).
+- **Administrators** (`MANAGE_BUILTIN_AGENT`) use **Admin → System → Built-in agent**. Examine the last poll and version. Set host key policy (`accept-new`, `strict` or `off`) and default target and jump logins. Select the competitions that can use those logins. By default, none can. Check editors there can use default keys at any address the server can reach.
+- **Organizers** with `MANAGE_SCORING_AGENTS` can select **Make default** under **Agents** or assign the agent to a competitor. Checks can name the agent directly. Use [**SSH logins**](../admin/running-a-competition.md#the-server-built-in-agent) for competition, host and jump logins, known keys and policy (`accept-new`, `strict` or server setting).
 
-Logins merge from least to most specific: the server's default (only for allowed competitions) < the competition's default < the host's own. A private key (unencrypted OpenSSH or PEM, at most 16 KB, no passphrase) or a password is never shown again after saving: the page shows its fingerprint, when and by whom.
+Host settings override competition defaults. Competition defaults override permitted server defaults. Private keys must use unencrypted OpenSSH or PEM format without a passphrase (maximum 16 KB). After you save a key or password, the page shows only its fingerprint, user and time.
 
 ### How it runs
 
-- Compose starts an init process as PID 1 (`init: true`). It collects terminated child processes after a local check times out. This keeps them from counting against the limit of 256 tasks.
-- One container, `agent`, built from `app/agent/Dockerfile` with the stack, runs `arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json`. It serves each competition whose key file `<competition id>.key` is in the keys folder with its own runner, and looks at the folder every 30 seconds: a new file starts a competition, a removed one stops it, a changed one restarts it with the new key. Until the backend has written `config.json` the agent waits for it (logging `waiting for the configuration Arbitaja's backend writes` once), so starting it before the backend is fine. It reads the configuration again when it changes (checked every 5 seconds) and applies it from the next run; a configuration that doesn't load is logged and the previous one kept. Log lines carry `competition=<id>`.
-- It reaches Arbitaja through the stack's nginx on the Compose network `agent` (`http://frontend:8080/api/` in prod, `http://proxy/api/` in dev), never the database or the backend directly. It reaches competitors' machines from the server, so the server's firewall and routes decide what it can test.
-- The three volumes (mounted at the same paths in the backend and the agent, under `BUILTIN_AGENT_DIR`):
+Compose builds one `agent` container from `app/agent/Dockerfile`. Its init process (PID 1, `init: true`) collects terminated children after local timeouts to protect the 256-task limit.
+
+The container runs `arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json`. Logs include `competition=<id>`.
+
+- At startup, the agent waits for the backend and logs `waiting for the configuration Arbitaja's backend writes` once if `config.json` is absent.
+- Each 30 seconds, it checks for `<competition id>.key`. A new file starts a runner. Removal stops it. A changed key restarts it.
+- Each 5 seconds, it checks for configuration changes. The next run uses the new configuration. A reload failure produces a log entry and keeps the previous settings.
+- It connects only through nginx on the `agent` network (`http://frontend:8080/api/` in prod, `http://proxy/api/` in dev), without direct database or backend access. Server routes and firewall rules control target access.
+
+The backend and agent mount the same paths under `BUILTIN_AGENT_DIR`.
 
 | Volume | Holds | Backend | Agent |
 | :--- | :--- | :--- | :--- |
@@ -172,11 +195,16 @@ Logins merge from least to most specific: the server's default (only for allowed
 | `agent-config` | `config.json`, `secrets/` (SSH keys and passwords), `trusted/known_hosts-<id>` (host keys entered by hand), `forget/<id>` (learned keys to forget) | writes | reads |
 | `agent-state` | `known_hosts-<id>` (host keys learned under `accept-new`), `forget-applied-<id>` | reads | writes |
 
-- Each competition's section of the configuration and its host keys are used only by that competition's runner, so one competition's logins never reach another's checks, and two competitions may use the same address with different host keys.
-- When settings change, checks in progress and new checks use the same list of learned host keys for their competition. The agent checks each request to forget a key by host, fingerprint and request time. A reload, a restart or a request for another host cannot repeat a completed removal. To remove a key that the agent learned again, send a new request.
-- **Upgrade the backend and the built-in agent together.** Older files have one time for the complete list. If the agent cannot identify a repeated request in an old list, it keeps the key. After the upgrade, check **Known host keys** and repeat **Forget** for that key if necessary.
-- The backend renews each agent key before it expires (every 5 minutes it checks, and at start-up), and removes the key file of a competition that is archived or deleted, or whose built-in agent is disabled.
-- Local checks run as the unprivileged user `scripts` (uid 10002). The agent itself runs as root, only to read the backend's files and hand scripts to that user: every capability is dropped except `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`, with `no-new-privileges`, a read-only image, a `tmpfs` `/tmp` and memory and PID limits. [Decision 0044](../../.ai/decisions/0044.accepted.built-in-agent-capabilities.md) explains the five capabilities. The folders on the three volumes are mode `0700`, so local scripts can't list or read them.
-- `docker compose exec agent arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json -check` prints every competition it serves, under `== competition <id>`, as `-check` does for one.
+Each runner uses only its competition's settings and host keys. Competitions can use different keys for the same address. After settings change, active and new checks still share that competition's learned keys.
 
-SSH keys and passwords aren't in the database, so a database backup doesn't hold them: see [maintenance.md](maintenance.md#backups).
+The agent identifies removal requests by host, fingerprint and time. A reload, restart or request for another host cannot repeat a removal. Send another request to remove a key that the agent learned again.
+
+**Upgrade the backend and agent together.** Older lists have one time for all entries. The agent keeps a key if it cannot identify a repeat request. After upgrade, check **Known host keys**. Repeat **Forget** if necessary.
+
+At startup and every 5 minutes, the backend checks keys for renewal before expiry. It removes the key file after competition archive or deletion or agent deactivation.
+
+Local checks run as `scripts` (unprivileged, UID 10002). The agent runs as root to read backend files and transfer scripts to that user. It retains only [five capabilities](../../.ai/decisions/0044.accepted.built-in-agent-capabilities.md), `CHOWN`, `DAC_OVERRIDE`, `KILL`, `SETUID` and `SETGID`. Compose sets `no-new-privileges`, a read-only image, `tmpfs` at `/tmp` and memory and PID limits. Mode `0700` prevents scripts from listing or reading volume directories.
+
+Use `docker compose exec agent arbitaja-agent -keys-dir /run/arbitaja-agent/keys -config /run/arbitaja-agent/config/config.json -check` for all competitions. Each `== competition <id>` section shows the usual `-check` results.
+
+[Database backups](maintenance.md#backups) exclude SSH keys and passwords.

@@ -2,42 +2,40 @@
 
 Audience: operators · Describes: `app/docker-compose.yaml` (`db` service, `database_data` and `agent-config` volumes), `db.changelog/**` (Liquibase), `common/config/SeedChangeLogCustomizer`, `application.yaml` (logging), `UserControllerV2` (password change), `PurgeDeletedDataService`, `DeletedDataPurgeJob` · Checked against code: 2026-12-24
 
-Commands run from `app/`. In development the backend container is `dev_backend` instead of `backend`.
+Run commands from `app/`. The backend container is `backend` in production and `dev_backend` in development.
 
 ## Backups
 
-All data lives in PostgreSQL 19, in the `postgresql` container, stored in `app/database_data/` (the database files are in `database_data/19/docker`).
-
-Back up with `pg_dump` while the stack runs:
+The `postgresql` container stores PostgreSQL 19 files under `app/database_data/` in `database_data/19/docker`. For a backup while the stack runs, use `pg_dump`.
 
 ```bash
 docker exec postgresql sh -c 'pg_dump -U postgres -d "$POSTGRES_DB" -Fc' > arbitaja-$(date +%F).dump
 ```
 
-To restore into an empty database:
+To restore data into an empty database, use this procedure.
 
-1. Stop the backend: `docker compose --profile prod stop backend`.
-2. Restore:
+1. Stop the backend with `docker compose --profile prod stop backend`.
+2. Restore the dump.
 
    ```bash
    docker exec -i postgresql sh -c 'pg_restore -U postgres -d "$POSTGRES_DB" --clean --if-exists' < arbitaja-YYYY-MM-DD.dump
    ```
 
-3. Start the backend again.
+3. Start the backend.
 
-Copying `app/database_data/` while the database is stopped also works, but only with the same PostgreSQL major version (19).
+You can also copy `app/database_data/` with PostgreSQL stopped. This requires the same major version (19).
 
-**The Server Built-in Agent's SSH keys and passwords aren't in the database** (spec 0042), so a database backup doesn't hold them: after restoring onto a new server, enter them again in the browser, or back up the `agent-config` volume as well, which holds them (keep that copy as safe as the keys themselves):
+**Database backups exclude the Server Built-in Agent's SSH keys and passwords** (spec 0042). Enter them again in the browser after restoration on a new server. Alternatively, back up `agent-config` separately. Protect this copy like the keys.
 
 ```bash
 docker run --rm -v app_agent-config:/data:ro -v "$PWD:/backup" alpine tar czf /backup/agent-config-$(date +%F).tgz -C /data .
 ```
 
-The volume's name starts with the Compose project name (`app_` when run from `app/`; `docker volume ls` shows it). The agent keys need no backup: the backend makes new ones.
+Examine the volume prefix with `docker volume ls`. It matches the Compose project (`app_` from `app/`). The backend replaces agent keys automatically.
 
 ## Upgrading
 
-The upgrade disables password login for registered scoring agents. It records each change as `USER_LOGIN_DISABLED` in the audit log. Personal keys on these accounts stop working. You can still revoke them. Agent keys and existing scores stay intact. Ordinary script accounts keep their settings.
+**Make a backup first.** For PostgreSQL 17, use the [migration procedure](#moving-from-postgresql-17-to-19) before these commands.
 
 ```bash
 git pull
@@ -45,51 +43,52 @@ docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
-If you use the [Server Built-in Agent](deployment.md#server-built-in-agent), include `--profile agent` with `--profile prod` in both commands. Compose must recreate the agent container to apply the new init setting.
+For the [Server Built-in Agent](deployment.md#server-built-in-agent), add `--profile agent` to both `--profile prod` commands. Compose must recreate the container to apply the init setting.
 
-Image versions are pinned in `app/docker-build/` and `app/backend/pom.xml`, so `git pull` brings updated versions; the build fetches them. Build with `--no-cache` now and then to pick up a newer base image under the same tag.
-
-**Take a backup before the upgrade.** At startup, Liquibase applies the new database changes in sequence. It stops at the first failure. Earlier changes can remain in the database. Read the backend log before you try again.
-
-A change to `ADMIN_USERNAME` after installation does not rename the administrator or change the initial role assignments. The production update for sample accounts runs only if the database received sample data. It disables password login for the sample accounts. The upgrade keeps accounts that were already disabled in that state.
+- `git pull` updates version pins in `app/docker-build/` and `app/backend/pom.xml`. The build gets those versions. Occasionally use `--no-cache` to get newer base images with the same tag.
+- Liquibase applies changes in sequence at startup. It stops at the first failure. Earlier changes can remain. Read the backend log before you try again.
+- The upgrade disables password login for registered scoring agents. Each change produces a `USER_LOGIN_DISABLED` audit event. Personal keys on those accounts stop working. You can still revoke them. Agent keys, scores and ordinary script account settings stay intact.
+- Later changes to `ADMIN_USERNAME` have no effect on the administrator name or initial roles. Production disables sample account logins only on databases that received sample data. Disabled accounts stay disabled.
 
 ## Moving from PostgreSQL 17 to 19
 
-Arbitaja used PostgreSQL 17 until December 2026. A new major version can't read the old data folder, and PostgreSQL 18+ images also keep the data in a different place (`database_data/19/docker` instead of the top of `database_data/`). Move the data with a dump and restore **before** starting the upgraded stack. Run this while the old version (before `git pull`) is still running:
+Arbitaja used PostgreSQL 17 until December 2026. A new major version cannot read the previous data directory. PostgreSQL 18 and later use version directories (`database_data/19/docker` for 19) below `database_data/`.
 
-1. Stop the backend, so nothing writes: `docker compose --profile prod stop backend`.
-2. Dump everything, roles included:
+Start this procedure **before** `git pull`, with the previous stack active.
+
+1. Stop writes with `docker compose --profile prod stop backend`.
+2. Dump all databases and roles.
 
    ```bash
    docker exec postgresql pg_dumpall -U postgres > arbitaja-pg17-$(date +%F).sql
    ```
 
-3. Stop the stack and keep the old data folder aside, unchanged, for a rollback:
+3. Stop the stack. Keep the previous directory intact for rollback.
 
    ```bash
    docker compose --profile prod down
    sudo mv database_data database_data-pg17
    ```
 
-4. `git pull`, then build and start only the database, which creates an empty PostgreSQL 19 in a new `database_data/`:
+4. Run `git pull`. Build the images. Start only the database. PostgreSQL 19 creates an empty database in a new `database_data/`.
 
    ```bash
    docker compose --profile prod build
    docker compose --profile prod up -d db
    ```
 
-5. Restore the dump (errors about the `postgres` role already existing are expected) and check the row counts:
+5. Restore the dump. Examine the row counts. Expect errors about the existing `postgres` role.
 
    ```bash
    docker exec -i postgresql psql -U postgres -d postgres < arbitaja-pg17-YYYY-MM-DD.sql
    docker exec postgresql sh -c 'psql -U postgres -d "$POSTGRES_DB" -c "select count(*) from competition"'
    ```
 
-   `pg_dumpall` also restores the role passwords, so the `POSTGRES_PASSWORD` in `.env` keeps working.
+   `pg_dumpall` includes role passwords, so `POSTGRES_PASSWORD` in `.env` stays valid.
 
-6. Start the rest: `docker compose --profile prod up -d`. Liquibase reports that the database is up to date.
+6. Start the other services with `docker compose --profile prod up -d`. Liquibase reports that the database is up to date.
 
-To roll back, stop the stack, put `database_data-pg17` back as `database_data`, and check out the previous version (it uses the `postgres:17` image). Delete `database_data-pg17` once the new version has run for a while.
+For rollback, stop the stack. Rename `database_data-pg17` back to `database_data`. Check out the previous version (`postgres:17`). Delete `database_data-pg17` only after successful operation of the new version for some time.
 
 ## Logs
 
@@ -99,28 +98,37 @@ docker logs -f frontend       # nginx access log
 docker logs -f postgresql
 ```
 
-When the app shows "An unexpected error occurred", the backend log has the real cause and the stack trace.
+For “An unexpected error occurred”, check the backend log for the cause and stack trace.
 
 ## The purge of deleted data
 
-Deleting a competition that has scores, or deleting scores, doesn't remove them at once (spec 0024, `decisions/0027.*`). Deleted score rows wait in `scoring_history_deleted` and can be restored on the competition's **Score history** tab; a deleted competition waits under **Admin → Competitions → All competitions → Deleted** with everything it had. Rules and permissions are in [../admin/deleting-things.md](../admin/deleting-things.md).
+Until the purge, you can [restore deleted data](../admin/deleting-things.md) (spec 0024, `decisions/0027.*`).
 
-Once a day (03:30 server time, `app.deleted-data.purge-cron`) the backend removes for good what was deleted more than `DELETED_DATA_RETENTION_DAYS` days ago (default 90, [configuration.md](configuration.md#optional-backend-settings)): the deleted score rows, and each deleted competition with its scores, checks, scoring agents and their accounts and keys, role assignments, and the competitors and criteria no other competition uses. Each competition is purged on its own, with its own audit log entry (`DELETED_DATA_PURGED`, naming it); then the unused competitors and criteria and the old deleted score rows go, with one more entry. A competition that can't be purged is logged at ERROR (`Could not purge deleted competition <id>`, with the cause) and changes nothing: it stays deleted and restorable, the others are purged, and the next day's run tries it again. A run that fails as a whole is logged and tried again the next day.
+- Restore scores from `scoring_history_deleted` on **Score history**.
+- Restore a deleted competition with scores and all related data under **Admin → Competitions → All competitions → Deleted**.
 
-- **Restoring during a purge.** Before removing a competition, the server locks it and checks its deletion date again. If you have already restored it, the purge skips it. If you deleted it again, the retention period starts from the new deletion.
-- **Backups keep deleted data.** A `pg_dump` taken before the purge still holds it; restoring that dump brings it back, and the next purge removes it again if it is still old enough.
-- **To remove something sooner**, lower `DELETED_DATA_RETENTION_DAYS` and restart the backend; the next daily run uses the new value. There is no button to purge at once.
+At 03:30 server time (`app.deleted-data.purge-cron`), the backend permanently removes deleted data past the [retention period](configuration.md#optional-backend-settings) (`DELETED_DATA_RETENTION_DAYS`, default 90 days).
+
+1. The backend locks each competition separately and checks its deletion date again. It skips restored competitions. A new deletion restarts the retention period.
+2. Each purge removes the competition, scores, checks, scoring agents, agent accounts, keys and role assignments. Each transaction has a `DELETED_DATA_PURGED` audit entry with the competition name.
+3. A final transaction removes unused competitors and criteria and expired deleted score rows. It has a separate audit entry.
+
+A failure for one competition leaves it deleted but available for restoration. Other purges continue. The backend logs `Could not purge deleted competition <id>` at ERROR with the cause. It logs failures of the full run too. The backend tries again the next day.
+
+A `pg_dump` before the purge retains deleted data. Restoration brings it back until the next applicable purge.
+
+For earlier removal, decrease `DELETED_DATA_RETENTION_DAYS`. Restart the backend. The change applies at the next daily purge. There is no immediate purge button.
 
 ## Changing passwords and keys
 
-| What | How |
+| Credential | Procedure |
 | :--- | :--- |
-| A user's password, including the admin's | In the app: the user's profile page, or **Admin → People → Users** with `MANAGE_USERS`. Changing `ADMIN_PASSWORD` in `.env` after the first start does nothing. |
-| A personal API key | Keys expire (90 days by default). To rotate one without downtime, create a new key on the profile (or, for a script account, on its page under **Admin → People → Users**), switch the script to it, then revoke the old key. Revoke a leaked key at once; **Admin → Access → API keys** lists every key. See [../app/add_history.md](../app/add_history.md). |
-| A scoring agent's key | On the competition admin page (**Edit** in **Admin → Competitions → All competitions**) → **Agents** → **New key** (`MANAGE_SCORING_AGENTS`). Put the new key into the agent's configuration and restart it; the old key stops working the first time the new one is used. Agent keys expire 7 days after the competition's end time. See [scoring-agent.md](scoring-agent.md). The Server Built-in Agent's key is renewed by the backend itself. |
-| `APP_REMEMBER_ME_KEY` | Edit `.env` (at least 32 random characters, `openssl rand -base64 48`) and restart the backend. Existing "remember me" cookies stop working, so users log in again. |
-| `POSTGRES_PASSWORD` | The database sets it only on first creation. Change it inside the database first (`docker exec -it postgresql psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`), then in `.env`, then restart the backend. |
+| User or administrator password | Use the profile page or **Admin → People → Users** with `MANAGE_USERS`. `ADMIN_PASSWORD` in `.env` applies only at first start. |
+| [Personal API key](../app/add_history.md) | Keys expire after 90 days by default. For continuous service, create a replacement on the profile or script account page under **Admin → People → Users**. Switch the script to it. Revoke the previous key. Revoke a leaked key immediately. **Admin → Access → API keys** lists all keys. |
+| [Scoring agent key](scoring-agent.md) | Open **Admin → Competitions → All competitions → Edit → Agents → New key** (`MANAGE_SCORING_AGENTS`). Update the agent configuration. Restart the agent. First use disables the previous key. Default expiry is 7 days after competition end. The backend renews the Server Built-in Agent key. |
+| `APP_REMEMBER_ME_KEY` | Set at least 32 random characters in `.env` (`openssl rand -base64 48`). Restart the backend. Existing “remember me” cookies expire. Users must log in again. |
+| `POSTGRES_PASSWORD` | The database reads this only at creation. First change the database password (`docker exec -it postgresql psql -U postgres -c "ALTER USER postgres PASSWORD '...'"`). Update `.env`. Restart the backend. |
 
 ## Resetting a development database
 
-Stop the stack and delete `app/database_data/`. On the next start the database is created empty, and the backend rebuilds the schema and seed data. **This deletes all data.**
+**A reset deletes all data.** Stop the stack. Delete `app/database_data/`. At the next start, PostgreSQL creates an empty database. The backend restores the schema and seed data.

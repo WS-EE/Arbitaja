@@ -2,7 +2,7 @@
 
 Audience: operators · Describes: `app/docker-compose.yaml`, `app/docker-build/**` (Dockerfiles, `19-backend.envsh`, `dev/nginx.conf`, `prod/nginx.conf`), `common/web/HealthController`, `app/agent/Dockerfile` · Checked against code: 2026-12-24
 
-Arbitaja runs with Docker Compose. Everything is defined in `app/docker-compose.yaml` and selected with a **profile**: `dev` or `prod`. Run every command from the `app/` folder, after creating `app/.env` ([configuration.md](configuration.md)). On Linux, prefix the commands with `sudo` if your user isn't in the `docker` group.
+Docker Compose uses the `dev` or `prod` profile in `app/docker-compose.yaml`. [Create `app/.env`](configuration.md) first. Run commands from `app/`. On Linux, add `sudo` if you are outside the `docker` group.
 
 ## Production
 
@@ -12,9 +12,9 @@ docker compose --profile prod build
 docker compose --profile prod up -d
 ```
 
-This serves the whole site on **port 8080**. It is meant to sit behind an SSL reverse proxy (see below).
+Put an [SSL reverse proxy](#ssl-reverse-proxy) in front of **port 8080**. Forward `/api/v2/scoring/agent/…` like other API requests. Arbitaja checks [allowed addresses](../app/scoring-agents.md#agent-keys) against the address from `X-Forwarded-For`.
 
-A **scoring agent** (`app/agent/`, spec 0023) usually runs inside the competition network, not next to Arbitaja, and only calls out to Arbitaja's address over HTTPS. Build and run it as described in [scoring-agent.md](scoring-agent.md). The [Server Built-in Agent](#server-built-in-agent) is the exception. The reverse proxy must pass `/api/v2/scoring/agent/…` like any other API path; the address an agent's allowed addresses are checked against is the one this proxy reports in `X-Forwarded-For` ([../app/scoring-agents.md](../app/scoring-agents.md)).
+A [standalone scoring agent](scoring-agent.md) (`app/agent/`, spec 0023) usually connects from the competition network to Arbitaja over HTTPS. Only the [Server Built-in Agent](#server-built-in-agent) runs with the stack.
 
 ```mermaid
 ---
@@ -65,41 +65,40 @@ graph TB
     class Clients,Host,Compose group
 ```
 
-| Container | What it is |
+| Container | Function |
 | :--- | :--- |
-| `frontend` | nginx serving the built web app. It also forwards `/api/` to the backend. Port 8080. |
-| `backend` | the Spring Boot API, built from `app/backend` |
-| `postgresql` | PostgreSQL 19. Data is stored in `app/database_data/` (the files themselves in `database_data/19/docker`). |
+| `frontend` | nginx serves the web app on port 8080 and forwards `/api/` to the backend. |
+| `backend` | Spring Boot API from `app/backend` |
+| `postgresql` | PostgreSQL 19 in `app/database_data/` (files in `database_data/19/docker`) |
 
-Swagger UI and the OpenAPI JSON are **not** served in production: the backend turns them off unless `API_DOCS_ENABLED=true` (only the dev profile sets it), and the prod nginx answers `/api/swagger`, `/api/swagger-ui/…` and `/api/api-docs` with 404. It also blocks the configured schema and its subpaths under `/api`.
+The production frontend build requires both `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` from `app/.env` as arguments. Other values, including passwords and keys, stay outside the build. After a change to either argument, run `docker compose --profile prod build frontend`.
 
-The prod nginx also:
+The production backend rejects the example [configuration](configuration.md) until you change `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY`. It starts when PostgreSQL accepts connections. The frontend starts when the backend answers `/health`. Check service health with `docker compose ps`.
 
-- adds `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` to every response, and a `Content-Security-Policy` header that allows only the app's own scripts, styles, images, fonts and API calls (plus inline styles, which ECharts needs). A change that loads anything from another site, or embeds a frame, has to widen the policy in `docker-build/prod/nginx.conf`, or the browser blocks it.
-- passes the client's address (`X-Real-IP`, `X-Forwarded-For`) and the outer proxy's `X-Forwarded-Proto` to the backend. The backend reads `X-Forwarded-For` from the right and trusts only proxies with private addresses, so the outer proxy must append to the header (`$proxy_add_x_forwarded_for`, as below), and the client can't choose its own address. The login limit depends on it ([../security.md](../security.md#logins-and-cookies)).
+The backend runs as `arbitaja` (unprivileged, UID 10001). It logs to standard output and writes only to `/tmp` and the optional agent volumes.
 
-The backend starts in production mode and refuses the example `.env` until `ADMIN_PASSWORD` and `APP_REMEMBER_ME_KEY` are changed ([configuration.md](configuration.md)).
+Production nginx applies these controls.
 
-The stack starts in order: the database, then the backend once PostgreSQL accepts connections, then the frontend once the backend answers `/health`. `docker compose ps` shows each service's health. The backend runs as the unprivileged user `arbitaja` (uid 10001) and writes nothing outside `/tmp`; its logs go to standard output.
+- Swagger UI and OpenAPI JSON require `API_DOCS_ENABLED=true`. Only dev sets it. Production nginx returns 404 for `/api/swagger`, `/api/swagger-ui/…`, `/api/api-docs` and the configured schema and subpaths under `/api`.
+- Each response includes `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and `Content-Security-Policy`. The policy limits scripts, styles, images, fonts and API calls to the site. It also permits inline styles for ECharts and data URLs for images and fonts. External resources or frames can require policy changes in `docker-build/prod/nginx.conf`.
+- nginx forwards `X-Real-IP`, `X-Forwarded-For` and the outer proxy's `X-Forwarded-Proto`. The backend reads `X-Forwarded-For` from the right and trusts only private network proxies. To prevent false client addresses in [login limits](../security.md#logins-and-cookies), append the address with `$proxy_add_x_forwarded_for` at the outer proxy.
 
 ### Server Built-in Agent
 
-The profile `agent` adds the Server Built-in Agent (spec 0042), with either stack, when `BUILTIN_AGENT_ENABLED=true` is in `app/.env`:
+Set `BUILTIN_AGENT_ENABLED=true` in `app/.env` (spec 0042). Add the `agent` profile to the applicable stack.
 
 ```bash
 docker compose --profile prod --profile agent up -d --build
 docker compose --profile dev --profile agent up -d --build
 ```
 
-- Service `agent` (container `agent`), built from `app/agent/Dockerfile` with the stack, so its version always matches the server's. It joins only the network `agent`, shared with `frontend` (prod) or `proxy` (dev), and reaches Arbitaja through that nginx; it can't reach the database or the backend directly.
-- Three named volumes, `agent-keys`, `agent-config` and `agent-state`, mounted into the backend (`backend` and `backend-dev`) and the agent under `BUILTIN_AGENT_DIR` (`/run/arbitaja-agent`). Compose creates them with any profile, empty and unused while the setting is off. The prod backend image owns `keys/` and `config/` (uid 10001), so new volumes take that owner.
-- The backend refuses to start when the setting is on and it can't write `keys/` and `config/`.
-- The agent has no `depends_on`: it retries until nginx answers.
-- After an upgrade, use the applicable `up` command above to recreate the agent with its [init process](scoring-agent.md#how-it-runs). A restart of the old container does not apply the new setting.
+- Compose builds the `agent` service and container from `app/agent/Dockerfile` with the server for version compatibility.
+- The agent joins only the `agent` network. It connects through nginx (`frontend` in prod or `proxy` in dev), without direct database or backend access. It retries until nginx responds and needs no `depends_on`.
+- Compose mounts `agent-keys`, `agent-config` and `agent-state` under `BUILTIN_AGENT_DIR` (`/run/arbitaja-agent`) in the agent and backend (`backend` or `backend-dev`). All profiles define these volumes. They stay unused when the setting is off.
+- New `keys/` and `config/` volumes inherit UID 10001 from the production backend image. With the agent enabled, the backend requires write access to both to start.
+- After an upgrade, recreate the agent with the applicable `up` command above. A restart alone cannot add the [init process](scoring-agent.md#how-it-runs).
 
-What it does and how it is set up is in [scoring-agent.md](scoring-agent.md#server-built-in-agent).
-
-The frontend image is built with only `VITE_APP_BASE_URL` and `VITE_APP_API_ENDPOINT` from `app/.env`, passed as build arguments; the build stops if either is missing. The rest of `.env` (passwords, keys) never enters the build. Change either value, then rebuild the frontend (`docker compose --profile prod build frontend`).
+See [Server Built-in Agent setup](scoring-agent.md#server-built-in-agent).
 
 ## Development
 
@@ -109,52 +108,51 @@ docker compose --profile dev build
 docker compose --profile dev up -d
 ```
 
-This serves the site on **port 3000** at `http://localhost:3000/`, with live reload. Port 3000 needs no admin rights, unlike port 80 on Linux. It uses more resources than production.
+Open `http://localhost:3000/` for live reload. Development uses more resources than production. On Linux, **port 3000** needs no administrator rights, unlike port 80.
 
-| Container | What it is |
+| Container | Function |
 | :--- | :--- |
-| `dev_proxy` | nginx, published on host port 3000. It forwards `/` to the frontend (with WebSocket support for live reload), `/api/` to the backend, and `/swagger` and the schema path (default `/api-docs`) to the backend's API docs. |
-| `dev_frontend` | Vite dev server on port 3000 inside the compose network (not published), with `frontend/src` mounted |
-| `dev_backend` | Maven running the backend, with `backend/src` mounted. Restart the container to pick up Java changes. |
-| `postgresql` | the same database as in production |
-| `agent` | the Server Built-in Agent, with `--profile agent` ([above](#server-built-in-agent)); in dev it reaches Arbitaja at `http://proxy/api/` |
+| `dev_proxy` | nginx on host port 3000 forwards `/` to Vite with WebSocket support. It forwards `/api/`, `/swagger` and the schema (default `/api-docs`) to the backend. |
+| `dev_frontend` | Vite on internal port 3000 with `frontend/src` mounted |
+| `dev_backend` | Maven runs the backend with `backend/src` mounted. Restart the container after Java changes. |
+| `postgresql` | Same database as production |
+| `agent` | [Optional agent](#server-built-in-agent) with `--profile agent`. It connects to `http://proxy/api/`. |
 
-To reach the dev stack through a public name (for example behind the [SSL reverse proxy](#ssl-reverse-proxy)), set `VITE_APP_BASE_URL` in `app/.env` to that URL and rebuild `frontend-dev`: the Vite dev server only answers its own container name and the host in `VITE_APP_BASE_URL`.
+For a public host name, set `VITE_APP_BASE_URL` in `app/.env` to the public URL. Rebuild `frontend-dev`. Vite accepts its container name and the configured host.
 
-The compose file works with Docker and with rootless Podman (`podman-compose`). The bind mounts are relabelled for SELinux (`:z`/`:Z`), so they also work on RHEL and Fedora hosts.
+Compose supports Docker and rootless Podman (`podman-compose`). The bind mounts use SELinux labels (`:z`/`:Z`) for RHEL and Fedora.
 
 ## Routing
 
-Both profiles replace the public `/api` prefix with the internal path of the backend. At startup, nginx reads `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` from Compose. The backend health check uses the same port and base path. After a change to these settings, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. The images can stay the same.
+Both profiles replace `/api` with the internal backend path and set the browser cookie path to `/`. At startup, nginx reads `SERVER_PORT`, `SERVER_BASE_PATH` and `API_DOCS_ENDPOINT` from Compose. The backend health check uses the same port and base path. After changes, run `docker compose --profile prod up -d` or `docker compose --profile dev up -d`. No rebuild is necessary.
 
-With the default settings, the routes are as follows.
+| Public request | Backend destination |
+| :--- | :--- |
+| `https://yourdomain.ee/api/v2/scoring/history` | `/v2/scoring/history` by default |
+| `/api/health` | `/health` by default |
+| `/api/health` with `SERVER_PORT=9110` and `SERVER_BASE_PATH=/arbitaja` | `http://backend:9110/arbitaja/health` in production. Development uses `backend-dev`. |
 
-- `https://yourdomain.ee/api/v2/scoring/history` reaches the backend at `/v2/scoring/history`
-- `/api/health` reaches the backend's `/health`
+Development keeps `/swagger` and the configured schema public. With `API_DOCS_ENDPOINT=/openapi`, use `/openapi` for the schema and `/openapi/swagger-config` for Swagger configuration.
 
-With `SERVER_PORT=9110` and `SERVER_BASE_PATH=/arbitaja`, the public address stays `/api/health`. The production proxy sends this request to `http://backend:9110/arbitaja/health`. The development proxy uses `backend-dev` and keeps `/swagger` and the configured schema public. Both proxies set the cookie path to `/` for the browser.
+Keep the schema path separate from app routes. Startup checks reject empty segments, `.`, `..` and wildcards. Reserved paths include `/health`, `/error`, `/login-user`, `/logout` and, at the proxy, `/50x.html`. Avoid `/api`, `/v2`, `/swagger`, `/swagger-ui` and their subpaths.
 
-For example, with `API_DOCS_ENDPOINT=/openapi`, open `/openapi` for the schema and `/openapi/swagger-config` for the Swagger configuration. Keep the path separate from the application routes. The startup checks reject empty segments, `.`, `..` and wildcards. The paths `/health`, `/error`, `/login-user` and `/logout` are reserved. The proxy also reserves `/50x.html`. Avoid `/api`, `/v2`, `/swagger`, `/swagger-ui` and their subpaths.
-
-Both profiles allow 5 MiB for `/api/v2/scoring/agent/outcomes`. A batch can contain 100 outcomes with 4,096 bytes in each output stream. JSON can use six bytes to represent one byte of output. Apply the same limit at the outer proxy to let a full batch through.
+Both profiles allow 5 MiB for `/api/v2/scoring/agent/outcomes`. Set the same limit on the outer proxy. A batch can include 100 outcomes with 4,096 bytes per output stream. JSON can use six bytes per output byte.
 
 ## Health check
 
-`GET /api/health` returns `200` when the backend is up. The web app checks it when it starts, and shows "Loading backend" until it answers.
+The web app shows “Loading backend” until `GET /api/health` returns `200`. At startup, this indicates that the backend has applied the [database schema](maintenance.md) and can answer requests.
 
 ```bash
 curl -fsS https://yourdomain.ee/api/health
 ```
 
-The database and the database schema are ready once this returns `200`, because the schema is applied when the backend starts ([maintenance.md](maintenance.md)).
-
 ## SSL reverse proxy
 
-The production stack speaks plain HTTP on port 8080. Put an SSL-terminating proxy in front of it on the same host. Hardening the proxy is the operator's responsibility; this is a minimal starting point.
+Production uses plain HTTP on port 8080. Install a TLS proxy on the same host. The operator must secure the proxy beyond this minimum example.
 
 ### Firewall
 
-Allow SSH, HTTP and HTTPS from outside, and loopback traffic so that the proxy can reach port 8080. Example nftables input chain:
+Allow external SSH, HTTP and HTTPS. Permit loopback traffic to port 8080. This example uses nftables.
 
 ```text
 #!/usr/sbin/nft -f
@@ -209,8 +207,8 @@ server {
 }
 ```
 
-The `X-Forwarded-Proto` line is required: the backend marks its cookies `Secure`, and uses the header to know the request came over HTTPS. `Strict-Transport-Security` belongs here, on the TLS proxy, not in the app's nginx.
+Keep `X-Forwarded-Proto` so the backend detects HTTPS for `Secure` cookies. Set `Strict-Transport-Security` on the outer TLS proxy only.
 
-**No TLS at all** (for example a closed venue network reached as `http://10.0.0.5:8080`): browsers drop `Secure` cookies over plain HTTP, so nobody can stay logged in. Set `SESSION_COOKIE_SECURE=false` in `.env` and restart the backend; the session cookie can then be read by anyone on that network, so use TLS whenever you can.
+Without TLS (for example `http://10.0.0.5:8080` on a closed network), browsers discard `Secure` cookies and users lose their sessions. For plain HTTP only, set `SESSION_COOKIE_SECURE=false` in `.env`. Restart the backend. Anyone on that network can then read the session cookie. Use TLS whenever possible.
 
-Set `VITE_APP_BASE_URL=https://yourdomain.ee/` in `.env` to the same domain, and rebuild the frontend ([configuration.md](configuration.md)).
+Set `VITE_APP_BASE_URL=https://yourdomain.ee/` in `.env` to match the site. [Rebuild the frontend](configuration.md).

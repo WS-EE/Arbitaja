@@ -2,9 +2,7 @@
 
 Audience: automation authors, operators · Describes: `AgentApiControllerV2`, `ScoringAgentControllerV2`, `ScoringCheckSetupControllerV2`, `CheckRunControllerV2`, `ApiKeyAuthenticationFilter`, `GetAgentAssignmentService`, `ReportCheckOutcomesService`, `BuiltinAgentControllerV2`, `app/agent/` · Checked against code: 2026-12-24
 
-A **scoring agent** runs a competition's checks inside the competition network and reports the outcomes to Arbitaja, which turns them into scores. Arbitaja ships one agent ([`app/agent/`](../../app/agent/), how to run it: [operations/scoring-agent.md](../operations/scoring-agent.md)), but any program that follows this page can be an agent, for example an Ansible playbook.
-
-This page is a contract: agents in competition networks depend on it.
+A scoring agent runs checks and reports outcomes. Arbitaja uses the outcomes to calculate scores. Any client, including Ansible, can implement this API contract. See the [supplied agent](../../app/agent/) and [operating instructions](../operations/scoring-agent.md).
 
 ## How it fits together
 
@@ -54,23 +52,21 @@ graph TB
     class Server,Network group
 ```
 
-The agent only connects out: to Arbitaja's `/api/` over HTTPS, and to targets over SSH. Arbitaja never connects into the competition network ([decision 0025](../../.ai/decisions/0025.accepted.outbound-only-scoring-agent.md)). The one exception to "Arbitaja never stores credentials for competitors' machines" is the [Server Built-in Agent](#the-server-built-in-agent), which runs next to Arbitaja with SSH logins set in the browser ([decision 0037](../../.ai/decisions/0037.accepted.server-built-in-agent-holds-credentials-from-the-browser.md)).
+A standalone agent connects out from the competition network to Arbitaja's `/api/` over HTTPS and to targets over SSH. [The backend never connects to that network](../../.ai/decisions/0025.accepted.outbound-only-scoring-agent.md). Only the [Server Built-in Agent](#the-server-built-in-agent) runs beside Arbitaja with [SSH credentials from the browser](../../.ai/decisions/0037.accepted.server-built-in-agent-holds-credentials-from-the-browser.md).
 
 ## Agent keys
 
-An agent authenticates every request with its **agent key** in the `X-API-KEY` header. The key is created when someone with `MANAGE_SCORING_AGENTS` registers the agent on the competition admin page (**Agents** tab, `/competition-admin/<id>`), and shown once.
+Register the agent under **Agents** on `/competition-admin/<id>`. This requires only `MANAGE_SCORING_AGENTS` in the competition. An organizer can register agents without `RECORD_SCORING_RESULTS`. Copy the key immediately. Arbitaja shows it once.
 
-- An agent key works only on `/api/v2/scoring/agent/**`, and a personal key only on `POST /api/v2/scoring/history`. Either kind on the other's path gets `401`, and so does a login session ([decision 0020](../../.ai/decisions/0020.accepted.two-kinds-of-api-keys.md)).
-- Registering creates a script account `agent-<competition id>-<agent name>` that can't log in with a password, with the `scorer` role in that competition only. Registering needs only `MANAGE_SCORING_AGENTS`, not `RECORD_SCORING_RESULTS` (organisers register agents but don't record points): the account can't log in and its key works only on this API. Renaming the agent renames the account; its key keeps working. Taking that role away, disabling the agent or revoking the key stops the agent at once (`403` or `401`).
-- A registered agent cannot use personal keys. See [agent account limits](../security.md#the-api-keys).
-- By default, the key expires 7 days after the competition ends. Select **New key** to renew a standalone agent key. The old key stops working when the agent first uses the new key. At the limit `API_KEY_MAX_ACTIVE_PER_USER`, manual renewal returns HTTP 409.
-- The Server Built-in Agent uses the same limit. If the key file is missing or contains an inactive key, the server can replace a lost key at the limit. See [Key recovery](../security.md#the-api-keys).
-- With **allowed addresses** (CIDR ranges) set, calls from other addresses get `403`. Arbitaja checks the client address its own reverse proxy reports (`X-Forwarded-For`, spec 0021): usually the competition network's public (NAT) address, or the web proxy's when the agent uses one. Allow that address, not the agent host's private one.
-- The assignment holds every check, script and expected output of the competition. Keep the key on the agent host, out of competitors' reach.
+- Send `X-API-KEY` with each request. [Agent keys](../../.ai/decisions/0020.accepted.two-kinds-of-api-keys.md) work only on `/api/v2/scoring/agent/**`. Personal keys work only on `POST /api/v2/scoring/history`. The wrong key type or a session alone gives `401`.
+- Registration creates `agent-<competition id>-<agent name>` with `scorer` only in that competition. [Agent accounts](../security.md#the-api-keys) cannot use passwords or personal keys. A rename changes the account name and keeps the key. Role removal, agent deactivation or key revocation stops access immediately (`403` or `401`).
+- Default expiry is 7 days after competition end. Use **New key** for a standalone agent. First use invalidates the previous key. At `API_KEY_MAX_ACTIVE_PER_USER`, manual renewal gives HTTP 409. The same limit applies to the built-in agent, with [recovery](../security.md#the-api-keys) for a missing or inactive key file.
+- **Allowed addresses** restrict access to CIDR ranges. Other addresses get `403`. Allow the address from the reverse proxy (`X-Forwarded-For`, spec 0021). This is usually the public NAT or web proxy address. The private agent address can differ.
+- Keep the key on the agent host away from competitors. Assignments expose checks, scripts and expected output.
 
 ## Get the assignment
 
-When the assignment revision changes, the agent discards queued checks from the previous revision. A check in progress can finish. The server verifies the [current assignment](#report-outcomes) before it accepts the report. The next round uses the new assignment.
+Poll every 30 seconds.
 
 ```http
 GET /api/v2/scoring/agent/assignment
@@ -78,7 +74,9 @@ X-API-KEY: arb_…
 If-None-Match: "2f6c…"
 ```
 
-Answers `200` with the assignment and an `ETag`, or `304` when the assignment is unchanged since the `If-None-Match` value. Poll every 30 seconds.
+The server returns `200` with the assignment and an `ETag`. If `If-None-Match` matches the revision, it returns `304`.
+
+On a revision change, the agent discards queued checks. Active checks can finish. The server verifies the [current assignment](#report-outcomes) before acceptance. The next round uses the new revision.
 
 ```json
 {
@@ -123,45 +121,45 @@ Answers `200` with the assignment and an `ETag`, or `304` when the assignment is
 
 | Field | Meaning |
 | :--- | :--- |
-| `server_time` | Arbitaja's clock. Run rounds by it, not by the agent host's clock. |
-| `competition.scoring_open` | Rounds run now: the competition has started and agent scoring isn't closed (and it isn't archived). It stays true after the end time until someone closes agent scoring. |
-| `competition.scores_published` | While true, outcomes are stored as runs but record no score. |
-| `agent.round_interval_seconds`, `agent.concurrency` | Wait this long between rounds (at least 30); run at most this many checks at once. |
-| `checks[]` | The checks this agent runs, by each check's agent mode ([decision 0032](../../.ai/decisions/0032.accepted.check-agent-modes-and-default-agent.md)): `agent` checks that name it; `competition_default` checks when it is the competition's default agent; `competitor_default` checks for the competitors whose own agent it is, and, when it is the default agent, for competitors without one. |
-| `checks[].target_host` | The target host's name, for finding the SSH login in the agent's own configuration. `null` for a `local` check without a target host. |
-| `checks[].transport` | `local`: run on the agent host with `ARB_TARGET` set. `ssh`: run on the target, through `jump_address` when set; always has a target host. |
-| `checks[].match_rule` | `exit_code`, `exact`, `contains`, `wildcard` or `regex` (see [Match rules](#match-rules)). |
-| `targets[]` | One entry per enrolled competitor this agent runs the check for whose variables fill every placeholder. A competitor missing a variable isn't sent; the check setup names the missing variable. |
-| `targets[].address`, `jump_address`, `expected_output` | Already filled in for that competitor. `address` and `jump_address` are `null` without a target host. |
-| `targets[].pattern` | For `wildcard` and `regex`: the RE2 pattern to match, with filled-in values escaped so they match literally. |
+| `server_time` | Arbitaja clock. Use this time for rounds. |
+| `competition.scoring_open` | True from the start until closure, even after the end time. An archive stops rounds. |
+| `competition.scores_published` | If true, the server stores runs without changing scores. |
+| `agent.round_interval_seconds`, `agent.concurrency` | Delay between rounds (minimum 30 seconds) and maximum simultaneous checks |
+| `checks[]` | Checks for this agent by [agent mode](../../.ai/decisions/0032.accepted.check-agent-modes-and-default-agent.md). `agent` selects the named agent. `competition_default` selects the competition default. `competitor_default` selects the competitor's agent or, if absent, the competition default. |
+| `checks[].target_host` | Host name for SSH login lookup in the agent configuration. A `local` check without a host has `null`. |
+| `checks[].transport` | `local` runs on the agent host with `ARB_TARGET` set. `ssh` requires a target and uses `jump_address` if present. |
+| `checks[].match_rule` | [Match rule](#match-rules) for success |
+| `targets[]` | Enrolled competitors for this check and agent with values for all placeholders. Setup identifies missing variables. The server omits incomplete targets. |
+| `targets[].address`, `jump_address`, `expected_output` | Values for the competitor. Without a target host, `address` and `jump_address` are `null`. |
+| `targets[].pattern` | RE2 pattern for `wildcard` and `regex`. Arbitaja escapes substituted values for literal matches. |
 
-The assignment never holds competitors' names or emails, only their ids and variables.
+Assignments include competitor IDs and variables. They exclude names and email addresses.
 
 ### What a script gets
 
 | Variable | Value |
 | :--- | :--- |
-| `ARB_TARGET` | the target's address; set but empty for a `local` check without a target host |
-| `ARB_COMPETITOR_ID` | the competitor's id |
-| `ARB_VAR_<NAME>` | each competitor variable, name in capitals (`ARB_VAR_TEAM`) |
+| `ARB_TARGET` | Target address. Set but empty for a `local` check without a target host. |
+| `ARB_COMPETITOR_ID` | Competitor ID |
+| `ARB_VAR_<NAME>` | Competitor variable with an uppercase name (`ARB_VAR_TEAM`) |
 
-On Linux, `pwsh` receives an empty variable as an empty string. See [PowerShell on Linux](../operations/scoring-agent.md#powershell-on-linux).
+On Linux, `pwsh` receives empty variables as empty strings. See [PowerShell on Linux](../operations/scoring-agent.md#powershell-on-linux).
 
-The agent splits `args` at spaces, tabs and line breaks outside quotation marks. A backslash outside quotation marks keeps the next character in the argument. The agent does not expand variables. Use single quotes for literal text. Inside double quotes, only `\"` and `\\` use the backslash as an escape. For example, `"C:\Program Files\Example"` gives the script one argument with both backslashes.
+Outside quotes, spaces, tabs and line breaks separate `args`. A backslash keeps the next character in the argument. The agent does not expand variables. Use single quotes for literal text. Inside double quotes, only `\"` and `\\` use backslash escapes. Thus `"C:\Program Files\Example"` gives one argument with both backslashes.
 
 ### Match rules
 
-| Rule | Passes when |
+| Rule | Pass condition |
 | :--- | :--- |
-| `exit_code` | the exit status is 0 |
-| `exact` | the standard output, trimmed, equals `expected_output` |
-| `contains` | the standard output contains `expected_output` |
-| `wildcard` | the trimmed standard output matches `pattern` (anchored; `*` any text, `?` one character) |
-| `regex` | the standard output, without its final line breaks, matches `pattern` anywhere unless anchored |
+| `exit_code` | Exit status 0 |
+| `exact` | Trimmed stdout equals `expected_output`. |
+| `contains` | stdout contains `expected_output`. |
+| `wildcard` | Trimmed stdout matches the full `pattern`. `*` matches any text and `?` one character. |
+| `regex` | stdout without final line breaks matches `pattern` anywhere unless anchored. |
 
-Matching is case-sensitive; a `regex` can turn that off with `(?i)`. RE2 has no lookarounds or backreferences, and Arbitaja refuses such a pattern when the check is saved.
+Matches are case-sensitive. Use `(?i)` in a `regex` to ignore case. Arbitaja rejects lookarounds and backreferences when you save a check because RE2 lacks both.
 
-The Arbitaja agent searches all stdout for `contains`, including text across or after the first 1 MiB. The `exit_code` rule uses only the exit status. For `exact`, `wildcard` and `regex`, keep stdout at or below 1 MiB (1,048,576 bytes). If stdout exceeds this limit, the agent reports `error` and the score stays the same. The report includes up to 4096 bytes of stdout and 4096 bytes of stderr, independent of the match rule.
+`contains` searches all stdout, including matches across or after 1 MiB. `exit_code` ignores output. For `exact`, `wildcard` and `regex`, limit stdout to 1 MiB (1,048,576 bytes). More causes `error` without a score change. Each rule reports up to 4096 bytes each of stdout and stderr.
 
 ## Report outcomes
 
@@ -188,19 +186,19 @@ Content-Type: application/json
 }
 ```
 
-At most 100 outcomes per request (`400` otherwise). The agent generates a UUID for `run_id`. Before storage, the server replaces each NUL (U+0000) in `stdout` and `stderr` with U+FFFD. It then limits each stream to 4,096 UTF-8 bytes without splitting a character. This does not change the outcome that the agent reported.
+Send up to 100 outcomes per request (`400` above this limit). Generate a UUID for each `run_id`. The server replaces NUL (U+0000) with U+FFFD in `stdout` and `stderr`. It stores up to 4,096 UTF-8 bytes per stream without splitting characters. The reported outcome stays the same.
 
-JSON encoding can increase the size of the request. If a proxy returns HTTP 413, send fewer outcomes per request. Keep the original order, `run_id` and output of each outcome. If a later request fails, retry only the outcomes that the server has not yet acknowledged.
+JSON can increase request size. After HTTP 413, send smaller batches. Keep the order, `run_id` and output. After further failures, retry only outcomes without acknowledgment.
 
-| Outcome | When | Points |
+| Outcome | Condition | Points |
 | :--- | :--- | :--- |
-| `pass` | the match rule holds | the criterion's `total_points` |
-| `fail` | the match rule doesn't hold, or the script ran past its timeout | 0 |
-| `error` | The SSH connection or login failed, the interpreter is missing or stdout exceeded the limit for the match rule. | The score stays the same. |
+| `pass` | Match | Criterion `total_points` |
+| `fail` | No match or script timeout | 0 |
+| `error` | SSH connection or login failure, missing interpreter or stdout above the rule limit | No change |
 
-For local script timeouts in a container, see [how the agent collects terminated child processes](../operations/scoring-agent.md#how-it-runs).
+See [child processes after local timeouts](../operations/scoring-agent.md#how-it-runs).
 
-The answer (`200`) has one result per outcome, in order:
+A `200` response gives one result per outcome in request order.
 
 ```json
 {"results": [{"run_id": "5601eeb1-…", "status": "recorded", "message": null}]}
@@ -208,14 +206,14 @@ The answer (`200`) has one result per outcome, in order:
 
 | `status` | Meaning |
 | :--- | :--- |
-| `recorded` | a score was recorded: the points differ from the current score |
-| `unchanged` | stored as the latest run, but no new score: the points are the same, the outcome is `error`, the scores are published, or the run is a replay or older than the stored one (the message says which) |
-| `held` | a judge holds the criterion for this competitor; the run is stored, no score |
-| `refused` | not accepted, with the reason: the check isn't in this competition or another agent runs it for this competitor, the criterion is manual or unlinked, the competitor isn't enrolled, the competition hasn't started, is archived, or agent scoring is closed |
+| `recorded` | Points changed. The server recorded a score. |
+| `unchanged` | Same points, `error` or published scores. The server saves the run. A replay or older run also gets this status with a message, without replacing the stored run. |
+| `held` | A judge holds this criterion for this competitor. The server saves only the run. |
+| `refused` | No run or score. Reasons include a check outside this competition, another assigned agent, a manual or unlinked criterion or an absent enrollment. Other reasons include a future start, an archive or closed agent scoring. |
 
-If a report waits for a score, the server checks the assignment again after the wait. This includes the competition default and the competitor's default. If another agent now runs the check, the outcome is `refused`. The server saves no run or score for that outcome. If the server has already locked the assignment, a change waits until the report finishes.
+After a wait for a score, the server checks the assignment again, including both defaults. If another agent now runs the check, the server returns `refused`. After the server locks the assignment, a change waits for the report.
 
-Each outcome is accepted or refused on its own; the rest of the batch counts. Arbitaja keeps only the latest run per check and competitor, shown in the competition page's Checks tab. A score the run records keeps the stored `stdout`, `stderr`, `run_id` and `started_at`, so the Score history shows what the score was based on after later runs have replaced the run.
+A refusal affects only that outcome. **Checks** shows the latest run for each check and competitor. **Score history** retains each recorded score's `stdout`, `stderr`, `run_id` and `started_at` after later runs.
 
 ## Errors
 
@@ -228,39 +226,42 @@ Each outcome is accepted or refused on its own; the rest of the batch counts. Ar
 
 ## When agents score
 
-The server checks the competition again after a report waits for another score transaction. If scoring has closed, the server refuses the outcome. If results are published, the server can keep the run without changing the score.
+Agent scoring starts with the competition and continues after the end time for final checks. From the end time, a user with `MANAGE_SCORING_AGENTS` can [close or reopen scoring](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md) under **Agents** on the competition admin page.
 
-Agent scoring is open from the competition's start time until someone with `MANAGE_SCORING_AGENTS` closes it on the competition admin page (Agents tab), also after the end time, so final marking can finish ([decision 0028](../../.ai/decisions/0028.accepted.agent-scoring-runs-until-closed.md)). Closing is possible from the end time on, and can be undone. While the scores are published, outcomes record nothing.
+After a wait for another score transaction, the server checks competition state again. Closure causes refusal. Publication permits run storage only.
 
-A score a person records for a checked criterion (Set points, a personal-key score, Add score, a correction) **holds** it: agent outcomes record nothing there until a judge chooses **Release to agent** ([decision 0026](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md)). An outcome that arrives while such a score is being saved waits for it and answers `held`, so it never overwrites a score recorded at the same moment. See [judge/recording-points.md](../judge/recording-points.md).
+**Set points**, a personal key, **Add score** or a correction [holds a checked criterion](../../.ai/decisions/0026.accepted.a-persons-score-holds-a-checked-criterion.md) for that competitor. For a simultaneous score change, the server waits for the person's score and returns `held` for an otherwise valid outcome. Agent scoring for that criterion resumes after a judge selects [**Release to agent**](../judge/recording-points.md).
 
 ## Setup endpoints
 
-The competition page and the competition admin page use these, with a login session; they are listed for completeness. All are under `/api/v2/scoring/competition/{competitionId}`.
+The competition and admin pages use a login session for these paths under `/api/v2/scoring/competition/{competitionId}`.
 
 | Endpoint | Key |
 | :--- | :--- |
 | `GET` `agents`, `target-hosts`, `scripts`, `checks`, `competitor-variables`, `check-runs` | `VIEW_SCORING_CHECKS` |
-| `POST`/`PUT`/`DELETE` `target-hosts`, `scripts`, `checks` (a check's `agent_mode` is `competitor_default`, `competition_default` or `agent`, and `agent_id` is given only with `agent`); `PUT competitor-variables/{competitorId}` | `MANAGE_SCORING_CHECKS` |
-| `POST`/`PUT`/`DELETE` `agents` (`name` may change; `competitor_ids`, when given, replaces the competitors whose own agent it is), `POST agents/{id}/key`, `PUT agents/{id}/default` (makes it the default agent), `PUT competitor-agents/{competitorId}` (body `{"agent_id": 3}`, `null` for the default agent), `POST agent-scoring/close`, `POST agent-scoring/reopen` | `MANAGE_SCORING_AGENTS` |
+| `POST`/`PUT`/`DELETE` `target-hosts`, `scripts`, `checks`. `PUT competitor-variables/{competitorId}` | `MANAGE_SCORING_CHECKS` |
+| `POST`/`PUT`/`DELETE` `agents`, `POST agents/{id}/key`, `PUT agents/{id}/default`, `PUT competitor-agents/{competitorId}`, `POST agent-scoring/close`, `POST agent-scoring/reopen` | `MANAGE_SCORING_AGENTS` |
 | `PUT`/`DELETE` `competitor/{competitorId}/criteria/{criterionId}/hold` | `RECORD_SCORING_RESULTS` |
 
-All of them are in the audit log; scripts with their SHA-256.
+- A check uses an `agent_mode` from [the assignment table](#get-the-assignment). Supply `agent_id` only for `agent`.
+- You can change `name`. If present, `competitor_ids` replaces the agent's competitor list.
+- `PUT agents/{id}/default` sets the competition default. For a competitor, send `{"agent_id": 3}` or use `null` for the default.
+- The audit log records changes and includes each script's SHA-256.
 
 ## The Server Built-in Agent
 
-With `BUILTIN_AGENT_ENABLED` on, every competition that isn't archived or deleted has one more agent, **Server Built-in Agent** (`builtin: true` in `GET agents`, account `agent-<competition id>-builtin`), which the Compose stack runs next to Arbitaja (spec 0042, [operations/scoring-agent.md](../operations/scoring-agent.md#server-built-in-agent)). It speaks this API like any agent, with a key the backend manages.
+When `BUILTIN_AGENT_ENABLED` is on, Compose runs the [Server Built-in Agent](../operations/scoring-agent.md#server-built-in-agent) beside Arbitaja (spec 0042). Each competition except archived or deleted ones gets this agent (`builtin: true` in `GET agents`, account `agent-<competition id>-builtin`). The backend manages its key for this API.
 
-- It is **never the default agent by itself** ([decision 0038](../../.ai/decisions/0038.accepted.built-in-agent-is-never-default-by-itself.md)): the first agent a person registers becomes the default, and a competition with only the built-in agent has no default until someone chooses **Make default**. The default agent can't be deleted while other agents that aren't built-in exist.
-- Refused for it with `409`: `DELETE agents/{id}`, a new `name`, `POST agents/{id}/key`, and non-empty `allowed_addresses`. Its run settings, enabled, `competitor_ids` and **Make default** work as for any agent. `builtin` is refused as another agent's name (`409`).
+- Only **Make default** selects this agent as [default](../../.ai/decisions/0038.accepted.built-in-agent-is-never-default-by-itself.md). Otherwise, the first manual registration sets the default. The built-in agent alone gives no automatic default. You cannot delete the default agent while other standalone agents exist.
+- `DELETE agents/{id}`, a new `name`, `POST agents/{id}/key` and nonempty `allowed_addresses` give `409`. Another agent cannot use the name `builtin` (`409`). Run settings, enabled status, `competitor_ids` and **Make default** work as usual.
 
-Its SSH logins and host keys have their own endpoints (all answer `404` while the setting is off; secrets are write-only, never returned):
+The SSH login and host key endpoints return `404` when the setting is off. Responses do not include secrets.
 
 | Endpoint | Key |
 | :--- | :--- |
 | `GET`/`PUT /api/v2/scoring/builtin-agent` (host key checking, the default login and default jump login without secrets, the status), `PUT`/`DELETE /api/v2/scoring/builtin-agent/secret`, `PUT /api/v2/scoring/builtin-agent/competitions/{competitionId}` (body `{"use_server_logins": true}`) | `MANAGE_BUILTIN_AGENT` (global) |
 | `GET`/`PUT …/competition/{competitionId}/builtin-agent/logins` (host key checking, the competition's logins, the login used per target host), `PUT`/`DELETE …/builtin-agent/secret` (body `{"host_id", "jump", "kind": "private_key" or "password", "value"}`), `GET`/`POST`/`DELETE …/builtin-agent/host-keys` | `MANAGE_SCORING_AGENTS` in the competition |
 
-A request to forget a learned host key applies only to the specified host and fingerprint. If the agent learns that key again, send another request to forget it.
+A request to forget a learned key applies only to the specified host and fingerprint. If the agent learns it again, send a new request.
 
-Changes are refused (`409`) while the competition is archived.
+Archived competitions reject changes (`409`).
