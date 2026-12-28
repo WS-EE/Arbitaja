@@ -8,7 +8,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/arbitaja-agent ./cmd/arbitaja-agent
 
-FROM docker.io/library/alpine:3.25.0
+FROM docker.io/library/alpine:3.25.1
 # Tools for local checks; add what your scripts need.
 # "scripts" (uid 10002) is local_user for the Server Built-in Agent, which runs as root to read the backend's
 # files and hands local scripts to this user, who can read none of them (spec 0042). Its keys and config
